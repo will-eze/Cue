@@ -29,6 +29,32 @@ const SINGLE_CHAPTER = new Set([31, 57, 63, 64, 65]); // Obadiah, Philemon, 2 Jo
 // honor these when an explicit "chapter"/"verse"/colon cue backs them up.
 const AMBIGUOUS_SHORT = new Set(['is', 'am', 'so', 'ho', 'ac', 'or', 'on', 'no']);
 
+// Chapters per book, indexed by bookNum (bible-books.js order, Protestant canon).
+// Used to tell a real chapter from a merged chapter+verse digit run (below).
+const CHAPTERS = [0,
+  50, 40, 27, 36, 34, 24, 21, 4, 31, 24, 22, 25, 29, 36, 10, 13, 10, 42, 150, 31, 12, 8, // Genesis–Song of Solomon
+  66, 52, 5, 48, 12, 14, 3, 9, 1, 4, 7, 3, 3, 3, 2, 14, 4,                              // Isaiah–Malachi
+  28, 16, 24, 21, 28, 16, 16, 13, 6, 6, 4, 4, 5, 3, 6, 4, 3, 1, 13, 5, 5, 3, 5, 1, 1, 1, 22, // Matthew–Revelation
+];
+const MAX_VERSE = 176; // Psalm 119
+
+// Whisper often writes a spoken "eight ten" / "three twenty-three" as ONE digit run
+// ("810", "323"), which the grammar would read as chapter 810. When the run is not a
+// real chapter of the book, split it into chapter + verse. A single-digit chapter is
+// tried first (the common merge: "8 28" → "828"). Returns { chapter, verse, ambiguous }
+// or null; ambiguous = more than one valid split ("Genesis 123": 1:23 or 12:3).
+function splitDigitRun(raw, maxChapter) {
+  if (!/^\d{3,6}$/.test(raw)) return null;
+  const valid = [];
+  for (let k = 1; k < raw.length; k++) {
+    const ch = +raw.slice(0, k); const vs = raw.slice(k);
+    if (vs[0] === '0') continue;                      // a verse never starts with 0
+    if (ch >= 1 && ch <= maxChapter && +vs >= 1 && +vs <= MAX_VERSE) valid.push({ chapter: ch, verse: +vs });
+  }
+  if (!valid.length) return null;
+  return { ...valid[0], ambiguous: valid.length > 1 };
+}
+
 function levenshtein(a, b) {
   const m = a.length, n = b.length;
   if (!m) return n; if (!n) return m;
@@ -127,9 +153,9 @@ function matchBookAt(tokens, i) {
 
 // Parse chapter[:verse[-end]] beginning at index i. Tolerates "chapter"/"verse"
 // keyword cues and the bare two-number form ("john 3 16" → 3:16).
-function parseNumbers(tokens, i, singleChapter = false, psalms = false) {
+function parseNumbers(tokens, i, singleChapter = false, psalms = false, maxChapter = 0) {
   let idx = i;
-  let hadChapterKw = false, hadVerseCue = false;
+  let hadChapterKw = false, hadVerseCue = false, digitSplit = null;
   if (tokens[idx] === 'chapter') { hadChapterKw = true; idx++; }
 
   // Single-chapter book with no explicit chapter: the number(s) are the verse,
@@ -158,6 +184,12 @@ function parseNumbers(tokens, i, singleChapter = false, psalms = false) {
     const nx = parseNumToken(tokens[idx] || '');
     if (nx && nx.v == null && nx.e == null && nx.n >= 10 && nx.n <= 50) { chapter = 100 + nx.n; idx++; }
   }
+  // A merged chapter+verse digit run ("nehemiah 810" → 8:10), only when the number
+  // can't be a chapter of this book.
+  if (maxChapter && first.v == null && first.e == null && chapter > maxChapter) {
+    const sp = splitDigitRun(tokens[idx - 1], maxChapter);
+    if (sp) { chapter = sp.chapter; vStart = sp.verse; digitSplit = sp.ambiguous ? 'ambiguous' : 'unique'; }
+  }
 
   if (vStart == null) {
     // Optional explicit verse cue.
@@ -172,7 +204,7 @@ function parseNumbers(tokens, i, singleChapter = false, psalms = false) {
       if (et) { vEnd = et.n; idx += 2; }
     }
   }
-  return { chapter, vStart, vEnd, nextIdx: idx, hadChapterKw, hadVerseCue };
+  return { chapter, vStart, vEnd, nextIdx: idx, hadChapterKw, hadVerseCue, digitSplit };
 }
 
 function scoreConfidence({ source, short, nums }) {
@@ -196,6 +228,11 @@ function scoreConfidence({ source, short, nums }) {
     c += source === 'name' ? 0.2 : 0.15;
   }
   if (short && !hadCue) c -= 0.4;      // bare "am 3" etc.
+  // A reference rebuilt from a merged digit run is an inference, not what was heard:
+  // it may stage to Preview (0.8) but never clears the auto-live band (0.97), and an
+  // ambiguous split only suggests.
+  if (nums.digitSplit === 'unique') c = Math.min(c, 0.9);
+  else if (nums.digitSplit === 'ambiguous') c = Math.min(c, 0.7);
   return Math.max(0, Math.min(1, c));
 }
 
@@ -216,7 +253,7 @@ export function parseReferences(rawText) {
   while (i < tokens.length) {
     const bm = matchBookAt(tokens, i);
     if (!bm) { i++; continue; }
-    const nums = parseNumbers(tokens, bm.nextIdx, SINGLE_CHAPTER.has(bm.book.num), bm.book.num === 19);
+    const nums = parseNumbers(tokens, bm.nextIdx, SINGLE_CHAPTER.has(bm.book.num), bm.book.num === 19, CHAPTERS[bm.book.num]);
     if (!nums) { i = bm.nextIdx; continue; }
     // Reject ambiguous short abbrevs unless an explicit cue backs them.
     const cued = nums.hadChapterKw || nums.hadVerseCue;

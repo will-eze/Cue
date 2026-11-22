@@ -54,6 +54,10 @@ export const NUMBER_WORDS = new Set([
 export function wordsToNumbers(text) {
   const tokens = String(text || '')
     .toLowerCase()
+    // ASR writes book ordinals as "1st"/"2nd"/"3rd": read them as the bare digit so
+    // "2nd timothy" stays 2 Timothy (left alone, the suffix hid the ordinal and the
+    // book fell through to fuzzy "timothy" → 1 Timothy).
+    .replace(/\b(\d+)(?:st|nd|rd|th)\b/g, '$1')
     .replace(/(?<!\d)[-–](?!\d)/g, ' ') // split hyphenated compounds, but keep numeric ranges ("16-18")
     .replace(/[^\p{L}\p{N}\s:-]/gu, ' ')  // keep letters/digits/colon/range-hyphen
     .split(/\s+/)

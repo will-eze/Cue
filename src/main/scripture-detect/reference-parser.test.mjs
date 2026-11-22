@@ -87,5 +87,38 @@ eq('oh digits', wordsToNumbers('one oh five'), '105');
 eq('song of songs → Song of Solomon (not 1 Kings)', ref('song of songs two one'), 'Song of Solomon 2:1');
 eq('revelations (plural) exact', (bestReference('revelations twenty two twenty')?.confidence ?? 0) >= 0.8, true);
 
+// ── ASR output forms (Granite benchmark, 22 Nov 2026: real Whisper transcripts) ──
+// "1st"/"2nd" ordinals: the suffix used to hide the ordinal, so the book fell to the
+// wrong number ("1st John" → John, "2nd Timothy" → 1 Timothy).
+eq('ordinal suffix normalised', wordsToNumbers('1st john 2nd timothy 3rd john'), '1 john 2 timothy 3 john');
+eq('1st John 1 9 → 1 John (not John)', ref('1st John 1 9'), '1 John 1:9');
+eq('2nd Timothy chapter 3 verse 16 → 2 Timothy', ref('2nd Timothy chapter 3 verse 16'), '2 Timothy 3:16');
+eq('1st Thessalonians 5 17 exact', ref('1st Thessalonians 5 17'), '1 Thessalonians 5:17');
+eq('verse "16th" ordinal suffix', ref('john chapter 3 verse 16th'), 'John 3:16');
+
+// Merged chapter+verse digit runs ("eight ten" → "810"): split only when the number
+// can't be a chapter of that book.
+eq('Nehemiah 810 → 8:10', ref('Nehemiah 810'), 'Nehemiah 8:10');
+eq('1 Thessalonians 517 → 5:17', ref('1 Thessalonians 517'), '1 Thessalonians 5:17');
+eq('Lamentations 322 → 3:22', ref('Open your Bibles to Lamentations 322.'), 'Lamentations 3:22');
+eq('Colossians 323 → 3:23', ref('Colossians 323'), 'Colossians 3:23');
+eq('Romans 828 → 8:28', ref('turn with me to romans 828'), 'Romans 8:28');
+eq('Isaiah 4031 → 40:31', ref('isaiah 4031'), 'Isaiah 40:31');
+eq('Psalm 119105 → 119:105', ref('psalm 119105'), 'Psalms 119:105');
+eq('real chapter never split: Psalm 119', ref('psalm 119'), 'Psalms 119');
+eq('real chapter never split: Psalm 119 verse 105', ref('psalm 119 verse 105'), 'Psalms 119:105');
+eq('real chapter never split: Genesis 50', ref('genesis 50'), 'Genesis 50');
+eq('explicit colon untouched', ref('nehemiah 8:10'), 'Nehemiah 8:10');
+eq('split run + range', ref('john 316 to 18'), 'John 3:16-18');
+// A rebuilt reference stages to Preview at most; it never reaches auto-live (0.97).
+const split1 = bestReference('Nehemiah 810');
+eq('unique split reaches preview band', split1.confidence >= 0.8, true);
+eq('unique split never auto-live', split1.confidence < 0.97, true);
+// Ambiguous split (Genesis 123 → 1:23 or 12:3): single-digit chapter first, suggest only.
+const amb = bestReference('genesis 123');
+eq('ambiguous split picks single-digit chapter', amb.ref, 'Genesis 1:23');
+eq('ambiguous split only suggests (< 0.8)', amb.confidence < 0.8, true);
+eq('unsplittable stays as heard', ref('jude 999'), 'Jude 1:999');
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
