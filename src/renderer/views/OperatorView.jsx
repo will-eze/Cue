@@ -16,6 +16,7 @@ import CommandPalette from '../components/CommandPalette';
 import ShotBox from '../components/ShotBox';
 import QuickTextModal from '../components/QuickTextModal';
 import ItemSettingsRow from '../components/ItemSettingsRow';
+import FirstRunDisplayPicker from '../components/FirstRunDisplayPicker';
 import { hasOpenModal } from '../utils/modalGuard';
 import { bareKeyAction, modKeyAction, ignoreAutoRepeat, escapeAction, previewFollowsLive, spaceBoundary, previewMovesWithLive, spaceHint, stopKindWord, isHeaderItem, nextAirableIndex } from '../utils/transportKeys';
 import { itemDisplayName } from '../utils/rundownLabel';
@@ -2248,6 +2249,8 @@ export default function OperatorView({
         /></ErrorBoundary>
       </div>
 
+      {/* First run: pick the projector display (W5). Renders nothing once set up. */}
+      <FirstRunDisplayPicker onDone={() => window.cue.output.channels.list().then(setChannels)} />
       {helpOpen && <ShortcutsOverlay onClose={() => setHelpOpen(false)} />}
       {quickText && (
         <QuickTextModal
