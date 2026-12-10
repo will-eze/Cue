@@ -21,11 +21,29 @@ export function bareKeyAction(key, sc = {}, mods = {}) {
   return null;
 }
 
+// ⌘/Ctrl transport (audit S6): the deliberate, always-on path. With the bare Hotkeys
+// off there used to be NO keyboard GO or Clear at all. A modifier combo can't be hit by
+// a stray press, so these work whether Hotkeys are on or off:
+//   ⌘G / Ctrl+G   → GO
+//   ⌘. / Ctrl+.   → Clear (forced: always clears, like Esc — S1)
+//   ⌘⇧. / Ctrl+Shift+. → Clear everything (words + all graphics)
+// ⌘C is NEVER Clear: it is copy, and an operator copying with nothing selected would
+// blank the screen. `.` is matched by physical key (`code` 'Period') too, because
+// Shift changes `key` to '>' on many layouts. The caller has already checked that the
+// OS modifier (⌘ on macOS, Ctrl elsewhere) is held and Alt isn't.
+//   ev = { key, code, shift }
+export function modKeyAction({ key, code, shift = false } = {}) {
+  const k = String(key || '').toLowerCase();
+  if (k === 'g' && !shift) return 'go';
+  if (k === '.' || k === '>' || code === 'Period') return shift ? 'clearAll' : 'clear';
+  return null;
+}
+
 // Actions that change or toggle what the audience sees in one press. A HELD key must
 // not repeat them: a held L flips the logo on/off/on, and a held G re-airs. (Esc now
 // always clears, S1, so its repeat is harmless, but one press is still one action.)
 // Stepping keys (Space, arrows) still repeat so a held arrow scrolls through slides.
-const NO_REPEAT = new Set(['escape', 'escapeAll', 'go', 'disarmedGo', 'logo']);
+const NO_REPEAT = new Set(['escape', 'escapeAll', 'go', 'disarmedGo', 'logo', 'clear', 'clearAll']);
 export function ignoreAutoRepeat(action) {
   return NO_REPEAT.has(action);
 }

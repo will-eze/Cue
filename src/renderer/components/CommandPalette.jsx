@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
+import { combo } from '../utils/shortcuts';
 import { useToast } from './Toast';
 
 // ⌘K / Ctrl+K launcher. One search box across songs, scripture, scenes,
@@ -10,7 +11,7 @@ const isMac = window.cue.platform === 'darwin';
 const HAS_NUMBER = /\d/; // a query with a chapter/verse number may be a scripture ref
 
 // `transportKeys` = the operator's configured bare GO / Logo keys, for the empty-state
-// hints. Transport has no ⌘/Ctrl shortcut (⌘C is copy), so the hints show bare keys only.
+// hints. The always-on ⌘/Ctrl path is ⌘G (GO) and ⌘. (Clear); ⌘C is copy, never Clear.
 export default function CommandPalette({ onClose, onAddSong, onAddScripture, onAddMedia, onAddPresentation, onApplyScene, transportKeys = { go: 'g', logo: 'l' } }) {
   const toast = useToast();
   const [query, setQuery] = useState('');
@@ -129,6 +130,7 @@ export default function CommandPalette({ onClose, onAddSong, onAddScripture, onA
                   {[
                     [(transportKeys.go || 'g').toUpperCase(), 'GO (send preview live)'],
                     ['Esc', 'Clear the words'],
+                    [`${combo('mod', 'G')} / ${combo('mod', '.')}`, 'GO / Clear, even with Hotkeys off'],
                     [(transportKeys.logo || 'l').toUpperCase(), 'Toggle logo'],
                     ['Space', 'Next live slide'],
                     ['↑ / ↓', 'Navigate preview'],

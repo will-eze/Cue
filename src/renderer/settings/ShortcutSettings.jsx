@@ -5,9 +5,9 @@ import { shortcutGroups } from '../utils/shortcuts';
 const isMac = window.cue.platform === 'darwin';
 const MOD = isMac ? '⌘' : 'Ctrl';
 
-// Transport lives entirely on BARE keys (no modifier) so the ⌘/Ctrl accelerators
-// stay reserved for standard app actions (clipboard, undo, save, formatting…).
-// These two bare keys are configurable; Clear is fixed to Esc. Turning outputs on or
+// Transport lives on BARE keys (no modifier), gated by the Hotkeys arm, plus a fixed,
+// always-on ⌘/Ctrl path (⌘G GO, ⌘. Clear, ⌘⇧. Clear everything — audit S6). ⌘C stays
+// copy. These two bare keys are configurable; Clear is fixed to Esc. Turning outputs on or
 // off has no key on purpose: it closes every output window and NDI sender, so a stray
 // press would blank the room and the online feed. Use the Outputs button.
 const ACTIONS = [
@@ -64,9 +64,9 @@ export default function ShortcutSettings() {
           Keyboard Shortcuts
         </h2>
         <p className="text-body-sm text-on-surface-variant mt-xs">
-          Live transport runs on <span className="text-on-surface font-medium">bare keys</span> (no modifier), so the
-          {' '}{MOD} accelerators stay free for standard app actions — copy/paste, undo, save, formatting. Bare keys are
-          active whenever no text field is focused.
+          Live transport runs on <span className="text-on-surface font-medium">bare keys</span> (no modifier), active
+          whenever no text field is focused. {MOD}G (GO) and {MOD}. (Clear) always work too, even with the bare keys
+          off. The other {MOD} shortcuts stay standard: copy/paste, undo, save, formatting.
         </p>
         </div>
         <button
@@ -123,8 +123,8 @@ export default function ShortcutSettings() {
           <p className="text-label-sm font-label-sm text-on-surface">Arm bare GO / Clear</p>
           <p className="text-[11px] text-on-surface-variant mt-[2px]">
             When armed, a single press of the bare <span className="font-mono">GO</span> or <span className="font-mono">Esc</span> (Clear)
-            key goes straight to air. Disarm to lock those keys: a stray press is ignored, and you use the GO and
-            Clear buttons instead. There are no {MOD} shortcuts for GO or Clear. Space, the arrows and Logo keep working.
+            key goes straight to air. Disarm to lock those keys: a stray press is ignored, and you use {MOD}G and
+            {' '}{MOD}. or the GO and Clear buttons instead. Space, the arrows and Logo keep working.
             Outputs on/off has no key; use the Outputs button.
           </p>
         </div>

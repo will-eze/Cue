@@ -14,8 +14,9 @@ import { ensureThemeBg } from '../utils/ensureThemeBg';
 import ShortcutsOverlay from '../components/ShortcutsOverlay';
 import CommandPalette from '../components/CommandPalette';
 import { hasOpenModal } from '../utils/modalGuard';
-import { bareKeyAction, ignoreAutoRepeat, escapeAction, previewFollowsLive, spaceBoundary, previewMovesWithLive, spaceHint, stopKindWord } from '../utils/transportKeys';
+import { bareKeyAction, modKeyAction, ignoreAutoRepeat, escapeAction, previewFollowsLive, spaceBoundary, previewMovesWithLive, spaceHint, stopKindWord } from '../utils/transportKeys';
 import { itemDisplayName } from '../utils/rundownLabel';
+import { combo } from '../utils/shortcuts';
 import { safeParse } from '../utils/safeParse';
 import { clearAllGraphics } from '../utils/clearAllGraphics';
 import ErrorBoundary from '../components/ErrorBoundary';
@@ -427,8 +428,8 @@ export default function OperatorView({
 
   // Shortcut config — loaded from settings, reloaded when bgRefreshTick changes (i.e. on return from Settings)
   // armBare = the bare G/Esc keys are ARMED (hot): a single press goes straight to air.
-  // Disarmed, those bare keys are ignored (the operator uses the on-screen GO / Clear
-  // buttons instead; there is no modifier transport) so a stray keystroke can't air.
+  // Disarmed, those bare keys are ignored (the operator uses ⌘G / ⌘. or the on-screen
+  // GO / Clear buttons instead, audit S6) so a stray keystroke can't air.
   // Default armed.
   // armJump mirrors armBare but for the positional verse-jump keys (Q W E …). Off
   // by default — kept as state too so the SlideList legend can show/hide the hints.
@@ -437,7 +438,7 @@ export default function OperatorView({
   // arm button (same pattern as jumpArmed). Default armed.
   const [bareArmed, setBareArmed] = useState(true);
   // Configurable BARE transport keys (no modifier) + arm flags. Clear is fixed to
-  // Esc; the ⌘/Ctrl combos are all standard app shortcuts and aren't configurable.
+  // Esc; the ⌘/Ctrl combos (⌘G GO, ⌘. Clear, app shortcuts) aren't configurable.
   // The Outputs on/off toggle deliberately has NO key: it closes every output window
   // and NDI sender, so one stray press would blank the room and the online feed
   // (audit S2). It is the transport-bar button only (and the remote's explicit command).
@@ -629,10 +630,11 @@ export default function OperatorView({
       const h = shortcutRef.current;
       const sc = shortcutsRef.current;
 
-      // Standard app shortcuts on the OS modifier (⌘ on macOS, Ctrl elsewhere).
-      // Transport NEVER lives on a modifier anymore — it's all bare keys below — so
-      // every clipboard/undo accelerator (⌘C/X/V/Z…) passes straight through to the
-      // browser untouched. We only claim the handful of app-nav combos here.
+      // Standard app shortcuts on the OS modifier (⌘ on macOS, Ctrl elsewhere). The
+      // clipboard/undo accelerators (⌘C/X/V/Z…) pass straight through to the browser
+      // untouched. We claim the app-nav combos plus the deliberate transport path
+      // (audit S6): ⌘G GO, ⌘. Clear, ⌘⇧. Clear everything — they work whether the bare
+      // Hotkeys are on or off, so there is always a keyboard GO/Clear. ⌘C is NEVER Clear.
       const osMod = isMac ? e.metaKey : e.ctrlKey;
       if (osMod && !e.altKey) {
         const k = e.key.toLowerCase();
@@ -644,6 +646,15 @@ export default function OperatorView({
           return;
         }
         if (!viewActiveRef.current) return; // remaining combos are operator-only
+        const modAct = modKeyAction({ key: e.key, code: e.code, shift: e.shiftKey });
+        if (modAct) {
+          e.preventDefault();
+          if (e.repeat && ignoreAutoRepeat(modAct)) return;
+          if (modAct === 'go') h.handleGo();
+          else if (modAct === 'clear') h.handleClear(true);
+          else if (modAct === 'clearAll') h.handleClearAll();
+          return;
+        }
         if (k === 'f' && !e.shiftKey) { e.preventDefault(); focusSearchRef.current?.(); return; } // find → focus search
         if (k === 'n' && !e.shiftKey) { e.preventDefault(); setPaletteOpen(true);        return; } // new → command palette
         if (k === 'd' && !e.shiftKey) { e.preventDefault(); h.handleDuplicateSelection(); return; } // duplicate item(s)
@@ -1999,7 +2010,7 @@ export default function OperatorView({
       {armNotice && (
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-sm px-lg py-sm rounded-full border border-outline-variant/50 bg-surface-container-high pointer-events-none text-label-sm font-bold text-on-surface-variant">
           <span className="material-symbols-outlined text-[16px]">lock</span>
-          Bare {armNotice === 'go' ? 'GO' : 'Clear'} is off. Turn Hotkeys on to use it.
+          Bare {armNotice === 'go' ? 'GO' : 'Clear'} is off. Use {armNotice === 'go' ? combo('mod', 'G') : combo('mod', '.')} or turn Hotkeys on.
         </div>
       )}
       {/* Top work area */}

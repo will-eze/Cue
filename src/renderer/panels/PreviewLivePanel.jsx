@@ -1,6 +1,10 @@
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import SlideList from '../components/SlideList';
 import { itemDisplayName } from '../utils/rundownLabel';
+import { combo } from '../utils/shortcuts';
+
+const MOD_GO = combo('mod', 'G');
+const MOD_CLEAR = combo('mod', '.');
 import { renderWithRuns, copyrightCss, buildDecorationCss, buildBoxFillCss, resolveLtStyle, accentRuleStyle, BgVideo } from '../components/SongEditor';
 import TreatmentOverlays, { glassBoxStyle } from '../components/TreatmentOverlays';
 import { flatTextCss, buildBarBg as buildGraphicBarBg, fmtDuration as fmtGfxDuration, fmtClock as fmtGfxClock, CD_DEFAULT_BOX, TIME_BASE as GFX_TIME_BASE, MSG_BASE as GFX_MSG_BASE } from '../components/GraphicsEditor';
@@ -1223,8 +1227,8 @@ export default function PreviewLivePanel({
                   <button
                     onClick={onToggleBareArmed}
                     title={bareArmed
-                      ? 'The GO and Clear (Esc) keys are on. Click to turn them off.'
-                      : 'The GO and Clear (Esc) keys are off, so a stray keystroke can\'t send or clear. There are no ⌘/Ctrl shortcuts for them: use the GO and Clear buttons. Space, the arrows and Logo still work. Click to turn them on.'}
+                      ? `The bare GO and Clear (Esc) keys are on. ${MOD_GO} and ${MOD_CLEAR} work either way. Click to turn the bare keys off.`
+                      : `The bare GO and Clear (Esc) keys are off, so a stray keystroke can't send or clear. Use ${MOD_GO} (GO) and ${MOD_CLEAR} (Clear), or the buttons. Space, the arrows and Logo still work. Click to turn them on.`}
                     className={`btn btn-xs btn-toggle btn-toggle-outline ${bareArmed ? 'is-on-go' : ''}`}
                   >
                     <span className="material-symbols-outlined text-[14px]">bolt</span>

@@ -1,6 +1,6 @@
 // Unit tests for the operator transport-key safety rules (audit S2 / S4 / S5). Run with:
 //   node src/renderer/utils/transportKeys.test.mjs
-import { bareKeyAction, ignoreAutoRepeat, escapeAction, previewFollowsLive,
+import { bareKeyAction, modKeyAction, ignoreAutoRepeat, escapeAction, previewFollowsLive,
   spaceStopsBefore, spaceBoundary, previewMovesWithLive, stopKindWord, spaceHint } from './transportKeys.js';
 
 let pass = 0, fail = 0;
@@ -99,6 +99,20 @@ ok('scripture preview + scripture live (both null) → not following', !previewF
 ok('undefined ids → not following', !previewFollowsLive(undefined, undefined));
 
 
+// ── S6: ⌘/Ctrl GO and Clear, the always-on safe path ─────────────────────────
+ok('⌘G → go', modKeyAction({ key: 'g' }) === 'go');
+ok('⌘G with caps lock (G) → go', modKeyAction({ key: 'G' }) === 'go');
+ok('⌘⇧G is not GO (reserved)', modKeyAction({ key: 'G', shift: true }) === null);
+ok('⌘. → clear', modKeyAction({ key: '.', code: 'Period' }) === 'clear');
+ok('⌘⇧. (key ">") → clearAll', modKeyAction({ key: '>', code: 'Period', shift: true }) === 'clearAll');
+ok('⌘⇧. by code alone → clearAll', modKeyAction({ key: 'Unidentified', code: 'Period', shift: true }) === 'clearAll');
+ok('⌘C is NEVER clear (copy)', modKeyAction({ key: 'c', code: 'KeyC' }) === null);
+ok('⌘X / ⌘V / ⌘Z untouched', [['x', 'KeyX'], ['v', 'KeyV'], ['z', 'KeyZ']].every(([key, code]) => modKeyAction({ key, code }) === null));
+ok('⌘L is not Logo (bare L never gated)', modKeyAction({ key: 'l' }) === null);
+ok('⌘O is not an outputs key', modKeyAction({ key: 'o' }) === null);
+ok('empty event tolerated', modKeyAction() === null);
+ok('held ⌘G / ⌘. ignored', ignoreAutoRepeat('go') && ignoreAutoRepeat('clear') && ignoreAutoRepeat('clearAll'));
+
 // ── S3: Space at an item boundary ────────────────────────────────────────────
 {
   const song = { id: 1, item_type: 'song' };
@@ -152,6 +166,10 @@ const { shortcutGroups } = await import('./shortcuts.js');
   const esc = rows.find((r) => r.keys[0] === 'Esc');
   ok('Esc copy says graphics stay up (no "Clear all outputs")', esc && /graphics stay/.test(esc.desc) && !/all outputs/i.test(esc.desc));
   ok('arrow copy warns about following live', rows.some((r) => r.keys[0] === '↓' && /following live/i.test(r.desc)));
+  ok('list offers ⌘G as GO with Hotkeys off', rows.some((r) => r.keys[0] === '⌘G' && /GO/.test(r.desc) && /Hotkeys off/.test(r.desc)));
+  ok('list offers ⌘. as Clear', rows.some((r) => r.keys[0] === '⌘.' && /Clear/.test(r.desc)));
+  ok('list offers ⇧Esc clear everything', rows.some((r) => r.keys[0] === '⇧Esc' && /everything/i.test(r.desc)));
+  ok('no row binds ⌘C to Clear', !rows.some((r) => r.keys.includes('⌘C') && /clear/i.test(r.desc)));
 }
 
 console.log(`transportKeys: ${pass} passed, ${fail} failed`);
