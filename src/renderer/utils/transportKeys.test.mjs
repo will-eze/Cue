@@ -43,8 +43,9 @@ ok('held Space still steps', !ignoreAutoRepeat('nextLive'));
 ok('held arrows still step', !ignoreAutoRepeat('nextPreview') && !ignoreAutoRepeat('prevPreview'));
 
 // ── S5: Esc with a selection clears first ────────────────────────────────────
-const CLEAR = { clear: true, deselect: false, flashDisarmed: false };
-const DESELECT = { clear: false, deselect: true, flashDisarmed: false };
+const CLEAR = { clear: true, clearGraphics: false, deselect: false, flashDisarmed: false };
+const DESELECT = { clear: false, clearGraphics: false, deselect: true, flashDisarmed: false };
+const CLEAR_ALL = { clear: true, clearGraphics: true, deselect: false, flashDisarmed: false };
 ok('selection + words on screen → clears (no hidden precondition)',
   same(escapeAction({ hasSelection: true, displayMode: 'content', armed: true }), CLEAR));
 ok('selection + logo up → clears', same(escapeAction({ hasSelection: true, displayMode: 'logo', armed: true }), CLEAR));
@@ -52,7 +53,7 @@ ok('selection + already cleared → only deselects (no un-clear)',
   same(escapeAction({ hasSelection: true, displayMode: 'cleared', armed: true }), DESELECT));
 ok('selection + nothing aired yet → deselects', same(escapeAction({ hasSelection: true, displayMode: 'idle', armed: true }), DESELECT));
 ok('no selection + content → clears', same(escapeAction({ hasSelection: false, displayMode: 'content', armed: true }), CLEAR));
-ok('no selection + cleared → clear (S1 toggle untouched)', same(escapeAction({ hasSelection: false, displayMode: 'cleared', armed: true }), CLEAR));
+ok('no selection + cleared → clear again (S1: idempotent, main force-clears)', same(escapeAction({ hasSelection: false, displayMode: 'cleared', armed: true }), CLEAR));
 {
   // Panic double-press with a selection: press 1 clears, press 2 (screen now cleared) deselects.
   const p1 = escapeAction({ hasSelection: true, displayMode: 'content', armed: true });
@@ -60,10 +61,34 @@ ok('no selection + cleared → clear (S1 toggle untouched)', same(escapeAction({
   ok('double Esc with a selection = clear, then deselect (never un-clear)', p1.clear && !p2.clear && p2.deselect);
 }
 ok('disarmed + selection → deselect + notice, no clear',
-  same(escapeAction({ hasSelection: true, displayMode: 'content', armed: false }), { clear: false, deselect: true, flashDisarmed: true }));
+  same(escapeAction({ hasSelection: true, displayMode: 'content', armed: false }), { clear: false, clearGraphics: false, deselect: true, flashDisarmed: true }));
 ok('disarmed + no selection → notice only',
-  same(escapeAction({ hasSelection: false, displayMode: 'content', armed: false }), { clear: false, deselect: false, flashDisarmed: true }));
+  same(escapeAction({ hasSelection: false, displayMode: 'content', armed: false }), { clear: false, clearGraphics: false, deselect: false, flashDisarmed: true }));
 ok('defaults → clear', same(escapeAction(), CLEAR));
+
+// ── S1: Shift+Esc clears everything; the Esc key never un-clears ─────────────
+ok('Shift+Esc → escapeAll', bareKeyAction('Escape', ARMED, { shift: true }) === 'escapeAll');
+ok('Shift+Esc → escapeAll even disarmed (escapeAction decides)', bareKeyAction('Escape', DISARMED, { shift: true }) === 'escapeAll');
+ok('plain Esc with mods {} → escape', bareKeyAction('Escape', ARMED, {}) === 'escape');
+ok('Shift does not change other keys', bareKeyAction('G', ARMED, { shift: true }) === 'go' && bareKeyAction(' ', ARMED, { shift: true }) === 'nextLive');
+ok('held Shift+Esc ignored', ignoreAutoRepeat('escapeAll'));
+ok('Shift+Esc clears words + graphics', same(escapeAction({ all: true, displayMode: 'content', armed: true }), CLEAR_ALL));
+ok('Shift+Esc with a selection still clears all (no deselect stop)',
+  same(escapeAction({ all: true, hasSelection: true, displayMode: 'cleared', armed: true }), CLEAR_ALL));
+ok('Shift+Esc from idle still clears graphics', escapeAction({ all: true, displayMode: 'idle', armed: true }).clearGraphics);
+ok('Shift+Esc disarmed → notice only, keeps the selection',
+  same(escapeAction({ all: true, hasSelection: true, displayMode: 'content', armed: false }), { clear: false, clearGraphics: false, deselect: false, flashDisarmed: true }));
+{
+  // Panic mash with no selection: every press asks to clear, none restores.
+  let mode = 'content';
+  const presses = [];
+  for (let i = 0; i < 4; i++) {
+    const a = escapeAction({ displayMode: mode, armed: true });
+    presses.push(a.clear);
+    if (a.clear) mode = 'cleared'; // main force-clear: never back to content
+  }
+  ok('four Esc presses: all clear, screen stays cleared', presses.every(Boolean) && mode === 'cleared');
+}
 
 // ── S4: preview following live ───────────────────────────────────────────────
 ok('same rundown item → following', previewFollowsLive(12, 12));

@@ -7,6 +7,7 @@ import * as ndiInput from './ndi-input.js';
 import * as rtmp from '../stream/rtmp.js';
 import { ensureBinaries } from '../youtube/bin.js';
 import { resolveAnchors, pruneExpired, nextPruneDelay } from '../../shared/stage-schedule.js';
+import { nextClearMode } from '../../shared/program-mode.js';
 
 // windows keyed by monitor.id (integer) for screen monitors,
 // or 'ndi-{channelId}' (string) for NDI channels.
@@ -1240,19 +1241,17 @@ export function go(payload) {
   }
 }
 
-// Toggle: content ↔ cleared (background stays, text hidden).
-export function clear() {
+// Clear the words (background stays, text hidden). Rules in shared/program-mode.js:
+// by default a toggle (content ↔ cleared, logo → cleared) for the transport-bar button
+// and the network remote; `{ force: true }` (the Esc / Shift+Esc keys, audit S1) always
+// lands on cleared, so a mashed Esc can never bring the words back.
+export function clear(opts) {
   if (state.displayMode === 'idle') return;
 
-  if (state.displayMode === 'content') {
-    state.displayMode = 'cleared';
-  } else if (state.displayMode === 'cleared') {
-    state.displayMode = 'content';
-  } else if (state.displayMode === 'logo') {
-    // Exit logo, land on cleared.
-    state.displayMode = 'cleared';
-    state.preLogoMode = null;
-  }
+  const force = !!(opts && opts.force);
+  const next = nextClearMode(state.displayMode, { force });
+  if (state.displayMode === 'logo') state.preLogoMode = null; // exit logo, land on cleared
+  state.displayMode = next;
 
   pendingTransition = transitionFor('clear');
   try {

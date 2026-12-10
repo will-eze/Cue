@@ -7,7 +7,7 @@ import { getDb } from '../db/schema.js';
 export function registerOutputIpc() {
   // ── Transport ──────────────────────────────────────────────────────────────
   ipcMain.handle('output:go', (_e, payload) => outputManager.go(payload));
-  ipcMain.handle('output:clear', () => outputManager.clear());
+  ipcMain.handle('output:clear', (_e, opts) => outputManager.clear(opts && opts.force ? { force: true } : undefined));
   ipcMain.handle('output:logo', () => outputManager.logo());
   ipcMain.handle('output:setLive', (_e, enabled) => outputManager.setOutputsEnabled(enabled));
   ipcMain.on('output:problem', (e, msg) => outputManager.handleOutputProblem(e.sender, msg));

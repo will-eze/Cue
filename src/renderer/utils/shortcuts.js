@@ -27,7 +27,8 @@ export function shortcutGroups(sc = { go: 'g', logo: 'l' }) {
       rows: [
         { keys: ['Space'], desc: 'Next slide on live (a presentation steps its lower-third pages first)' },
         { keys: [up(sc.go)], desc: 'GO: send preview to live (when Hotkeys are on)' },
-        { keys: ['Esc'], desc: 'Clear the words on screen (when Hotkeys are on). The background and graphics stay up; press again to bring the words back. With rundown items selected, the next Esc drops the selection' },
+        { keys: ['Esc'], desc: 'Clear the words on screen (when Hotkeys are on). Every press clears; GO or the Clear button brings them back. The background and graphics stay up. With rundown items selected and the screen already clear, Esc drops the selection' },
+        { keys: [combo('shift', 'Esc')], desc: 'Clear everything: the words and every graphic (lower thirds, tickers, countdowns). Shift+click the Clear button does the same' },
         { keys: [up(sc.logo)], desc: 'Show the logo' },
         { keys: ['Q', 'W', 'E…'], desc: 'Jump live to slide 1, 2, 3… (when Jump is on)' },
         { keys: ['1–9'], desc: 'Recall the Scene with that number' },

@@ -59,7 +59,8 @@ contextBridge.exposeInMainWorld('cue', {
   },
   output: {
     go: (payload) => ipcRenderer.invoke('output:go', payload),
-    clear: () => ipcRenderer.invoke('output:clear'),
+    // clear() toggles (button/remote); clear({ force: true }) always clears (the Esc keys).
+    clear: (opts) => ipcRenderer.invoke('output:clear', opts),
     logo: () => ipcRenderer.invoke('output:logo'),
     setLive: (enabled) => ipcRenderer.invoke('output:setLive', enabled),
     getState: () => ipcRenderer.invoke('output:getState'),

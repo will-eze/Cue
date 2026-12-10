@@ -42,7 +42,7 @@ export default function App() {
   // its video to match the audience output. null when no media is live.
   const [liveMediaStartAt, setLiveMediaStartAt] = useState(null);
   const [clock, setClock] = useState(() => formatTime());
-  const transportRef = useRef({ go: () => {}, clear: () => {}, logo: () => {} });
+  const transportRef = useRef({ go: () => {}, clear: () => {}, clearAll: () => {}, logo: () => {} });
 
   // Stage controls panel
   const [stageOpen, setStageOpen] = useState(false);
@@ -346,8 +346,8 @@ export default function App() {
 
         {/* CLEAR — active when text is cleared, background stays */}
         <button
-          onClick={() => transportRef.current.clear()}
-          title="Clear the words on screen (Esc). The background and graphics stay up. Press again to bring the words back."
+          onClick={(e) => (e.shiftKey ? transportRef.current.clearAll() : transportRef.current.clear())}
+          title="Clear the words on screen. The background and graphics stay up. Click again to bring the words back. Esc always clears. Shift+click or Shift+Esc clears everything, graphics too."
           aria-pressed={displayMode === 'cleared'}
           className={`shrink-0 h-7 px-md text-label-sm font-label-sm font-bold rounded transition-all active:scale-95 cursor-pointer flex items-center gap-xs ${
             displayMode === 'cleared'

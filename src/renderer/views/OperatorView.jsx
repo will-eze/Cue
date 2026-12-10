@@ -16,6 +16,7 @@ import CommandPalette from '../components/CommandPalette';
 import { hasOpenModal } from '../utils/modalGuard';
 import { bareKeyAction, ignoreAutoRepeat, escapeAction, previewFollowsLive } from '../utils/transportKeys';
 import { safeParse } from '../utils/safeParse';
+import { clearAllGraphics } from '../utils/clearAllGraphics';
 import ErrorBoundary from '../components/ErrorBoundary';
 
 const isMac = window.cue.platform === 'darwin';
@@ -565,10 +566,10 @@ export default function OperatorView({
   }, [serviceData]);
 
   const shortcutRef = useRef({});
-  shortcutRef.current = { handleNextSlide, handlePrevSlide, handleNextLiveSlide, handlePrevLiveSlide, handleGo, handleClear, handleLogo, handleLiveToggle, handleRemoteSelect, handleAutoAdvance, handleJumpLiveSlide, handleSelectAll, handleEscape, handleDuplicateSelection, handleDeleteKey };
+  shortcutRef.current = { handleNextSlide, handlePrevSlide, handleNextLiveSlide, handlePrevLiveSlide, handleGo, handleClear, handleClearAll, handleLogo, handleLiveToggle, handleRemoteSelect, handleAutoAdvance, handleJumpLiveSlide, handleSelectAll, handleEscape, handleDuplicateSelection, handleDeleteKey };
 
   if (transportRef) {
-    transportRef.current = { go: handleGo, clear: handleClear, logo: handleLogo };
+    transportRef.current = { go: handleGo, clear: handleClear, clearAll: handleClearAll, logo: handleLogo };
   }
 
   // Mirror overlay state into a ref so the always-mounted keydown listener (deps: [])
@@ -682,16 +683,17 @@ export default function OperatorView({
       // when preview and live are the same item). Bare Esc/G fire on a single press
       // only when ARMED; disarmed, they're ignored (a stray press can't air) and just
       // flash a notice. There is no Outputs key (audit S2) — see utils/transportKeys.
-      const action = bareKeyAction(e.key, sc);
+      const action = bareKeyAction(e.key, sc, { shift: e.shiftKey });
       if (!action) return;
-      // A held Esc / G / L must not auto-repeat: Clear and Logo are toggles, so OS key
-      // repeat flickered the words / logo on and off.
+      // A held Esc / G / L must not auto-repeat: Logo is a toggle, so OS key repeat
+      // flickered it on and off; one press is one action.
       if (e.repeat && ignoreAutoRepeat(action)) { e.preventDefault(); return; }
       switch (action) {
         case 'nextLive':    e.preventDefault(); h.handleNextLiveSlide(); break;
         case 'nextPreview': e.preventDefault(); h.handleNextSlide(); break;
         case 'prevPreview': e.preventDefault(); h.handlePrevSlide(); break;
         case 'escape':      h.handleEscape(); break;
+        case 'escapeAll':   e.preventDefault(); h.handleEscape(true); break;
         case 'go':          h.handleGo(); break;
         case 'disarmedGo':  flashDisarmed('go'); break;
         case 'logo':        h.handleLogo(); break;
@@ -1326,9 +1328,18 @@ export default function OperatorView({
     setPreviewScripture({ item: makeScriptureItem(v, 'preview'), verse: v });
   }
 
-  function handleClear() {
-    window.cue.output.clear();
+  // `force` = the Esc keys: always clear, never un-clear (audit S1). Without it (the
+  // transport-bar button, the network remote) Clear stays a toggle.
+  function handleClear(force = false) {
+    window.cue.output.clear(force ? { force: true } : undefined);
     setLiveScripture(null);
+  }
+
+  // Clear everything: the words (forced, never a toggle) AND every broadcast graphic on
+  // every destination. Shift+Esc and Shift+click on the Clear button (audit S1).
+  function handleClearAll() {
+    handleClear(true);
+    clearAllGraphics();
   }
 
   // Esc is the emergency key, so it must never have a hidden precondition (audit S5):
@@ -1336,14 +1347,16 @@ export default function OperatorView({
   // nothing reached air) and the next one drops the selection. Rules live in
   // utils/transportKeys.js escapeAction (unit-tested). displayModeRef, not the prop
   // closure, so a quick second press sees the cleared screen.
-  function handleEscape() {
+  function handleEscape(all = false) {
     const act = escapeAction({
       hasSelection: selectedIds.size > 0,
       displayMode: displayModeRef.current,
       armed: shortcutsRef.current.armBare,
+      all,
     });
     if (act.deselect) setSelectedIds(new Set());
-    if (act.clear) handleClear();
+    if (act.clearGraphics) handleClearAll();
+    else if (act.clear) handleClear(true);
     if (act.flashDisarmed) flashDisarmed('clear');
   }
 
