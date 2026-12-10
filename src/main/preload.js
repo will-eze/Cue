@@ -57,6 +57,8 @@ contextBridge.exposeInMainWorld('cue', {
     duplicateItem: (itemId) => ipcRenderer.invoke('services:duplicateItem', itemId),
     applyBackgroundToRundown: (serviceId, mediaId) => ipcRenderer.invoke('services:applyBackgroundToRundown', serviceId, mediaId),
     clearItems: (serviceId) => ipcRenderer.invoke('services:clearItems', serviceId),
+    // Whole-rundown copy (W1) → { id, title, skipped } (YouTube cues are left out).
+    duplicate: (serviceId) => ipcRenderer.invoke('services:duplicate', serviceId),
     exportPdf: (serviceId) => ipcRenderer.invoke('services:exportPdf', serviceId),
   },
   output: {

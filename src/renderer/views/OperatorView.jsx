@@ -1951,6 +1951,21 @@ export default function OperatorView({
     onServiceChange(id);
   }
 
+  // Duplicate the active rundown (W1): items, per-item settings and the rundown theme;
+  // YouTube cues are single-use and left out. Switches to the copy.
+  async function handleDuplicateService() {
+    if (!activeServiceId) return;
+    try {
+      const r = await window.cue.services.duplicate(activeServiceId);
+      if (!r) return;
+      setServices(await window.cue.services.list());
+      onServiceChange(r.id);
+      toast.show({ message: `Made “${r.title}”${r.skipped ? `. ${r.skipped} YouTube clip${r.skipped > 1 ? 's were' : ' was'} left out (they're single-use)` : ''}.`, duration: 5000 });
+    } catch (e) {
+      toast.show({ message: `Couldn't duplicate the rundown: ${e?.message || e}`, duration: 7000 });
+    }
+  }
+
   async function handleRenameService(newTitle) {
     if (!activeServiceId) return;
     const svc = services.find((s) => s.id === activeServiceId);
@@ -2081,6 +2096,7 @@ export default function OperatorView({
             onRemoveItem={handleRemoveItem}
             onDuplicate={handleDuplicateItem}
             onAddService={handleAddService}
+            onDuplicateService={handleDuplicateService}
             onRenameService={handleRenameService}
             onDeleteService={handleDeleteService}
             onRefresh={refreshService}

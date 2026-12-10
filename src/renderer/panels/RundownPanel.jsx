@@ -503,7 +503,7 @@ export default function RundownPanel({
   onBulkDelete, onBulkSetBackground,
   onDoubleClickItem, onReorder, onRemoveItem, onDuplicate,
   onAddService, onRenameService, onDeleteService, onRefresh, onSongEdited, onSetItemBackground, resolveItemBg,
-  onOpenAdd, onAddHeader, onRenameItem,
+  onOpenAdd, onAddHeader, onRenameItem, onDuplicateService,
 }) {
   const toast = useToast();
   const [renamingHeaderId, setRenamingHeaderId] = useState(null);
@@ -749,6 +749,16 @@ export default function RundownPanel({
                 >
                   <span className="material-symbols-outlined text-[13px]">{exporting ? 'hourglass_empty' : 'picture_as_pdf'}</span>
                 </button>
+                {onDuplicateService && (
+                  <button
+                    onClick={onDuplicateService}
+                    title="Duplicate rundown: a copy dated today with every item and its settings (YouTube clips are left out)"
+                    aria-label="Duplicate rundown"
+                    className="btn-icon btn-icon-sm"
+                  >
+                    <span className="material-symbols-outlined text-[13px]">content_copy</span>
+                  </button>
+                )}
                 <button
                   onClick={startRename}
                   title="Rename rundown"

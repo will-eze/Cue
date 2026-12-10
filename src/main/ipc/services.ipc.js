@@ -11,6 +11,7 @@ export function registerServicesIpc() {
   ipcMain.handle('services:get', h((_e, id) => services.getById(id)));
   ipcMain.handle('services:create', h((_e, data) => services.create(data)));
   ipcMain.handle('services:update', h((_e, id, data) => services.update(id, data)));
+  ipcMain.handle('services:duplicate', h((_e, id) => services.duplicate(id)));
   ipcMain.handle('services:delete', h((_e, id) => services.del(id)));
   ipcMain.handle('services:reorderItems', h((_e, serviceId, orderedIds) => services.reorderItems(serviceId, orderedIds)));
   ipcMain.handle('services:addItem', h((_e, serviceId, item) => services.addItem(serviceId, item)));

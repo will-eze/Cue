@@ -2,6 +2,7 @@ import { getDb } from './schema.js';
 import { collectImageMediaIds } from './presentations.js';
 import * as youtube from '../youtube/downloader.js';
 import { groupLabel } from '../../shared/scripture-ref.js';
+import { itemsToCopy, copyTitle, skippedCount, COPY_COLUMNS } from '../../shared/rundown-copy.js';
 
 export function list() {
   return getDb().prepare('SELECT * FROM services ORDER BY date DESC, id DESC').all();
@@ -201,6 +202,30 @@ export function create(data) {
 export function update(id, data) {
   getDb().prepare('UPDATE services SET title=?, date=?, notes=? WHERE id=?')
     .run(data.title, data.date || null, data.notes || null, id);
+}
+
+// Duplicate a whole rundown (audit W1): a new rundown dated today, titled "… (copy)",
+// with every item and its per-item settings (backgrounds, themes, loop, auto-advance)
+// and the rundown's own theme. YouTube cues are single-use and are left out
+// (shared/rundown-copy.js). One transaction. Returns { id, title, skipped }.
+export function duplicate(id, today = new Date().toISOString().split('T')[0]) {
+  const db = getDb();
+  const src = db.prepare('SELECT * FROM services WHERE id=?').get(id);
+  if (!src) return null;
+  const titles = db.prepare('SELECT title FROM services').all().map((r) => r.title);
+  const title = copyTitle(src.title, titles);
+  const items = db.prepare('SELECT * FROM service_items WHERE service_id=?').all(id);
+  const rows = itemsToCopy(items);
+  const cols = ['service_id', 'order_index', ...COPY_COLUMNS];
+  const ins = db.prepare(`INSERT INTO service_items (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`);
+  const newId = db.transaction(() => {
+    const { lastInsertRowid } = db.prepare('INSERT INTO services (title, date, notes, theme_id) VALUES (?, ?, ?, ?)')
+      .run(title, today, src.notes ?? null, src.theme_id ?? null);
+    const sid = Number(lastInsertRowid);
+    for (const r of rows) ins.run(sid, r.order_index, ...COPY_COLUMNS.map((c) => r[c]));
+    return sid;
+  })();
+  return { id: newId, title, skipped: skippedCount(items) };
 }
 
 export function del(id) {
