@@ -31,6 +31,7 @@ selectedIds      — Set of service_items.id for bulk operations (multi-select),
 | Space | Advances **live** forward (`handleNextLiveSlide`): next live slide, rolling into the next rundown item at the boundary (also loads it into preview). If nothing is live, GOes the current preview. |
 | ↓ arrow | `previewSlideIdx++`. Auto-GOes to live if `previewItemId === liveItemId`. At last slide → loads next rundown item. |
 | ↑ arrow | `previewSlideIdx--`. Auto-GOes to live if `previewItemId === liveItemId`. At first slide → loads previous rundown item at its last slide. |
+| (preview = live) | While `previewItemId === liveItemId` (`transportKeys.previewFollowsLive`; two null ids — scripture — never count) and the item has more than one slide, the preview column's header row turns red and reads "Following live · ↓↑ change the screen" (`PreviewLivePanel` prop `previewFollowsLive`), so the arrows' auto-GO is never silent (audit S4). |
 | Escape (bare) | `output:clear` — a TOGGLE in main (`content ↔ cleared`, `logo → cleared`; audit S1 is Will's call). Hides the words only: background stays, and broadcast graphics (independent overlay bus) stay up. Fires only when armed; disarmed it's ignored (and flashes a "disarmed" notice). |
 | L key | `output:logo`. |
 | S key | Focuses the song search input in LibraryPanel (the GHS number field when the GHS folder is active). |

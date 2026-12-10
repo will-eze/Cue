@@ -14,7 +14,7 @@ import { ensureThemeBg } from '../utils/ensureThemeBg';
 import ShortcutsOverlay from '../components/ShortcutsOverlay';
 import CommandPalette from '../components/CommandPalette';
 import { hasOpenModal } from '../utils/modalGuard';
-import { bareKeyAction, ignoreAutoRepeat, escapeAction } from '../utils/transportKeys';
+import { bareKeyAction, ignoreAutoRepeat, escapeAction, previewFollowsLive } from '../utils/transportKeys';
 import { safeParse } from '../utils/safeParse';
 import ErrorBoundary from '../components/ErrorBoundary';
 
@@ -1362,8 +1362,9 @@ export default function OperatorView({
     if (previewSlideIdx < slides.length - 1) {
       const nextIdx = previewSlideIdx + 1;
       setPreviewSlideIdx(nextIdx);
-      // Auto-GO when preview and live are on the same item
-      if (previewItemId === liveItemId) {
+      // Auto-GO when preview and live are on the same item (the preview column says
+      // "Following live" while this is true — audit S4).
+      if (previewFollowsLive(previewItemId, liveItemId)) {
         const payload = buildPayload(previewItem, nextIdx);
         if (payload) { window.cue.output.go(payload); setLiveSlideIdx(nextIdx); }
       }
@@ -1383,8 +1384,8 @@ export default function OperatorView({
     if (previewSlideIdx > 0) {
       const prevIdx = previewSlideIdx - 1;
       setPreviewSlideIdx(prevIdx);
-      // Auto-GO when preview and live are on the same item
-      if (previewItemId === liveItemId) {
+      // Auto-GO when preview and live are on the same item (see handleNextSlide).
+      if (previewFollowsLive(previewItemId, liveItemId)) {
         const payload = buildPayload(previewItem, prevIdx);
         if (payload) { window.cue.output.go(payload); setLiveSlideIdx(prevIdx); }
       }
@@ -2009,6 +2010,7 @@ export default function OperatorView({
             liveItem={liveItem}
             previewSlideIdx={previewSlideIdx}
             liveSlideIdx={liveSlideIdx}
+            previewFollowsLive={previewFollowsLive(previewItemId, liveItemId)}
             liveLtPage={liveLtPage}
             ltPageDefaults={ltPageDefaults}
             displayMode={displayMode}

@@ -81,6 +81,7 @@ const { shortcutGroups } = await import('./shortcuts.js');
   ok('no row binds a bare O', !rows.some((r) => r.keys.length === 1 && r.keys[0] === 'O'));
   const esc = rows.find((r) => r.keys[0] === 'Esc');
   ok('Esc copy says graphics stay up (no "Clear all outputs")', esc && /graphics stay/.test(esc.desc) && !/all outputs/i.test(esc.desc));
+  ok('arrow copy warns about following live', rows.some((r) => r.keys[0] === '↓' && /following live/i.test(r.desc)));
 }
 
 console.log(`transportKeys: ${pass} passed, ${fail} failed`);

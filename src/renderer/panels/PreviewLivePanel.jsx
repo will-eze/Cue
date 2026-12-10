@@ -886,6 +886,7 @@ function MonitorFrame({ item, slideIdx, getSlides, emptyLabel, isLive, backgroun
 
 export default function PreviewLivePanel({
   previewItem, liveItem, previewSlideIdx, liveSlideIdx, liveLtPage = 0, ltPageDefaults = null,
+  previewFollowsLive = false,
   displayMode, getSlides, previewBgPath, liveBgPath,
   previewThemeStyle = null, liveThemeStyle = null,
   onSelectPreviewSlide, onGoAtPreviewSlide, onSelectLiveSlide,
@@ -1047,6 +1048,20 @@ export default function PreviewLivePanel({
             ltPage={0}
             ltPageDefaults={ltPageDefaults}
           />
+          {/* Preview = the live item: ↓/↑ auto-GO, so the same keys that step preview
+              now change what the audience sees. Say so in red (audit S4) — the row
+              keeps its fixed height so both slide lists still start level. Only for
+              multi-slide items: on a single slide the arrows just move preview on. */}
+          {previewFollowsLive && previewSlides.length > 1 ? (
+            <div className={`${ROW} px-xs rounded border border-secondary/50 bg-secondary-container/30`}
+              title="Preview is showing the item that's on air, so ↓ and ↑ change the screen as well as the preview. Stage a different item to step preview on its own.">
+              <span aria-hidden="true" className="w-[6px] h-[6px] rounded-full bg-secondary shrink-0" />
+              <span className="text-[12px] font-semibold text-secondary truncate min-w-0">Following live · ↓↑ change the screen</span>
+              <span className="ml-auto shrink-0 text-[12px] text-on-surface-variant/70 tabular-nums">
+                {previewSlideIdx + 1} / {previewSlides.length}
+              </span>
+            </div>
+          ) : (
           <div className={ROW}>
             <span className="text-[12px] text-on-surface-variant truncate min-w-0" title={itemName(previewItem)}>{itemName(previewItem)}</span>
             {previewSlides.length > 1 && (
@@ -1055,6 +1070,7 @@ export default function PreviewLivePanel({
               </span>
             )}
           </div>
+          )}
           <div className="flex-1 overflow-y-auto pr-xs">
             {previewSlides.length > 0 ? (
               <SlideList

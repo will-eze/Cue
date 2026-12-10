@@ -36,7 +36,7 @@ export function shortcutGroups(sc = { go: 'g', logo: 'l' }) {
     {
       title: 'Moving around',
       rows: [
-        { keys: ['↓', '↑'], desc: 'Next / previous slide or item in preview' },
+        { keys: ['↓', '↑'], desc: 'Next / previous slide or item in preview. When preview is following live, this changes the screen too' },
         { keys: ['S', combo('mod', 'F')], desc: 'Search songs' },
         { keys: [combo('mod', 'K'), combo('mod', 'N')], desc: 'Command palette: find and add anything' },
         isMac
