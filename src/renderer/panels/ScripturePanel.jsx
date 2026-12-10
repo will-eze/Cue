@@ -4,6 +4,7 @@ import ContextMenu from '../components/ContextMenu';
 import AnchoredMenu from '../components/AnchoredMenu';
 import OnlineBibleModal from '../components/OnlineBibleModal';
 import { matchBooks } from '../../shared/scripture-ref.js';
+import { LIBRARY_HINT } from '../utils/libraryClick';
 
 // EasyWorship-style live scripture browser.
 //
@@ -11,7 +12,9 @@ import { matchBooks } from '../../shared/scripture-ref.js';
 //  • Top bar    — predictive reference fields: Book (autocompletes), Chapter, Verse.
 //                 Tab advances book → chapter → verse; Enter sends the selected verse live.
 //  • Main list  — every verse of the loaded chapter (Trans · Reference · Scripture).
-//                 Single-click selects (preview only). Double-click / Enter sends live.
+//                 Single-click selects (preview only). Double-click adds it to the rundown
+//                 (audit L1: the same rule as every library tab); Enter / Go Live sends it
+//                 live (Decision Q2).
 //                 With the list focused, ↑/↓ move the selection AND send it live,
 //                 rolling across chapter/book boundaries.
 
@@ -671,7 +674,8 @@ export default function ScripturePanel({ onGoLive, onAdd, onStyleSaved, onPrevie
                   key={`${v.chapter}:${v.verse}`}
                   data-vidx={idx}
                   onClick={() => handleRowClick(idx)}
-                  onDoubleClick={() => emitLive(chapterData, idx)}
+                  onDoubleClick={() => addVerseToRundown(idx)}
+                  title={LIBRARY_HINT.scripture}
                   onContextMenu={(e) => { e.preventDefault(); setSelectedIdx(idx); setContextMenu({ x: e.clientX, y: e.clientY, idx }); }}
                   className={`flex items-start gap-md px-md py-xs cursor-pointer transition-colors ${
                     isLive ? 'bg-secondary-container/30' : isSelected ? 'bg-primary/15' : 'hover:bg-surface-variant/50'

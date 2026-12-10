@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useToast } from '../components/Toast';
 import { useLyricsCopy, sectionChipClass } from '../utils/lyricsClipboard';
 import { previewSections, nextPreviewSong } from '../utils/songPreview';
+import { LIBRARY_HINT, nextSelection } from '../utils/libraryClick';
 import { FixedSizeList as List } from 'react-window';
 import SongImportModal from '../components/SongImportModal';
 import SongListImportModal from '../components/SongListImportModal';
@@ -82,6 +83,7 @@ function SongRow({ index, style, data }) {
         transition: 'background 80ms',
       }}
       onClick={handleClick}
+      title={LIBRARY_HINT.songs}
       onContextMenu={(e) => onContextMenu(e, song)}
       onMouseEnter={(e) => { if (!isSelected && !isHighlighted) e.currentTarget.style.background = 'rgba(51,53,57,0.5)'; }}
       onMouseLeave={(e) => { if (!isSelected && !isHighlighted) e.currentTarget.style.background = ''; }}
@@ -134,9 +136,26 @@ function SongRow({ index, style, data }) {
 function MediaGrid({ assets, onDelete, onSetBackground, onAddToRundown, onApplyBackground, onSetPreviewBackground, previewSongLabel }) {
   const [contextMenu, setContextMenu] = useState(null);
   const [selectedId, setSelectedId] = useState(null);
+  const selected = selectedId != null ? assets.find((a) => a.id === selectedId) : null;
 
   return (
     <div className="flex-1 overflow-y-auto p-md">
+      {/* The selected file's actions (audit L1): click selects, double-click adds, and
+          "Use as background" is an explicit button instead of the old double-click. */}
+      {selected && (
+        <div data-testid="media-selection" className="sticky -top-md z-10 -mx-md -mt-md mb-sm px-md py-xs flex items-center gap-xs bg-surface-container/95 border-b border-outline-variant/30">
+          <span className="material-symbols-outlined text-[15px] text-on-surface-variant">{selected.type === 'video' ? 'movie' : selected.type === 'audio' ? 'music_note' : 'image'}</span>
+          <span className="text-[12px] text-on-surface truncate min-w-0 flex-1" title={selected.filename}>{selected.filename}</span>
+          <button className="btn btn-xs btn-primary shrink-0" onClick={() => onAddToRundown?.(selected.id)} title="Add to the rundown (or double-click the file)">Add to rundown</button>
+          {selected.type !== 'audio' && (
+            <button className="btn btn-xs btn-secondary shrink-0" onClick={() => onApplyBackground?.(selected.id)}
+              title="Set as the background of the selected rundown item(s), or of the song / verse in preview">Use as background</button>
+          )}
+          <button className="btn-icon shrink-0" aria-label="Deselect" title="Deselect" onClick={() => setSelectedId(null)}>
+            <span className="material-symbols-outlined text-[16px]">close</span>
+          </button>
+        </div>
+      )}
       {assets.length === 0 ? (
         <div className="flex flex-col items-center justify-center h-full gap-sm text-on-surface-variant/70">
           <span className="material-symbols-outlined text-4xl">image</span>
@@ -148,14 +167,14 @@ function MediaGrid({ assets, onDelete, onSetBackground, onAddToRundown, onApplyB
             <div
               key={asset.id}
               className="group cursor-pointer"
-              title="Single-click to select · double-click to set as background of the selected rundown item(s) · drag onto a rundown item to set its background · right-click to add to rundown"
+              title={LIBRARY_HINT.media}
               draggable
               onDragStart={(e) => {
                 e.dataTransfer.setData('cue/assetid', String(asset.id));
                 e.dataTransfer.effectAllowed = 'copy';
               }}
-              onClick={() => setSelectedId(asset.id)}
-              onDoubleClick={() => onApplyBackground?.(asset.id)}
+              onClick={() => setSelectedId((cur) => nextSelection(cur, asset.id))}
+              onDoubleClick={() => { setSelectedId(asset.id); onAddToRundown?.(asset.id); }}
               onContextMenu={(e) => { e.preventDefault(); setContextMenu({ x: e.clientX, y: e.clientY, asset }); }}
             >
               <div className={`aspect-video rounded bg-black overflow-hidden mb-xs relative border ${selectedId === asset.id ? 'border-primary' : 'border-outline-variant'}`}>
@@ -462,6 +481,7 @@ function LiveInputsTab({ onAddLiveInput }) {
                 key={s.name}
                 onClick={() => { setSelected(s.name); setLabel(defaultLabel(s.name)); }}
                 onDoubleClick={() => onAddLiveInput?.({ name: s.name, label: defaultLabel(s.name) })}
+                title={LIBRARY_HINT.liveInputs}
                 className={`flex items-center gap-sm p-sm rounded cursor-pointer transition-colors text-label-sm font-label-sm ${
                   selected === s.name ? 'text-on-surface bg-primary/15 ring-1 ring-inset ring-primary/40' : 'text-on-surface-variant hover:bg-surface-variant'
                 }`}
@@ -538,6 +558,7 @@ export default function LibraryPanel({ activeServiceId, onThemesChanged, onApply
   const [tags, setTags] = useState([]);
   const [selectedTagIds, setSelectedTagIds] = useState([]);
   const [previewSong, setPreviewSong] = useState(null);
+  const [selectedPresId, setSelectedPresId] = useState(null);
   const [editSong, setEditSong] = useState(null);
   const [songContextMenu, setSongContextMenu] = useState(null);
   const [listHeight, setListHeight] = useState(300);
@@ -1269,6 +1290,8 @@ export default function LibraryPanel({ activeServiceId, onThemesChanged, onApply
                   <PresentationCard
                     key={p.id}
                     pres={p}
+                    selected={selectedPresId === p.id}
+                    onSelect={() => setSelectedPresId((cur) => nextSelection(cur, p.id))}
                     onEdit={() => setEditPresentation({ id: p.id })}
                     onAddToRundown={() => onAddPresentation?.(p.id)}
                     onContextMenu={(e) => { e.preventDefault(); setPresContext({ x: e.clientX, y: e.clientY, pres: p }); }}
@@ -1386,29 +1409,20 @@ export default function LibraryPanel({ activeServiceId, onThemesChanged, onApply
   );
 }
 
-function PresentationCard({ pres, onEdit, onAddToRundown, onContextMenu }) {
-  const clickTimer = useRef(null);
-  useEffect(() => () => { if (clickTimer.current) clearTimeout(clickTimer.current); }, []);
-
-  function handleClick() {
-    if (clickTimer.current) {
-      clearTimeout(clickTimer.current);
-      clickTimer.current = null;
-      onAddToRundown?.();
-    } else {
-      clickTimer.current = setTimeout(() => {
-        clickTimer.current = null;
-        onEdit?.();
-      }, 220);
-    }
-  }
-
+// Click selects, double-click adds to the rundown, Edit is an explicit button (audit E3
+// + L1). A click used to open the full-screen editor mid-service.
+function PresentationCard({ pres, selected, onSelect, onEdit, onAddToRundown, onContextMenu }) {
   return (
     <div
-      onClick={handleClick}
+      data-pres-id={pres.id}
+      onClick={onSelect}
+      onDoubleClick={onAddToRundown}
       onContextMenu={onContextMenu}
-      title="Click to edit · Double-click to add to rundown"
-      className="group text-left rounded-lg border border-outline-variant/30 bg-surface-container hover:border-primary/50 overflow-hidden transition-all cursor-pointer"
+      title={LIBRARY_HINT.presentations}
+      aria-selected={!!selected}
+      className={`group relative text-left rounded-lg border bg-surface-container overflow-hidden transition-all cursor-pointer ${
+        selected ? 'border-primary ring-1 ring-primary/40' : 'border-outline-variant/30 hover:border-primary/50'
+      }`}
     >
       {pres.first_slide_elements?.length ? (
         <StaticSlide elements={pres.first_slide_elements} backgroundPath={pres.first_slide_bg_path} />
@@ -1417,9 +1431,17 @@ function PresentationCard({ pres, onEdit, onAddToRundown, onContextMenu }) {
           <span className="material-symbols-outlined text-on-surface-variant/70 text-4xl group-hover:text-primary transition-colors">slideshow</span>
         </div>
       )}
-      <div className="px-sm py-xs">
-        <p className="text-body-md text-on-surface truncate">{pres.title}</p>
-        <p className="text-label-sm font-label-sm text-on-surface-variant">{pres.slide_count} slide{pres.slide_count === 1 ? '' : 's'}</p>
+      <div className="px-sm py-xs flex items-center gap-xs">
+        <div className="flex-1 min-w-0">
+          <p className="text-body-md text-on-surface truncate">{pres.title}</p>
+          <p className="text-label-sm font-label-sm text-on-surface-variant">{pres.slide_count} slide{pres.slide_count === 1 ? '' : 's'}</p>
+        </div>
+        <button
+          className={`btn btn-xs btn-secondary shrink-0 ${selected ? '' : 'opacity-0 group-hover:opacity-100 focus:opacity-100'}`}
+          onClick={(e) => { e.stopPropagation(); onEdit?.(); }}
+          onDoubleClick={(e) => e.stopPropagation()}
+          title="Edit the slides"
+        >Edit</button>
       </div>
     </div>
   );
