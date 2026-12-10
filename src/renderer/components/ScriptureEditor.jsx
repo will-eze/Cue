@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { useModalGuard } from '../utils/modalGuard';
+import { useEditorGuard } from '../utils/modalGuard';
 import { useFocusTrap } from '../utils/useFocusTrap';
 import MediaPickerModal from './MediaPickerModal';
 import ThemePickerModal from './ThemePickerModal';
@@ -27,7 +27,7 @@ const SAMPLE_TEXT =
 const SAMPLE_REF = 'John 3:16';
 
 export default function ScriptureEditor({ onClose, onSave }) {
-  useModalGuard();
+  useEditorGuard(); // a modal for bare keys; transport strip + ⌘G/⌘. stay live (E1)
   const trapRef = React.useRef(null);
   useFocusTrap(trapRef);
   const toast = useToast();

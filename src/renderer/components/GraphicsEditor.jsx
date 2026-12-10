@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { useModalGuard } from '../utils/modalGuard';
+import { useModalGuard, useEditorGuard } from '../utils/modalGuard';
 import { useFocusTrap } from '../utils/useFocusTrap';
 import { FormattingToolbar, DEFAULT_STYLE, styleIsDefault } from './SongEditor';
 import UndoRedoButtons from './UndoRedoButtons';
@@ -671,7 +671,7 @@ export function presetToGraphic(preset) {
 // ── Editor ─────────────────────────────────────────────────────────────────────
 
 export default function GraphicsEditor({ graphic, onClose, onSaved }) {
-  useModalGuard();
+  useEditorGuard(); // a modal for bare keys; transport strip + ⌘G/⌘. stay live (E1)
   const trapRef = useRef(null);
   useFocusTrap(trapRef);
   const isEdit = !!graphic?.id;

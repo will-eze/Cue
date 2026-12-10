@@ -16,8 +16,9 @@ import CommandPalette from '../components/CommandPalette';
 import ShotBox from '../components/ShotBox';
 import QuickTextModal from '../components/QuickTextModal';
 import ItemSettingsRow from '../components/ItemSettingsRow';
+import EditorTransportStrip from '../components/EditorTransportStrip';
 import FirstRunDisplayPicker from '../components/FirstRunDisplayPicker';
-import { hasOpenModal } from '../utils/modalGuard';
+import { hasOpenModal, onlyEditorsOpen } from '../utils/modalGuard';
 import { bareKeyAction, modKeyAction, ignoreAutoRepeat, escapeAction, previewFollowsLive, spaceBoundary, previewMovesWithLive, spaceHint, stopKindWord, isHeaderItem, nextAirableIndex } from '../utils/transportKeys';
 import { itemDisplayName } from '../utils/rundownLabel';
 import { combo } from '../utils/shortcuts';
@@ -600,8 +601,24 @@ export default function OperatorView({
   useEffect(() => {
     function onKeyDown(e) {
       // Stand down while any modal owns the screen (editors, pickers, context menus)
-      // so Esc/Space/G don't fire transport actions under an open overlay.
-      if (hasOpenModal()) return;
+      // so Esc/Space/G don't fire transport actions under an open overlay. Exception
+      // (audit E1): when the only things open are full-screen editors, the deliberate
+      // ⌘G / ⌘. / ⌘⇧. chords still GO / Clear, even with the caret in a lyric field —
+      // fixing a typo on the live song must not cost the operator GO or Clear.
+      if (hasOpenModal()) {
+        if (onlyEditorsOpen() && viewActiveRef.current && (isMac ? e.metaKey : e.ctrlKey) && !e.altKey) {
+          const modAct = modKeyAction({ key: e.key, code: e.code, shift: e.shiftKey });
+          if (modAct) {
+            e.preventDefault(); e.stopPropagation();
+            if (e.repeat && ignoreAutoRepeat(modAct)) return;
+            const h = shortcutRef.current;
+            if (modAct === 'go') h.handleGo();
+            else if (modAct === 'clear') h.handleClear(true);
+            else if (modAct === 'clearAll') h.handleClearAll();
+          }
+        }
+        return;
+      }
 
       // Command palette — operator-view only (don't open it from Settings/Stream/etc.).
       // Uses the OS modifier (⌘/Ctrl) regardless of the configurable shortcut modifier.
@@ -2066,6 +2083,8 @@ export default function OperatorView({
       ?? channels.find((c) => c.active)
       ?? channels[0])?.template ?? 'fullscreen';
 
+  const liveSlideCount = liveItem ? getSlides(liveItem).length : 0;
+
   // What the next Space will do, shown under the live slide list while the live rundown
   // item is on its last slide (and last lower-third page) — audit S3.
   const liveSpaceHint = (() => {
@@ -2249,6 +2268,17 @@ export default function OperatorView({
         /></ErrorBoundary>
       </div>
 
+      {/* Transport over full-screen editors (E1). Renders nothing unless one is open. */}
+      <EditorTransportStrip
+        visible={viewActive}
+        liveLabel={liveItem ? itemDisplayName(liveItem) : ''}
+        slideText={liveItem && liveSlideCount > 1 ? `${liveSlideIdx + 1} / ${liveSlideCount}` : ''}
+        displayMode={displayMode}
+        onPrev={() => handlePrevLiveSlide()}
+        onNext={() => handleNextLiveSlide()}
+        onClear={() => handleClear(true)}
+        onLogo={handleLogo}
+      />
       {/* First run: pick the projector display (W5). Renders nothing once set up. */}
       <FirstRunDisplayPicker onDone={() => window.cue.output.channels.list().then(setChannels)} />
       {helpOpen && <ShortcutsOverlay onClose={() => setHelpOpen(false)} />}

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import MediaPickerModal from './MediaPickerModal';
-import { useModalGuard } from '../utils/modalGuard';
+import { useEditorGuard } from '../utils/modalGuard';
 import { useFocusTrap } from '../utils/useFocusTrap';
 import ThemePickerModal from './ThemePickerModal';
 import UndoRedoButtons from './UndoRedoButtons';
@@ -1713,7 +1713,7 @@ function PasteView({ onParse, onCancel }) {
 // ─── Main editor ──────────────────────────────────────────────────────────
 
 export default function SongEditor({ song, onClose, onSave }) {
-  useModalGuard();
+  useEditorGuard(); // a modal for bare keys; transport strip + ⌘G/⌘. stay live (E1)
   const trapRef = useRef(null);
   useFocusTrap(trapRef);
   const toast = useToast();

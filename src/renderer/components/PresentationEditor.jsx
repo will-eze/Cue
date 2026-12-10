@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { useModalGuard } from '../utils/modalGuard';
+import { useEditorGuard } from '../utils/modalGuard';
 import { useFocusTrap } from '../utils/useFocusTrap';
 import {
   DndContext, closestCenter, PointerSensor, useSensor, useSensors,
@@ -283,7 +283,7 @@ function SlideThumb({ slide, idx, active, onClick, onContext }) {
 }
 
 export default function PresentationEditor({ presentationId, onClose, onSave }) {
-  useModalGuard();
+  useEditorGuard(); // a modal for bare keys; transport strip + ⌘G/⌘. stay live (E1)
   const trapRef = useRef(null);
   useFocusTrap(trapRef); // Tab can't reach the live operator UI behind the editor; focus restored on close
   const fonts = useFonts();
