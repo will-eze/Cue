@@ -946,6 +946,46 @@ const migrations = [
       database.exec(`ALTER TABLE presentation_slides ADD COLUMN lt_json TEXT`);
     }
   },
+
+  // v37 — Section headers in a rundown (operator audit W2). service_items.item_type
+  // gains 'header': a divider row ("Worship", "Word", "Response") whose label is
+  // `content`. It has no slides, never airs, and Space / ↓ / auto-advance step over
+  // it. ref_id stays NULL (no media, nothing for findUnused). CHECK can't be altered
+  // in place, so the table is rebuilt carrying EVERY current column and row as-is
+  // (same pattern as v21 / v31, plus v34's theme_override_id). Existing rundowns are
+  // unchanged: same ids, order, overrides and themes. Forward-only, like every
+  // migration (runMigrations snapshots cue.db to backups/ first).
+  function v37(database) {
+    database.exec(`
+      CREATE TABLE service_items_v37 (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        service_id INTEGER NOT NULL REFERENCES services(id) ON DELETE CASCADE,
+        item_type TEXT NOT NULL CHECK(item_type IN ('song','media','slide','scripture','presentation','youtube','live-input','header')),
+        ref_id INTEGER,
+        order_index INTEGER NOT NULL,
+        notes TEXT,
+        content TEXT,
+        background_override_id INTEGER REFERENCES media_assets(id) ON DELETE SET NULL,
+        media_loop INTEGER NOT NULL DEFAULT 0,
+        advance_seconds INTEGER,
+        advance_loop TEXT,
+        advance_wrap INTEGER NOT NULL DEFAULT 1,
+        theme_override_id INTEGER REFERENCES themes(id) ON DELETE SET NULL
+      );
+
+      INSERT INTO service_items_v37
+        (id, service_id, item_type, ref_id, order_index, notes, content, background_override_id,
+         media_loop, advance_seconds, advance_loop, advance_wrap, theme_override_id)
+      SELECT id, service_id, item_type, ref_id, order_index, notes, content, background_override_id,
+             media_loop, advance_seconds, advance_loop, advance_wrap, theme_override_id
+      FROM service_items;
+
+      DROP TABLE service_items;
+      ALTER TABLE service_items_v37 RENAME TO service_items;
+
+      CREATE INDEX IF NOT EXISTS idx_service_items_service_id ON service_items(service_id);
+    `);
+  },
 ];
 
 // Newest schema version this build can open (one per migration entry).

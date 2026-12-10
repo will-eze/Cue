@@ -49,6 +49,8 @@ contextBridge.exposeInMainWorld('cue', {
     removeItem: (itemId) => ipcRenderer.invoke('services:removeItem', itemId),
     setItemBackground: (itemId, mediaId) => ipcRenderer.invoke('services:setItemBackground', itemId, mediaId),
     setItemLoop:  (itemId, loop)  => ipcRenderer.invoke('services:setItemLoop',  itemId, loop),
+    // Header label / quick text slide only (main refuses other item types).
+    setItemContent: (itemId, content) => ipcRenderer.invoke('services:setItemContent', itemId, content),
     setItemAdvance: (itemId, seconds, loop, wrap) => ipcRenderer.invoke('services:setItemAdvance', itemId, seconds, loop, wrap),
     setServiceTheme: (serviceId, themeId) => ipcRenderer.invoke('services:setServiceTheme', serviceId, themeId),
     setItemTheme: (itemId, themeId) => ipcRenderer.invoke('services:setItemTheme', itemId, themeId),

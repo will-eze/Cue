@@ -102,3 +102,8 @@ All four editors (`SongEditor`, `ScriptureEditor`, `GraphicsEditor`, `Presentati
 The top nav is data-driven: fixed Operator/Multiview/Stream/Settings tabs plus operator-pinned **extra** tabs (deep-links to Settings subsections, `settings:<id>`), persisted in the `topbar_tabs` settings key (capped at 6). `TopBarTabs` renders the extras (dnd-kit horizontal reorder, 5px activation so a click still navigates; ×-to-unpin) and a `+` picker of unpinned `SECTIONS` (exported from `SettingsView`) with a Reset-to-default. `navigateTo(tabId)` routes base views and `settings:<section>` deep-links (preserving the leave-Settings `bgRefreshTick` bump); `SettingsView` accepts `initialSection` + a `sectionNonce` and smooth-scrolls to that section (the nonce re-fires the scroll on re-click).
 
 ---
+
+
+### Section headers (v37, audit W2)
+
+A rundown can hold `header` items: slim divider rows ("Worship", "Word") with the label in `content`. They never air and never enter preview (a click only selects the row; double-click renames inline). Space, ↓/↑, the remote's NEXT/PREV/SELECT and auto-advance all step over them (`nextAirableIndex`, and `spaceBoundary` looks past them), and the auto-advance wrap target is the first non-header item. Add one from the command palette ("Add section header: …") or a row's context menu ("Add Section Header Above", which inserts it and opens the rename). Renames go through `services.setItemContent`, which main allows only for `header` and `slide` items. The footer item count excludes headers.

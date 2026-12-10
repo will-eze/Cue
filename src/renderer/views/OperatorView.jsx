@@ -15,7 +15,7 @@ import ShortcutsOverlay from '../components/ShortcutsOverlay';
 import CommandPalette from '../components/CommandPalette';
 import ShotBox from '../components/ShotBox';
 import { hasOpenModal } from '../utils/modalGuard';
-import { bareKeyAction, modKeyAction, ignoreAutoRepeat, escapeAction, previewFollowsLive, spaceBoundary, previewMovesWithLive, spaceHint, stopKindWord } from '../utils/transportKeys';
+import { bareKeyAction, modKeyAction, ignoreAutoRepeat, escapeAction, previewFollowsLive, spaceBoundary, previewMovesWithLive, spaceHint, stopKindWord, isHeaderItem, nextAirableIndex } from '../utils/transportKeys';
 import { itemDisplayName } from '../utils/rundownLabel';
 import { combo } from '../utils/shortcuts';
 import { safeParse } from '../utils/safeParse';
@@ -747,7 +747,7 @@ export default function OperatorView({
     const items = (serviceData?.items || []).map((i) => ({
       id: i.id,
       type: i.item_type,
-      label: i.song?.title || i.asset?.filename || i.scripture?.reference || i.youtube?.title
+      label: (i.item_type === 'header' ? (i.content || 'Section') : null) || i.song?.title || i.asset?.filename || i.scripture?.reference || i.youtube?.title
         || (i.item_type === 'scripture' ? 'Scripture' : i.item_type === 'media' ? 'Media' : i.item_type === 'youtube' ? 'YouTube' : 'Item'),
       slides: slidesForRemote(i),
     }));
@@ -1078,8 +1078,12 @@ export default function OperatorView({
   }, [themeMap, defaultThemeId, songDefaultId, scriptureDefaultId, slideDefaultId]);
 
   function handleClickItem(item) {
-    setPreviewItemId(item.id);
-    setPreviewSlideIdx(0);
+    // A section header (W2) is a divider: clicking it focuses/selects the row but never
+    // stages it in preview (it has nothing to show).
+    if (!isHeaderItem(item)) {
+      setPreviewItemId(item.id);
+      setPreviewSlideIdx(0);
+    }
     // A plain click resets multi-selection and reseeds the range anchor.
     setSelectedIds(new Set());
     selectionAnchorRef.current = item.id;
@@ -1164,6 +1168,7 @@ export default function OperatorView({
   }
 
   function handleDoubleClickItem(item) {
+    if (isHeaderItem(item)) return; // headers never air
     setPreviewItemId(item.id);
     const slides = getSlides(item);
     if (!slides.length) return;
@@ -1379,9 +1384,10 @@ export default function OperatorView({
 
   function handleNextSlide() {
     if (!previewItem) {
-      // Nothing in preview — load first rundown item
+      // Nothing in preview — load the first rundown item (headers are skipped)
       const items = serviceData?.items || [];
-      if (items.length > 0) { setPreviewItemId(items[0].id); setPreviewSlideIdx(0); }
+      const first = nextAirableIndex(items, -1, 1);
+      if (first >= 0) { setPreviewItemId(items[first].id); setPreviewSlideIdx(0); }
       return;
     }
     const slides = getSlides(previewItem);
@@ -1395,11 +1401,12 @@ export default function OperatorView({
         if (payload) { window.cue.output.go(payload); setLiveSlideIdx(nextIdx); }
       }
     } else {
-      // At last slide — advance to next rundown item
+      // At last slide — advance to the next rundown item (stepping over headers)
       const items = serviceData?.items || [];
       const curIdx = items.findIndex((i) => i.id === previewItemId);
-      if (curIdx < items.length - 1) {
-        setPreviewItemId(items[curIdx + 1].id);
+      const nextIdx = curIdx >= 0 ? nextAirableIndex(items, curIdx, 1) : -1;
+      if (nextIdx >= 0) {
+        setPreviewItemId(items[nextIdx].id);
         setPreviewSlideIdx(0);
       }
     }
@@ -1416,11 +1423,12 @@ export default function OperatorView({
         if (payload) { window.cue.output.go(payload); setLiveSlideIdx(prevIdx); }
       }
     } else {
-      // At first slide — go to previous rundown item (at its last slide)
+      // At first slide — go to previous rundown item (at its last slide), over headers
       const items = serviceData?.items || [];
       const curIdx = items.findIndex((i) => i.id === previewItemId);
-      if (curIdx > 0) {
-        const prevItem = items[curIdx - 1];
+      const prevIdx = curIdx > 0 ? nextAirableIndex(items, curIdx, -1) : -1;
+      if (prevIdx >= 0) {
+        const prevItem = items[prevIdx];
         const prevSlides = getSlides(prevItem);
         setPreviewItemId(prevItem.id);
         setPreviewSlideIdx(Math.max(prevSlides.length - 1, 0));
@@ -1525,8 +1533,9 @@ export default function OperatorView({
     }
     const items = serviceData?.items || [];
     const curIdx = items.findIndex((i) => i.id === liveItemId);
-    if (curIdx > 0) {
-      const prevItem = items[curIdx - 1];
+    const prevIdx = curIdx > 0 ? nextAirableIndex(items, curIdx, -1) : -1;
+    if (prevIdx >= 0) {
+      const prevItem = items[prevIdx];
       const prevSlides = getSlides(prevItem);
       const idx = Math.max(prevSlides.length - 1, 0);
       const payload = buildPayload(prevItem, idx);
@@ -1568,12 +1577,13 @@ export default function OperatorView({
 
     // Continue through the rundown (default).
     const items = serviceData?.items || [];
-    const curIdx = items.findIndex((i) => i.id === liveItemId);
-    if (!(atItemEnd && curIdx >= items.length - 1)) { handleNextLiveSlide({ auto: true }); return; }
+    if (!(atItemEnd && spaceBoundary(items, liveItemId).action === 'end')) { handleNextLiveSlide({ auto: true }); return; }
     // At the very end of the rundown — wrap to the first item only if opted in;
-    // otherwise stop (no state change means no new timer is scheduled).
-    if (!liveItem.advance_wrap || !items.length) return;
-    const first = items[0];
+    // otherwise stop (no state change means no new timer is scheduled). Headers are
+    // never the wrap target.
+    const firstIdx = nextAirableIndex(items, -1, 1);
+    if (!liveItem.advance_wrap || firstIdx < 0) return;
+    const first = items[firstIdx];
     const payload = buildPayload(first, 0);
     if (payload) {
       window.cue.output.go(payload);
@@ -1590,7 +1600,7 @@ export default function OperatorView({
   // it jumps to that exact slide (e.g. a specific verse) and goes live there.
   function handleRemoteSelect(itemId, slideIdx) {
     const item = (serviceData?.items || []).find((i) => i.id === itemId);
-    if (!item) return;
+    if (!item || isHeaderItem(item)) return; // headers never air
     if (slideIdx == null || !Number.isFinite(slideIdx)) { handleDoubleClickItem(item); return; }
     const payload = buildPayload(item, slideIdx);
     if (payload) {
@@ -1903,6 +1913,37 @@ export default function OperatorView({
     }
   }
 
+  // Section header (W2): a divider row that never airs. `beforeItemId` inserts it
+  // directly above that item (addItem appends, then one reorder moves it).
+  async function handleAddHeader(label, beforeItemId = null) {
+    const text = String(label || '').trim() || 'New section';
+    let serviceId = activeServiceId;
+    if (!serviceId) {
+      serviceId = await window.cue.services.create({
+        title: new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }),
+        date: new Date().toISOString().split('T')[0],
+      });
+      onServiceChange(serviceId);
+      setServices(await window.cue.services.list());
+    }
+    const newId = await window.cue.services.addItem(serviceId, { item_type: 'header', content: text });
+    if (beforeItemId != null) {
+      const ids = (serviceData?.items || []).map((i) => i.id).filter((id) => id !== newId);
+      const at = ids.indexOf(beforeItemId);
+      if (at >= 0) {
+        ids.splice(at, 0, newId);
+        await window.cue.services.reorderItems(serviceId, ids);
+      }
+    }
+    window.cue.services.get(serviceId).then(setServiceData);
+    return newId;
+  }
+
+  async function handleRenameItem(itemId, content) {
+    await window.cue.services.setItemContent(itemId, content);
+    refreshService();
+  }
+
   async function handleAddService(title) {
     const id = await window.cue.services.create({ title, date: new Date().toISOString().split('T')[0] });
     const list = await window.cue.services.list();
@@ -2019,6 +2060,8 @@ export default function OperatorView({
         <div style={{ width: `${hPct}%` }} className="shrink-0 min-w-0 overflow-hidden">
           <ErrorBoundary compact label="Rundown"><RundownPanel
             onOpenAdd={() => setPaletteOpen(true)}
+            onAddHeader={handleAddHeader}
+            onRenameItem={handleRenameItem}
             services={services}
             activeServiceId={activeServiceId}
             serviceData={serviceData}
@@ -2175,6 +2218,7 @@ export default function OperatorView({
           onAddMedia={handleAddMedia}
           onAddPresentation={handleAddPresentation}
           onApplyScene={(scene) => window.cue.scenes.apply(scene)}
+          onAddHeader={handleAddHeader}
           transportKeys={shortcutsRef.current}
         />
       )}

@@ -88,6 +88,21 @@ export function spaceStopsBefore(item) {
   return !!item && SPACE_STOPS_BEFORE.has(item.item_type);
 }
 
+// Section headers (v37, audit W2) are dividers: no slides, never airs. Every step
+// (Space, ↓/↑, auto-advance, the remote) passes over them.
+export function isHeaderItem(item) {
+  return !!item && item.item_type === 'header';
+}
+// Index of the next item from `fromIdx` (exclusive) in direction `dir` (+1 / -1) that
+// isn't a header, or -1. `fromIdx` = -1 with dir +1 finds the first airable item.
+export function nextAirableIndex(items, fromIdx, dir = 1) {
+  const list = Array.isArray(items) ? items : [];
+  for (let i = fromIdx + dir; i >= 0 && i < list.length; i += dir) {
+    if (!isHeaderItem(list[i])) return i;
+  }
+  return -1;
+}
+
 // What Space does once the live item is on its last slide.
 //   'cross' — air `next` (slide 1)      'stop' — don't air; `next` needs GO
 //   'end'   — live item is the last one  'none' — live isn't a rundown item (scripture)
@@ -95,7 +110,8 @@ export function spaceBoundary(items, liveItemId) {
   const list = Array.isArray(items) ? items : [];
   const curIdx = liveItemId == null ? -1 : list.findIndex((i) => i.id === liveItemId);
   if (curIdx < 0) return { action: 'none', next: null };
-  const next = list[curIdx + 1];
+  const nextIdx = nextAirableIndex(list, curIdx, 1); // headers are stepped over
+  const next = nextIdx >= 0 ? list[nextIdx] : null;
   if (!next) return { action: 'end', next: null };
   return { action: spaceStopsBefore(next) ? 'stop' : 'cross', next };
 }

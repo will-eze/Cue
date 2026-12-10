@@ -17,6 +17,7 @@ export function registerServicesIpc() {
   ipcMain.handle('services:addItems', h((_e, serviceId, items) => services.addItems(serviceId, items)));
   ipcMain.handle('services:removeItem', h((_e, itemId) => services.removeItem(itemId)));
   ipcMain.handle('services:setItemBackground', h((_e, itemId, mediaId) => services.setItemBackground(itemId, mediaId)));
+  ipcMain.handle('services:setItemContent', h((_e, itemId, content) => services.setItemContent(itemId, content)));
   ipcMain.handle('services:setItemLoop', h((_e, itemId, loop) => services.setItemLoop(itemId, loop)));
   ipcMain.handle('services:setItemAdvance', h((_e, itemId, seconds, loop, wrap) => services.setItemAdvance(itemId, seconds, loop, wrap)));
   ipcMain.handle('services:setServiceTheme', h((_e, serviceId, themeId) => services.setServiceTheme(serviceId, themeId)));

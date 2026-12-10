@@ -12,7 +12,7 @@ const HAS_NUMBER = /\d/; // a query with a chapter/verse number may be a scriptu
 
 // `transportKeys` = the operator's configured bare GO / Logo keys, for the empty-state
 // hints. The always-on ⌘/Ctrl path is ⌘G (GO) and ⌘. (Clear); ⌘C is copy, never Clear.
-export default function CommandPalette({ onClose, onAddSong, onAddScripture, onAddMedia, onAddPresentation, onApplyScene, transportKeys = { go: 'g', logo: 'l' } }) {
+export default function CommandPalette({ onClose, onAddSong, onAddScripture, onAddMedia, onAddPresentation, onApplyScene, onAddHeader, transportKeys = { go: 'g', logo: 'l' } }) {
   const toast = useToast();
   const [query, setQuery] = useState('');
   const [songs, setSongs] = useState([]);
@@ -80,6 +80,12 @@ export default function CommandPalette({ onClose, onAddSong, onAddScripture, onA
       for (const m of media.filter((x) => (x.filename || '').toLowerCase().includes(q)).slice(0, 5)) {
         out.push({ key: 'media' + m.id, category: 'Media', icon: 'perm_media', label: m.filename, sublabel: m.type || 'Media',
           run: () => { onAddMedia(m.id); toast.success('Added to rundown'); } });
+      }
+      // A section header divider (W2) named after what was typed.
+      if (onAddHeader) {
+        out.push({ key: 'header', category: 'Rundown', icon: 'segment', label: `Add section header: ${query.trim()}`,
+          sublabel: 'A divider. Never airs; Space and the arrows step over it',
+          run: () => { onAddHeader(query.trim()); toast.success('Section header added'); } });
       }
     }
     return out;

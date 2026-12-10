@@ -42,6 +42,10 @@ function cleanLyrics(content) {
 }
 
 function renderItem(item, index) {
+  // A section header (v37) is a divider, not a numbered item.
+  if (item.item_type === 'header') {
+    return `<h3 class="secthead">${esc(item.content || 'Section')}</h3>`;
+  }
   const num = `<span class="num">${index + 1}</span>`;
 
   if (item.item_type === 'song' && item.song) {
@@ -111,7 +115,9 @@ function buildHtml(service) {
         weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
       })
     : '';
-  const body = (service.items || []).map(renderItem).join('\n');
+  // Number only the real items: headers are dividers and don't take a number.
+  let n = 0;
+  const body = (service.items || []).map((it) => renderItem(it, it.item_type === 'header' ? -1 : n++)).join('\n');
 
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
@@ -145,6 +151,10 @@ function buildHtml(service) {
   }
   .empty { color: #aaa; font-style: italic; }
   .placeholder h2 { font-weight: 400; }
+  .secthead {
+    font-size: 10pt; text-transform: uppercase; letter-spacing: 0.08em; color: #555;
+    border-bottom: 1px solid #ccc; padding-bottom: 2px; margin: 26px 0 12px; break-after: avoid;
+  }
   .ph { color: #888; font-style: italic; }
   .presentation .slides { margin: 4px 0 0; padding-left: 1.2em; font-size: 10pt; color: #444; }
   .presentation .slides li { margin-bottom: 1px; }

@@ -39,6 +39,68 @@ import { safeParse } from '../utils/safeParse';
 import { formatElapsed } from '../../shared/operator-status';
 import { rundownOptionLabel, todayIso } from '../utils/rundownLabel';
 
+// A section header (v37, audit W2): a slim divider row ("Worship", "Word"). It never
+// airs and has no preview; Space and the arrows step over it. Double-click (or the
+// context menu's Rename) edits the label inline: Enter saves, Esc cancels.
+function HeaderRow({ item, tabStop, isSelected, editing, onStartEdit, onRename, onCancelEdit, onClick, onContextMenu }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: item.id });
+  const [draft, setDraft] = useState(item.content || '');
+  useEffect(() => { if (editing) setDraft(item.content || ''); }, [editing, item.content]);
+  const commit = () => { const t = draft.trim(); if (t && t !== item.content) onRename(t); else onCancelEdit(); };
+  return (
+    <div
+      ref={setNodeRef}
+      data-item-id={item.id}
+      data-header="true"
+      role="option"
+      aria-selected={isSelected}
+      tabIndex={tabStop ? 0 : -1}
+      style={{ transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.3 : 1 }}
+      onClick={onClick}
+      onDoubleClick={(e) => { e.stopPropagation(); onStartEdit(); }}
+      onContextMenu={onContextMenu}
+      className={`flex items-center gap-sm h-8 px-sm mt-xs cursor-pointer border-b border-outline-variant/40 group ${isSelected ? 'ring-1 ring-inset ring-primary/70 bg-primary/5' : 'hover:bg-surface-variant/50'}`}
+      title="Section header: never airs. Double-click to rename."
+    >
+      <button
+        className="drag-handle shrink-0 flex items-center justify-center opacity-20 group-hover:opacity-100 transition-opacity"
+        style={{ width: 24, margin: '0 -5px', color: '#424754' }}
+        onClick={(e) => e.stopPropagation()}
+        aria-label="Drag to reorder"
+        title="Drag to reorder"
+        {...attributes}
+        {...listeners}
+        tabIndex={-1}
+      >
+        <svg width="6" height="10" viewBox="0 0 6 10" fill="currentColor">
+          <circle cx="1.5" cy="1.5" r="1"/><circle cx="4.5" cy="1.5" r="1"/>
+          <circle cx="1.5" cy="5" r="1"/><circle cx="4.5" cy="5" r="1"/>
+          <circle cx="1.5" cy="8.5" r="1"/><circle cx="4.5" cy="8.5" r="1"/>
+        </svg>
+      </button>
+      <span className="material-symbols-outlined text-[15px] text-on-surface-variant/70 shrink-0">segment</span>
+      {editing ? (
+        <input
+          autoFocus
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === 'Enter') { e.preventDefault(); commit(); }
+            else if (e.key === 'Escape') { e.preventDefault(); onCancelEdit(); }
+          }}
+          onBlur={commit}
+          aria-label="Section name"
+          className="flex-1 min-w-0 h-6 px-xs bg-surface-container-lowest border border-primary/60 rounded text-label-sm text-on-surface outline-none"
+        />
+      ) : (
+        <span className="flex-1 min-w-0 truncate text-label-sm font-semibold tracking-wide text-on-surface-variant">{item.content || 'Section'}</span>
+      )}
+    </div>
+  );
+}
+
 function SortableItem({ item, index, tabStop, bgPath, isPreview, isLive, isSelected, liveSlideIdx, liveSlideCount, autoAdvanceStartAt, onClick, onDoubleClick, onContextMenu, onSetItemBackground }) {
   const [isDragOver, setIsDragOver] = useState(false);
   const canDropBg = item.item_type === 'song' || item.item_type === 'scripture';
@@ -441,9 +503,10 @@ export default function RundownPanel({
   onBulkDelete, onBulkSetBackground,
   onDoubleClickItem, onReorder, onRemoveItem, onDuplicate,
   onAddService, onRenameService, onDeleteService, onRefresh, onSongEdited, onSetItemBackground, resolveItemBg,
-  onOpenAdd,
+  onOpenAdd, onAddHeader, onRenameItem,
 }) {
   const toast = useToast();
+  const [renamingHeaderId, setRenamingHeaderId] = useState(null);
   const [contextMenu, setContextMenu] = useState(null);
   const [marquee, setMarquee] = useState(null);          // {x0,y0,x1,y1} viewport coords while dragging
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
@@ -829,6 +892,20 @@ export default function RundownPanel({
             <SortableContext items={items.map((i) => i.id)} strategy={verticalListSortingStrategy}>
               <div role="listbox" aria-label="Rundown items" aria-multiselectable="true">
               {items.map((item, index) => (
+                item.item_type === 'header' ? (
+                  <HeaderRow
+                    key={item.id}
+                    item={item}
+                    tabStop={item.id === (items.some((i) => i.id === previewItemId) ? previewItemId : items[0]?.id)}
+                    isSelected={selectedIds.has(item.id)}
+                    editing={renamingHeaderId === item.id}
+                    onStartEdit={() => setRenamingHeaderId(item.id)}
+                    onCancelEdit={() => setRenamingHeaderId(null)}
+                    onRename={(t) => { setRenamingHeaderId(null); onRenameItem?.(item.id, t); }}
+                    onClick={(e) => handleRowClick(item, e)}
+                    onContextMenu={(e) => { e.preventDefault(); setContextMenu({ x: e.clientX, y: e.clientY, item }); }}
+                  />
+                ) : (
                 <SortableItem
                   key={item.id}
                   item={item}
@@ -846,6 +923,7 @@ export default function RundownPanel({
                   onContextMenu={(e) => { e.preventDefault(); setContextMenu({ x: e.clientX, y: e.clientY, item }); }}
                   onSetItemBackground={onSetItemBackground}
                 />
+                )
               ))}
               </div>
             </SortableContext>
@@ -857,7 +935,7 @@ export default function RundownPanel({
       {serviceData && (
         <div className="px-md py-xs border-t border-outline-variant/20 shrink-0 flex items-center gap-sm">
           <span className="text-[11px] font-label-sm text-on-surface-variant/70 truncate min-w-0">
-            {items.length} {items.length !== 1 ? 'items' : 'item'}
+            {(() => { const n = items.filter((i) => i.item_type !== 'header').length; return `${n} ${n !== 1 ? 'items' : 'item'}`; })()}
           </span>
           {/* The rundown's own add-item control (audit H2): opens the command palette. */}
           {onOpenAdd && (
@@ -878,11 +956,25 @@ export default function RundownPanel({
           x={contextMenu.x}
           y={contextMenu.y}
           onClose={() => setContextMenu(null)}
-          items={[
+          items={contextMenu.item.item_type === 'header' ? [
+            { label: 'Rename', onClick: () => { setRenamingHeaderId(contextMenu.item.id); setContextMenu(null); } },
+            { label: 'Duplicate', onClick: () => { onDuplicate?.(contextMenu.item.id); setContextMenu(null); } },
+            { separator: true },
+            { label: 'Remove Section Header', danger: true, onClick: () => { onRemoveItem(contextMenu.item.id); setContextMenu(null); } },
+          ] : [
             {
               label: 'Duplicate',
               onClick: () => { onDuplicate?.(contextMenu.item.id); setContextMenu(null); },
             },
+            ...(onAddHeader ? [{
+              label: 'Add Section Header Above',
+              onClick: async () => {
+                const before = contextMenu.item.id;
+                setContextMenu(null);
+                const id = await onAddHeader('New section', before);
+                if (id) setRenamingHeaderId(id);
+              },
+            }] : []),
             ...(contextMenu.item.item_type === 'song' ? [
               { separator: true },
               {

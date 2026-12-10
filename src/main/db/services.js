@@ -291,6 +291,15 @@ export function setItemBackground(itemId, mediaId) {
   }
 }
 
+// Edit the text of a text-only item in place: a section header's label (v37) or a
+// quick text slide. Other types keep their content (a URL, a JSON descriptor…) out of
+// reach of this path on purpose. Returns true when a row changed.
+export function setItemContent(itemId, content) {
+  const r = getDb().prepare(`UPDATE service_items SET content=? WHERE id=? AND item_type IN ('header','slide')`)
+    .run(String(content ?? ''), itemId);
+  return r.changes > 0;
+}
+
 export function setItemLoop(itemId, loop) {
   getDb().prepare('UPDATE service_items SET media_loop=? WHERE id=?').run(loop ? 1 : 0, itemId);
 }

@@ -1,7 +1,7 @@
 // Unit tests for the operator transport-key safety rules (audit S2 / S4 / S5). Run with:
 //   node src/renderer/utils/transportKeys.test.mjs
 import { bareKeyAction, modKeyAction, ignoreAutoRepeat, escapeAction, previewFollowsLive,
-  spaceStopsBefore, spaceBoundary, previewMovesWithLive, stopKindWord, spaceHint } from './transportKeys.js';
+  spaceStopsBefore, spaceBoundary, isHeaderItem, nextAirableIndex, previewMovesWithLive, stopKindWord, spaceHint } from './transportKeys.js';
 
 let pass = 0, fail = 0;
 const ok = (label, cond) => { if (cond) pass++; else { fail++; console.error(`✗ ${label}`); } };
@@ -154,6 +154,30 @@ ok('held ⌘G / ⌘. ignored', ignoreAutoRepeat('go') && ignoreAutoRepeat('clear
   ok('hint: end', spaceHint({ action: 'end', next: null }).tone === 'end');
   ok('hint: none → null', spaceHint({ action: 'none', next: null }) === null && spaceHint(null) === null);
   ok('hint: missing label falls back', /the next item/.test(spaceHint({ action: 'cross', next: song }, '').text));
+}
+
+// ── W2: section headers are stepped over ─────────────────────────────────────
+{
+  const H1 = { id: 10, item_type: 'header', content: 'Worship' };
+  const A = { id: 11, item_type: 'song' };
+  const H2 = { id: 12, item_type: 'header', content: 'Word' };
+  const H3 = { id: 13, item_type: 'header', content: 'Notices' };
+  const V = { id: 14, item_type: 'media', asset: { type: 'video' } };
+  const B = { id: 15, item_type: 'scripture' };
+  const H4 = { id: 16, item_type: 'header', content: 'End' };
+  const items = [H1, A, H2, H3, V, B, H4];
+  ok('isHeaderItem', isHeaderItem(H1) && !isHeaderItem(A) && !isHeaderItem(null));
+  ok('first airable skips a leading header', nextAirableIndex(items, -1, 1) === 1);
+  ok('next airable skips two headers', nextAirableIndex(items, 1, 1) === 4);
+  ok('prev airable skips two headers', nextAirableIndex(items, 4, -1) === 1);
+  ok('prev from the first airable → none (only a header above)', nextAirableIndex(items, 1, -1) === -1);
+  ok('next past a trailing header → none', nextAirableIndex(items, 5, 1) === -1);
+  ok('all headers → none', nextAirableIndex([H1, H2], -1, 1) === -1);
+  ok('bad list → none', nextAirableIndex(null, -1, 1) === -1);
+  ok('Space from a song over headers stops before the video', same(spaceBoundary(items, 11), { action: 'stop', next: V }));
+  ok('Space from the video crosses into scripture', spaceBoundary(items, 14).next === B && spaceBoundary(items, 14).action === 'cross');
+  ok('only a header left → end of rundown', same(spaceBoundary(items, 15), { action: 'end', next: null }));
+  ok('a header is never a Space target', ![10, 11, 12, 13, 14, 15, 16].some((id) => isHeaderItem(spaceBoundary(items, id).next)));
 }
 
 // ── the shared shortcut list (? overlay + Settings) no longer offers an Outputs key ──

@@ -48,6 +48,8 @@
 | v33 | Added `songs.max_lines` (INTEGER NOT NULL DEFAULT 0) — a per-song cap on AUTHORED lines per display slide; overflow auto-paginates (`expandSongSections` → `splitByMaxLines`). 0 = inherit: falls through to a section's theme `style_json.maxLines` then the global `song_max_lines` setting (§8, §16). |
 | v34 | Theme cascade — "assign a theme, don't bake it" (§9). Added `services.theme_id` and `service_items.theme_override_id`, both `REFERENCES themes(id) ON DELETE SET NULL` and nullable (= inherit the level above). The effective theme resolves item override → service → per-kind app default (`settings.default_theme_id_{song\|scripture\|slide}`) → app default (`default_theme_id`) → built-in. Themes resolve LIVE (`mergeSlideStyle`), no longer copied into `song_sections.style_json`. |
 | v35 | Song aliases. Created `song_aliases` (+ `idx_song_aliases_song`): what an operator's set lists CALL a song → the library song they confirmed it means in Paste Song List. Keyed by the normalised alias (`setlist-match.js aliasKey`), one alias → one song, a newer correction wins. `ON DELETE CASCADE` so deleting a song forgets its aliases (§16). |
+| v36 | Presentation content on the lower third: `presentations.lt_mode` + `presentation_slides.lt_json` (guarded with `table_info`). |
+| v37 | Section headers (operator audit W2, Dec 2026). Rebuilt `service_items` (v31 pattern, carrying every column incl. v34's `theme_override_id`) to add `'header'` to the `item_type` CHECK. A header is a divider row: label in `content`, `ref_id` NULL, no slides, never airs; Space / ↓↑ / auto-advance / remote SELECT step over it (`utils/transportKeys.js nextAirableIndex`); PDF export prints it as an unnumbered section title. Existing rows are copied verbatim (same ids, order, overrides). Scratch-DB tested v36→v37 and v0→v37. |
 
 ### All tables
 
@@ -126,7 +128,7 @@ notes TEXT
 ```sql
 id INTEGER PRIMARY KEY AUTOINCREMENT
 service_id INTEGER NOT NULL REFERENCES services(id) ON DELETE CASCADE
-item_type TEXT NOT NULL CHECK(item_type IN ('song','media','slide','scripture','presentation','youtube','live-input'))  -- 'scripture' v7, 'presentation' v20, 'youtube' v21, 'live-input' v31
+item_type TEXT NOT NULL CHECK(item_type IN ('song','media','slide','scripture','presentation','youtube','live-input','header'))  -- 'scripture' v7, 'presentation' v20, 'youtube' v21, 'live-input' v31, 'header' v37 (label in content; never airs)
 ref_id INTEGER               -- song id, media_asset id, or null for custom slides / youtube / live-input
 order_index INTEGER NOT NULL
 notes TEXT
