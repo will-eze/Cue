@@ -1964,6 +1964,7 @@ export default function OperatorView({
       <div style={{ height: `${vPct}%` }} className="flex shrink-0 min-h-0 p-gutter gap-gutter">
         <div style={{ width: `${hPct}%` }} className="shrink-0 min-w-0 overflow-hidden">
           <ErrorBoundary compact label="Rundown"><RundownPanel
+            onOpenAdd={() => setPaletteOpen(true)}
             services={services}
             activeServiceId={activeServiceId}
             serviceData={serviceData}

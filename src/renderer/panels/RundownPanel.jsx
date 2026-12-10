@@ -36,6 +36,8 @@ function songHasBakedStyle(item) {
 import PresentationEditor from '../components/PresentationEditor';
 import MediaThumb from '../components/MediaThumb';
 import { safeParse } from '../utils/safeParse';
+import { formatElapsed } from '../../shared/operator-status';
+import { rundownOptionLabel, todayIso } from '../utils/rundownLabel';
 
 function SortableItem({ item, index, tabStop, bgPath, isPreview, isLive, isSelected, liveSlideIdx, liveSlideCount, autoAdvanceStartAt, onClick, onDoubleClick, onContextMenu, onSetItemBackground }) {
   const [isDragOver, setIsDragOver] = useState(false);
@@ -63,14 +65,20 @@ function SortableItem({ item, index, tabStop, bgPath, isPreview, isLive, isSelec
     ? item.liveInput?.name || item.liveInput?.sourceName || 'Live Video'
     : (item.content?.split('\n')[0]?.trim()) || 'Slide';
 
+  // Clip length on media / YouTube rows (audit H3): media_assets.duration_ms, or the
+  // YouTube resolver's durationMs once known. Images have none, so nothing shows.
+  const durMs = item.item_type === 'media' ? item.asset?.duration_ms
+    : item.item_type === 'youtube' ? item.youtube?.durationMs : null;
+  const durText = durMs > 0 ? ` · ${formatElapsed(durMs)}` : '';
+
   const sublabel = item.item_type === 'song'
     ? `Song${item.song?.author ? ' · ' + item.song.author : ''}`
-    : item.item_type === 'media' ? 'Media'
+    : item.item_type === 'media' ? `Media${durText}`
     : item.item_type === 'scripture'
     ? `Scripture${item.scripture?.versionAbbrev ? ' · ' + item.scripture.versionAbbrev : ''}`
     : item.item_type === 'presentation'
     ? `Presentation · ${item.slides?.length || 0} slide${item.slides?.length === 1 ? '' : 's'}`
-    : item.item_type === 'youtube' ? 'YouTube'
+    : item.item_type === 'youtube' ? `YouTube${durText}`
     : item.item_type === 'live-input' ? 'Live Input · NDI'
     : 'Slide';
 
@@ -433,6 +441,7 @@ export default function RundownPanel({
   onBulkDelete, onBulkSetBackground,
   onDoubleClickItem, onReorder, onRemoveItem, onDuplicate,
   onAddService, onRenameService, onDeleteService, onRefresh, onSongEdited, onSetItemBackground, resolveItemBg,
+  onOpenAdd,
 }) {
   const toast = useToast();
   const [contextMenu, setContextMenu] = useState(null);
@@ -662,9 +671,10 @@ export default function RundownPanel({
               className="flex-1 min-w-0 bg-surface-container-lowest border border-outline-variant/30 rounded px-sm py-xs text-[12px] font-label-sm text-on-surface outline-none cursor-pointer"
             >
               {services.length === 0 && <option value="">No rundowns</option>}
-              {services.map((s) => (
-                <option key={s.id} value={s.id}>{s.title}</option>
-              ))}
+              {/* Date + title, today's marked (audit W3); newest first from services.list(). */}
+              {(() => { const today = todayIso(); return services.map((s) => (
+                <option key={s.id} value={s.id}>{rundownOptionLabel(s, today)}</option>
+              )); })()}
             </select>
             {activeServiceId && (
               <>
@@ -692,11 +702,17 @@ export default function RundownPanel({
                 </button>
               </>
             )}
+            {/* Creates a new RUNDOWN, not an item (audit H2): labelled and outlined so it
+                no longer reads as the filled "add item" button operators reached for.
+                Adding items is the "Add…" button in the footer (command palette). */}
             <button
               onClick={() => setShowNewService(true)}
-              className="shrink-0 w-6 h-6 flex items-center justify-center bg-primary text-on-primary rounded cursor-pointer hover:brightness-110 active:scale-95 transition-all text-sm font-bold"
+              title="New rundown"
+              aria-label="New rundown"
+              className="btn btn-xs btn-secondary shrink-0"
             >
-              +
+              <span className="material-symbols-outlined text-[14px]">add</span>
+              New
             </button>
           </div>
         )}
@@ -796,7 +812,7 @@ export default function RundownPanel({
             </span>
             <span className="text-[12px] text-on-surface-variant/60 max-w-[220px] leading-snug">
               {services.length === 0
-                ? 'Create a rundown with the + above, then add songs, scripture and media to build your rundown.'
+                ? 'Create a rundown with New above, then add songs, scripture and media to build your rundown.'
                 : 'Pick a rundown from the dropdown above to load it.'}
             </span>
           </div>
@@ -839,10 +855,21 @@ export default function RundownPanel({
 
       {/* Footer */}
       {serviceData && (
-        <div className="px-md py-xs border-t border-outline-variant/20 shrink-0">
-          <span className="text-[11px] font-label-sm text-on-surface-variant/70">
+        <div className="px-md py-xs border-t border-outline-variant/20 shrink-0 flex items-center gap-sm">
+          <span className="text-[11px] font-label-sm text-on-surface-variant/70 truncate min-w-0">
             {items.length} {items.length !== 1 ? 'items' : 'item'}
           </span>
+          {/* The rundown's own add-item control (audit H2): opens the command palette. */}
+          {onOpenAdd && (
+            <button
+              onClick={onOpenAdd}
+              title={`Find and add a song, scripture, scene, presentation or media (${window.cue.platform === 'darwin' ? '⌘K' : 'Ctrl+K'})`}
+              className="btn btn-xs btn-ghost ml-auto shrink-0"
+            >
+              <span className="material-symbols-outlined text-[14px]">add</span>
+              Add…
+            </button>
+          )}
         </div>
       )}
 

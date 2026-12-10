@@ -26,6 +26,8 @@
 - **Graphics chip** (V3): `Graphics · N on` — distinct broadcast graphics on air across every slot and destination kind, matched by graphic **`id`** (never text). Program Clear (Esc) doesn't touch the overlay bus, so the chip has its own ✕ → `Clear all?` Yes/No → `utils/clearAllGraphics.js`, the SAME path as the Graphics tab's "Clear all".
 - **Stage button** (V2): shows the running presenter timer (`Stage 04:12`, red when over) and a red dot while a message — typed or a scheduled one inside its window — is on the stage display. Reads the same `stage:timer` / `stage:message` / `stage:schedule` pushes as the popover.
 
+**Rundown panel header/footer** (audit H2/H3/W3, Dec 2026): the picker lists each rundown as date + title, newest first, with today's marked (`Today · Sunday service`; `utils/rundownLabel.js`, unit-tested; an auto-named rundown isn't prefixed with its own date twice). Beside it, the outlined **+ New** button creates a new RUNDOWN (it used to be an unlabelled filled `+` that read as "add item"). Items are added from the footer's **Add…** button, which opens the command palette (⌘K). Media and YouTube rows show the clip length in their sub-label (`Media · 3:42`, from `media_assets.duration_ms` / the YouTube resolver's `durationMs`).
+
 Panel boundaries are user-resizable:
 - **Horizontal** (Rundown width / Preview+Live width): default 25% / 75%, clamped 22–72%.
 - **Vertical** (top panels / Library): default 62% / 38%, clamped 35–80%.
