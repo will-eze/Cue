@@ -25,7 +25,7 @@ export function shortcutGroups(sc = { go: 'g', logo: 'l' }) {
     {
       title: 'Going live',
       rows: [
-        { keys: ['Space'], desc: 'Next slide on live (a presentation steps its lower-third pages first)' },
+        { keys: ['Space'], desc: 'Next slide on live (a presentation steps its lower-third pages first). From the last slide it moves on to the next song, reading or slide item, but stops before a video, image, YouTube clip or live input: those go to preview for GO. The line under the live slides says what Space will do next' },
         { keys: [up(sc.go)], desc: 'GO: send preview to live (when Hotkeys are on)' },
         { keys: ['Esc'], desc: 'Clear the words on screen (when Hotkeys are on). Every press clears; GO or the Clear button brings them back. The background and graphics stay up. With rundown items selected and the screen already clear, Esc drops the selection' },
         { keys: [combo('shift', 'Esc')], desc: 'Clear everything: the words and every graphic (lower thirds, tickers, countdowns). Shift+click the Clear button does the same' },

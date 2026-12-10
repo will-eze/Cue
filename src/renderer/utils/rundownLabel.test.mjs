@@ -1,6 +1,6 @@
 // Unit tests for the rundown picker labels (audit W3). Run with:
 //   node src/renderer/utils/rundownLabel.test.mjs
-import { rundownOptionLabel, todayIso } from './rundownLabel.js';
+import { rundownOptionLabel, todayIso, itemDisplayName } from './rundownLabel.js';
 
 let pass = 0, fail = 0;
 const ok = (label, cond, got) => { if (cond) pass++; else { fail++; console.error(`✗ ${label} (got ${JSON.stringify(got)})`); } };
@@ -18,6 +18,13 @@ eq('datetime string uses its day', rundownOptionLabel({ title: 'Eve', date: '202
 eq('missing title', rundownOptionLabel({ title: '', date: '2026-12-06' }, T), 'Sun 6 Dec · Untitled rundown');
 eq('null service', rundownOptionLabel(null, T), 'Untitled rundown');
 eq('todayIso is the stored day form', todayIso(new Date('2026-12-10T09:30:00Z')), '2026-12-10');
+
+eq('name: song title', itemDisplayName({ song: { title: 'Amazing Grace' } }), 'Amazing Grace');
+eq('name: media filename', itemDisplayName({ asset: { filename: 'Notices.mp4' } }), 'Notices.mp4');
+eq('name: live input', itemDisplayName({ liveInput: { name: 'Cam 1' } }), 'Cam 1');
+eq('name: quick text first line', itemDisplayName({ content: '  Wi-Fi: Guest\nPassword: x' }), 'Wi-Fi: Guest');
+eq('name: nothing', itemDisplayName({}), '');
+eq('name: null', itemDisplayName(null), '');
 
 console.log(`rundownLabel: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

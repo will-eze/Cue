@@ -1,6 +1,7 @@
 // Unit tests for the operator transport-key safety rules (audit S2 / S4 / S5). Run with:
 //   node src/renderer/utils/transportKeys.test.mjs
-import { bareKeyAction, ignoreAutoRepeat, escapeAction, previewFollowsLive } from './transportKeys.js';
+import { bareKeyAction, ignoreAutoRepeat, escapeAction, previewFollowsLive,
+  spaceStopsBefore, spaceBoundary, previewMovesWithLive, stopKindWord, spaceHint } from './transportKeys.js';
 
 let pass = 0, fail = 0;
 const ok = (label, cond) => { if (cond) pass++; else { fail++; console.error(`✗ ${label}`); } };
@@ -96,6 +97,50 @@ ok('different items → not following', !previewFollowsLive(12, 13));
 ok('nothing live → not following', !previewFollowsLive(12, null));
 ok('scripture preview + scripture live (both null) → not following', !previewFollowsLive(null, null));
 ok('undefined ids → not following', !previewFollowsLive(undefined, undefined));
+
+
+// ── S3: Space at an item boundary ────────────────────────────────────────────
+{
+  const song = { id: 1, item_type: 'song' };
+  const scrip = { id: 2, item_type: 'scripture' };
+  const video = { id: 3, item_type: 'media', asset: { type: 'video', filename: 'Notices.mp4' } };
+  const image = { id: 4, item_type: 'media', asset: { type: 'image' } };
+  const yt = { id: 5, item_type: 'youtube' };
+  const cam = { id: 6, item_type: 'live-input' };
+  const deck = { id: 7, item_type: 'presentation' };
+  const slide = { id: 8, item_type: 'slide' };
+  for (const it of [video, image, yt, cam]) ok(`Space stops before ${it.item_type}/${it.asset?.type || ''}`, spaceStopsBefore(it));
+  for (const it of [song, scrip, deck, slide]) ok(`Space crosses into ${it.item_type}`, !spaceStopsBefore(it));
+  ok('null item never stops', !spaceStopsBefore(null));
+
+  const items = [song, scrip, video, deck, yt, cam, slide];
+  ok('song → scripture crosses', spaceBoundary(items, 1).action === 'cross' && spaceBoundary(items, 1).next === scrip);
+  ok('scripture → video stops', spaceBoundary(items, 2).action === 'stop' && spaceBoundary(items, 2).next === video);
+  ok('video → deck crosses (leaving media is fine)', spaceBoundary(items, 3).action === 'cross');
+  ok('deck → YouTube stops', spaceBoundary(items, 7).action === 'stop');
+  ok('YouTube → camera stops', spaceBoundary(items, 5).action === 'stop');
+  ok('last item → end', same(spaceBoundary(items, 8), { action: 'end', next: null }));
+  ok('scripture-live (null id) → none', spaceBoundary(items, null).action === 'none');
+  ok('unknown id → none', spaceBoundary(items, 99).action === 'none');
+  ok('no items → none', spaceBoundary(undefined, 1).action === 'none');
+
+  ok('preview following live moves along', previewMovesWithLive(1, 1));
+  ok('empty preview moves along', previewMovesWithLive(null, 1) && previewMovesWithLive(undefined, 1));
+  ok('a different staged item is never clobbered', !previewMovesWithLive(4, 1));
+
+  ok('kind: video', stopKindWord(video) === 'video');
+  ok('kind: image', stopKindWord(image) === 'image');
+  ok('kind: youtube', stopKindWord(yt) === 'YouTube clip');
+  ok('kind: live input', stopKindWord(cam) === 'live input');
+  ok('kind: media without asset', stopKindWord({ item_type: 'media' }) === 'media');
+
+  ok('hint: cross', same(spaceHint({ action: 'cross', next: scrip }, 'John 3:16'), { tone: 'cross', text: 'Space → John 3:16' }));
+  const h = spaceHint({ action: 'stop', next: video }, 'Notices.mp4');
+  ok('hint: stop names the kind + GO', h.tone === 'stop' && /video Notices\.mp4/.test(h.text) && /GO/.test(h.text));
+  ok('hint: end', spaceHint({ action: 'end', next: null }).tone === 'end');
+  ok('hint: none → null', spaceHint({ action: 'none', next: null }) === null && spaceHint(null) === null);
+  ok('hint: missing label falls back', /the next item/.test(spaceHint({ action: 'cross', next: song }, '').text));
+}
 
 // ── the shared shortcut list (? overlay + Settings) no longer offers an Outputs key ──
 globalThis.window = { cue: { platform: 'darwin' } };

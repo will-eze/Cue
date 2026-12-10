@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import SlideList from '../components/SlideList';
+import { itemDisplayName } from '../utils/rundownLabel';
 import { renderWithRuns, copyrightCss, buildDecorationCss, buildBoxFillCss, resolveLtStyle, accentRuleStyle, BgVideo } from '../components/SongEditor';
 import TreatmentOverlays, { glassBoxStyle } from '../components/TreatmentOverlays';
 import { flatTextCss, buildBarBg as buildGraphicBarBg, fmtDuration as fmtGfxDuration, fmtClock as fmtGfxClock, CD_DEFAULT_BOX, TIME_BASE as GFX_TIME_BASE, MSG_BASE as GFX_MSG_BASE } from '../components/GraphicsEditor';
@@ -887,6 +888,7 @@ function MonitorFrame({ item, slideIdx, getSlides, emptyLabel, isLive, backgroun
 export default function PreviewLivePanel({
   previewItem, liveItem, previewSlideIdx, liveSlideIdx, liveLtPage = 0, ltPageDefaults = null,
   previewFollowsLive = false,
+  spaceHint = null,
   displayMode, getSlides, previewBgPath, liveBgPath,
   previewThemeStyle = null, liveThemeStyle = null,
   onSelectPreviewSlide, onGoAtPreviewSlide, onSelectLiveSlide,
@@ -1019,10 +1021,7 @@ export default function PreviewLivePanel({
   const playRate = transport?.rate || 1;
 
   // Short name of an item for the slide-list header rows.
-  const itemName = (item) => !item ? '' : (
-    item.song?.title || item.scripture?.reference || item.presentation?.title || item.asset?.filename
-    || item.youtube?.title || item.liveInput?.name || item.title || (item.content?.split('\n')[0]?.trim()) || ''
-  );
+  const itemName = itemDisplayName;
   // Both columns get a header row of the SAME fixed height above their slide list,
   // so the preview and live lists always start level.
   const ROW = 'flex items-center gap-xs h-7 w-full min-w-0 flex-shrink-0';
@@ -1272,6 +1271,18 @@ export default function PreviewLivePanel({
               </div>
             )}
           </div>
+          {/* What the next Space does from the last slide (audit S3). A stop (video,
+              YouTube, live input) reads in the GO colour: that item needs GO. */}
+          {spaceHint && (
+            <div
+              data-testid="space-hint"
+              title={spaceHint.text}
+              className={`shrink-0 flex items-center gap-xs h-6 px-xs text-[12px] min-w-0 ${spaceHint.tone === 'stop' ? 'text-tertiary' : 'text-on-surface-variant'}`}
+            >
+              <span className="material-symbols-outlined text-[14px] shrink-0">{spaceHint.tone === 'stop' ? 'front_hand' : spaceHint.tone === 'end' ? 'last_page' : 'keyboard_tab'}</span>
+              <span className="truncate min-w-0">{spaceHint.text}</span>
+            </div>
+          )}
         </div>
 
       </div>

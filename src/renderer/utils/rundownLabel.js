@@ -29,3 +29,11 @@ export function rundownOptionLabel(svc, todayIso) {
 export function todayIso(now = new Date()) {
   return now.toISOString().split('T')[0];
 }
+
+// Short display name of a rundown item (slide-list headers, the Space hint). One place,
+// so the preview/live headers and the "Space → …" hint never name an item differently.
+export function itemDisplayName(item) {
+  if (!item) return '';
+  return item.song?.title || item.scripture?.reference || item.presentation?.title || item.asset?.filename
+    || item.youtube?.title || item.liveInput?.name || item.title || (item.content?.split('\n')[0]?.trim()) || '';
+}

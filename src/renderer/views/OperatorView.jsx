@@ -14,7 +14,8 @@ import { ensureThemeBg } from '../utils/ensureThemeBg';
 import ShortcutsOverlay from '../components/ShortcutsOverlay';
 import CommandPalette from '../components/CommandPalette';
 import { hasOpenModal } from '../utils/modalGuard';
-import { bareKeyAction, ignoreAutoRepeat, escapeAction, previewFollowsLive } from '../utils/transportKeys';
+import { bareKeyAction, ignoreAutoRepeat, escapeAction, previewFollowsLive, spaceBoundary, previewMovesWithLive, spaceHint, stopKindWord } from '../utils/transportKeys';
+import { itemDisplayName } from '../utils/rundownLabel';
 import { safeParse } from '../utils/safeParse';
 import { clearAllGraphics } from '../utils/clearAllGraphics';
 import ErrorBoundary from '../components/ErrorBoundary';
@@ -1433,10 +1434,13 @@ export default function OperatorView({
   }
 
   // Space bar — advance the LIVE item forward. Within the live item it sends the
-  // next slide; at the last slide it rolls into the next rundown item (and loads
-  // it into preview too). Scripture-live (synthetic, not in the rundown) just
-  // advances within its own slides.
-  function handleNextLiveSlide() {
+  // next slide; at the last slide it rolls into the next rundown item — unless that
+  // item is a video/image, YouTube clip or live input (audit S3): Space stops there and
+  // stages it for GO. Preview follows only if it was following live or empty; a
+  // different item the operator staged is never overwritten. Scripture-live
+  // (synthetic, not in the rundown) just advances within its own slides.
+  // `auto` = the auto-advance timer (an opted-in unattended loop), which keeps crossing.
+  function handleNextLiveSlide({ auto = false } = {}) {
     if (!liveItem) {
       // Nothing live yet — GO the current preview to start the live bus.
       if (previewItem) handleGo();
@@ -1456,18 +1460,32 @@ export default function OperatorView({
       }
       return;
     }
-    // At the last slide — advance to the next rundown item (scripture-live is not
-    // in the rundown, so curIdx is -1 and we stop at the boundary).
-    const items = serviceData?.items || [];
-    const curIdx = items.findIndex((i) => i.id === liveItemId);
-    if (curIdx >= 0 && curIdx < items.length - 1) {
-      const nextItem = items[curIdx + 1];
-      const payload = buildPayload(nextItem, 0);
-      if (payload) {
-        window.cue.output.go(payload);
-        setLiveItemId(nextItem.id);
-        setLiveSlideIdx(0);
-        setLiveScripture(null);
+    // At the last slide — the boundary (scripture-live is not in the rundown:
+    // spaceBoundary says 'none' and we stop). Rules: utils/transportKeys.js.
+    const boundary = spaceBoundary(serviceData?.items, liveItemId);
+    if (boundary.action !== 'cross' && !(auto && boundary.action === 'stop')) {
+      if (boundary.action === 'stop') {
+        const next = boundary.next;
+        const name = itemDisplayName(next) || 'the next item';
+        if (previewMovesWithLive(previewItemId, liveItemId)) {
+          setPreviewItemId(next.id);
+          setPreviewSlideIdx(0);
+          toast.show({ message: `Space stops before the ${stopKindWord(next)}. ${name} is in preview: press GO to play it.`, duration: 5000 });
+        } else {
+          toast.show({ message: `Space stops before the ${stopKindWord(next)} ${name}. Select it and press GO to play it.`, duration: 5000 });
+        }
+      }
+      return;
+    }
+    const nextItem = boundary.next;
+    const payload = buildPayload(nextItem, 0);
+    if (payload) {
+      const movePreview = previewMovesWithLive(previewItemId, liveItemId);
+      window.cue.output.go(payload);
+      setLiveItemId(nextItem.id);
+      setLiveSlideIdx(0);
+      setLiveScripture(null);
+      if (movePreview) {
         setPreviewItemId(nextItem.id);
         setPreviewSlideIdx(0);
       }
@@ -1521,7 +1539,7 @@ export default function OperatorView({
     const slides = getSlides(liveItem);
     const atItemEnd = liveSlideIdx >= slides.length - 1;
     // Finish a presentation slide's lower-third pages before looping/advancing the item.
-    if (liveItem.item_type === 'presentation' && liveLtPage < ltPageCountFor(liveItem, liveSlideIdx) - 1) { handleNextLiveSlide(); return; }
+    if (liveItem.item_type === 'presentation' && liveLtPage < ltPageCountFor(liveItem, liveSlideIdx) - 1) { handleNextLiveSlide({ auto: true }); return; }
 
     // Loop within the item: at the last slide, bounce back to its first slide and
     // keep rotating (a self-contained announcement loop). A single-slide item just
@@ -1539,7 +1557,7 @@ export default function OperatorView({
     // Continue through the rundown (default).
     const items = serviceData?.items || [];
     const curIdx = items.findIndex((i) => i.id === liveItemId);
-    if (!(atItemEnd && curIdx >= items.length - 1)) { handleNextLiveSlide(); return; }
+    if (!(atItemEnd && curIdx >= items.length - 1)) { handleNextLiveSlide({ auto: true }); return; }
     // At the very end of the rundown — wrap to the first item only if opted in;
     // otherwise stop (no state change means no new timer is scheduled).
     if (!liveItem.advance_wrap || !items.length) return;
@@ -1959,6 +1977,17 @@ export default function OperatorView({
       ?? channels.find((c) => c.active)
       ?? channels[0])?.template ?? 'fullscreen';
 
+  // What the next Space will do, shown under the live slide list while the live rundown
+  // item is on its last slide (and last lower-third page) — audit S3.
+  const liveSpaceHint = (() => {
+    if (!liveItem || liveScripture || !liveItemId) return null;
+    const n = getSlides(liveItem).length;
+    if (liveSlideIdx < n - 1) return null;
+    if (liveItem.item_type === 'presentation' && liveLtPage < ltPageCountFor(liveItem, liveSlideIdx) - 1) return null;
+    const b = spaceBoundary(serviceData?.items, liveItemId);
+    return spaceHint(b, itemDisplayName(b.next));
+  })();
+
   const containerRef = useRef(null);
   const [hPct, startHDrag] = useResizeH(containerRef, 'layout_h_pct', 25);
   const [vPct, startVDrag] = useResizeV(containerRef, 'layout_v_pct', 62);
@@ -2025,6 +2054,7 @@ export default function OperatorView({
             previewSlideIdx={previewSlideIdx}
             liveSlideIdx={liveSlideIdx}
             previewFollowsLive={previewFollowsLive(previewItemId, liveItemId)}
+            spaceHint={liveSpaceHint}
             liveLtPage={liveLtPage}
             ltPageDefaults={ltPageDefaults}
             displayMode={displayMode}

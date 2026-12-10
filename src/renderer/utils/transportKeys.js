@@ -57,3 +57,58 @@ export function escapeAction({ hasSelection = false, displayMode = 'idle', armed
 export function previewFollowsLive(previewItemId, liveItemId) {
   return previewItemId != null && previewItemId === liveItemId;
 }
+
+// ── Space at an item boundary (audit S3) ─────────────────────────────────────
+// At the live item's last slide, Space rolls into the next rundown item. It keeps doing
+// that for words (song / scripture / slide / presentation) but STOPS before an item
+// that plays sound or shows a camera — a video or image (`media`), a YouTube clip, a
+// live input — so one press of the "next lyric" key can't start a video with audio or
+// cut to a camera. The operator airs those deliberately with GO. Auto-advance (opted in
+// per item, for unattended loops) is not Space and keeps crossing.
+const SPACE_STOPS_BEFORE = new Set(['media', 'youtube', 'live-input']);
+export function spaceStopsBefore(item) {
+  return !!item && SPACE_STOPS_BEFORE.has(item.item_type);
+}
+
+// What Space does once the live item is on its last slide.
+//   'cross' — air `next` (slide 1)      'stop' — don't air; `next` needs GO
+//   'end'   — live item is the last one  'none' — live isn't a rundown item (scripture)
+export function spaceBoundary(items, liveItemId) {
+  const list = Array.isArray(items) ? items : [];
+  const curIdx = liveItemId == null ? -1 : list.findIndex((i) => i.id === liveItemId);
+  if (curIdx < 0) return { action: 'none', next: null };
+  const next = list[curIdx + 1];
+  if (!next) return { action: 'end', next: null };
+  return { action: spaceStopsBefore(next) ? 'stop' : 'cross', next };
+}
+
+// Crossing (or stopping at) the boundary may move PREVIEW onto the next item only when
+// preview was following live or empty. A DIFFERENT item the operator staged in preview
+// is never overwritten by Space (it used to be).
+export function previewMovesWithLive(previewItemId, liveItemId) {
+  return previewItemId == null || previewItemId === liveItemId;
+}
+
+// Kind word for the 'stop' hint ("Space stops before the video Notices").
+export function stopKindWord(item) {
+  if (!item) return 'item';
+  if (item.item_type === 'youtube') return 'YouTube clip';
+  if (item.item_type === 'live-input') return 'live input';
+  if (item.item_type === 'media') {
+    const t = item.asset?.type;
+    return t === 'video' ? 'video' : t === 'image' ? 'image' : t === 'audio' ? 'audio' : 'media';
+  }
+  return 'item';
+}
+
+// The one-line hint under the live slide list, shown while the live item is on its last
+// slide so the operator knows what the next Space will do. null = no hint.
+//   boundary: spaceBoundary(...)   label: itemDisplayName(boundary.next)
+export function spaceHint(boundary, label) {
+  if (!boundary) return null;
+  const name = label || 'the next item';
+  if (boundary.action === 'cross') return { tone: 'cross', text: `Space → ${name}` };
+  if (boundary.action === 'stop') return { tone: 'stop', text: `Space stops here. Next is the ${stopKindWord(boundary.next)} ${name}: press GO to play it` };
+  if (boundary.action === 'end') return { tone: 'end', text: 'Last item in the rundown' };
+  return null;
+}
