@@ -142,7 +142,7 @@ function SortableItem({ item, index, tabStop, bgPath, isPreview, isLive, isSelec
     ? `Presentation · ${item.slides?.length || 0} slide${item.slides?.length === 1 ? '' : 's'}`
     : item.item_type === 'youtube' ? `YouTube${durText}`
     : item.item_type === 'live-input' ? 'Live Input · NDI'
-    : 'Slide';
+    : 'Quick text';
 
   // Live countdown for the auto-advance badge — ticks every second while live.
   const [, forceAdvTick] = useState(0);
@@ -503,7 +503,7 @@ export default function RundownPanel({
   onBulkDelete, onBulkSetBackground,
   onDoubleClickItem, onReorder, onRemoveItem, onDuplicate,
   onAddService, onRenameService, onDeleteService, onRefresh, onSongEdited, onSetItemBackground, resolveItemBg,
-  onOpenAdd, onAddHeader, onRenameItem, onDuplicateService,
+  onOpenAdd, onAddHeader, onRenameItem, onDuplicateService, onEditQuickText,
 }) {
   const toast = useToast();
   const [renamingHeaderId, setRenamingHeaderId] = useState(null);
@@ -976,6 +976,10 @@ export default function RundownPanel({
               label: 'Duplicate',
               onClick: () => { onDuplicate?.(contextMenu.item.id); setContextMenu(null); },
             },
+            ...(contextMenu.item.item_type === 'slide' && onEditQuickText ? [{
+              label: 'Edit Text…',
+              onClick: () => { onEditQuickText(contextMenu.item); setContextMenu(null); },
+            }] : []),
             ...(onAddHeader ? [{
               label: 'Add Section Header Above',
               onClick: async () => {

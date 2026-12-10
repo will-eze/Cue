@@ -107,3 +107,9 @@ The top nav is data-driven: fixed Operator/Multiview/Stream/Settings tabs plus o
 ### Section headers (v37, audit W2)
 
 A rundown can hold `header` items: slim divider rows ("Worship", "Word") with the label in `content`. They never air and never enter preview (a click only selects the row; double-click renames inline). Space, ↓/↑, the remote's NEXT/PREV/SELECT and auto-advance all step over them (`nextAirableIndex`, and `spaceBoundary` looks past them), and the auto-advance wrap target is the first non-header item. Add one from the command palette ("Add section header: …") or a row's context menu ("Add Section Header Above", which inserts it and opens the rename). Renames go through `services.setItemContent`, which main allows only for `header` and `slide` items. The footer item count excludes headers.
+
+### Quick text slides (audit W4) and Duplicate rundown (W1)
+
+**Quick text:** type a notice in the command palette and pick "Quick text slide: …" — `QuickTextModal` opens pre-filled (multi-line; ⌘/Ctrl+Enter adds). It adds a `slide` item (`content` = the text, tidied by `utils/quickText.js normaliseQuickText`), styled by the slide theme like any slide. Right-click a slide row → "Edit Text…" reopens it; the save goes through `services.setItemContent` (header/slide only). Editing a slide that is on air does not re-send it: the new text shows on the next GO, so nothing changes on screen unasked.
+
+**Duplicate rundown:** the copy icon in the rundown header (`services.duplicate`, rules in `shared/rundown-copy.js`) makes "<title> (copy)" dated today with every item and its per-item settings plus the rundown theme, and switches to it. YouTube cues are single-use and are left out (the toast says how many).

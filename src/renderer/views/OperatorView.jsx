@@ -14,6 +14,7 @@ import { ensureThemeBg } from '../utils/ensureThemeBg';
 import ShortcutsOverlay from '../components/ShortcutsOverlay';
 import CommandPalette from '../components/CommandPalette';
 import ShotBox from '../components/ShotBox';
+import QuickTextModal from '../components/QuickTextModal';
 import { hasOpenModal } from '../utils/modalGuard';
 import { bareKeyAction, modKeyAction, ignoreAutoRepeat, escapeAction, previewFollowsLive, spaceBoundary, previewMovesWithLive, spaceHint, stopKindWord, isHeaderItem, nextAirableIndex } from '../utils/transportKeys';
 import { itemDisplayName } from '../utils/rundownLabel';
@@ -1939,6 +1940,24 @@ export default function OperatorView({
     return newId;
   }
 
+  // Quick text slide (W4): a `slide` item holding the typed text, styled by the slide
+  // theme. `quickText` = null (closed) | { initial, itemId? } — itemId set when editing.
+  const [quickText, setQuickText] = useState(null);
+  async function handleAddQuickText(text) {
+    let serviceId = activeServiceId;
+    if (!serviceId) {
+      serviceId = await window.cue.services.create({
+        title: new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }),
+        date: new Date().toISOString().split('T')[0],
+      });
+      onServiceChange(serviceId);
+      setServices(await window.cue.services.list());
+    }
+    await window.cue.services.addItem(serviceId, { item_type: 'slide', content: text });
+    window.cue.services.get(serviceId).then(setServiceData);
+    toast.show({ message: 'Quick text slide added to the rundown', duration: 3000 });
+  }
+
   async function handleRenameItem(itemId, content) {
     await window.cue.services.setItemContent(itemId, content);
     refreshService();
@@ -2076,7 +2095,9 @@ export default function OperatorView({
           <ErrorBoundary compact label="Rundown"><RundownPanel
             onOpenAdd={() => setPaletteOpen(true)}
             onAddHeader={handleAddHeader}
+          onQuickText={(t) => setQuickText({ initial: t || '' })}
             onRenameItem={handleRenameItem}
+            onEditQuickText={(item) => setQuickText({ initial: item.content || '', itemId: item.id })}
             services={services}
             activeServiceId={activeServiceId}
             serviceData={serviceData}
@@ -2226,6 +2247,14 @@ export default function OperatorView({
       </div>
 
       {helpOpen && <ShortcutsOverlay onClose={() => setHelpOpen(false)} />}
+      {quickText && (
+        <QuickTextModal
+          initialText={quickText.initial}
+          editing={quickText.itemId != null}
+          onSave={(t) => (quickText.itemId != null ? handleRenameItem(quickText.itemId, t) : handleAddQuickText(t))}
+          onClose={() => setQuickText(null)}
+        />
+      )}
       {paletteOpen && (
         <CommandPalette
           onClose={() => setPaletteOpen(false)}
