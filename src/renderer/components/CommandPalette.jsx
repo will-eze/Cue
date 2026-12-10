@@ -9,7 +9,9 @@ import { useToast } from './Toast';
 const isMac = window.cue.platform === 'darwin';
 const HAS_NUMBER = /\d/; // a query with a chapter/verse number may be a scripture ref
 
-export default function CommandPalette({ onClose, onAddSong, onAddScripture, onAddMedia, onAddPresentation, onApplyScene }) {
+// `transportKeys` = the operator's configured bare GO / Logo keys, for the empty-state
+// hints. Transport has no ⌘/Ctrl shortcut (⌘C is copy), so the hints show bare keys only.
+export default function CommandPalette({ onClose, onAddSong, onAddScripture, onAddMedia, onAddPresentation, onApplyScene, transportKeys = { go: 'g', logo: 'l' } }) {
   const toast = useToast();
   const [query, setQuery] = useState('');
   const [songs, setSongs] = useState([]);
@@ -125,9 +127,9 @@ export default function CommandPalette({ onClose, onAddSong, onAddScripture, onA
                 <p className="text-[11px] font-label-sm text-on-surface-variant/60 mb-sm">Keyboard Shortcuts</p>
                 <div className="grid grid-cols-2 gap-x-lg gap-y-xs text-[11px] text-on-surface-variant">
                   {[
-                    [isMac ? '⌘G / G' : 'Ctrl+G / G', 'GO (send preview live)'],
-                    [isMac ? '⌘C / Esc' : 'Ctrl+C / Esc', 'Clear output'],
-                    [isMac ? '⌘L / L' : 'Ctrl+L / L', 'Toggle logo'],
+                    [(transportKeys.go || 'g').toUpperCase(), 'GO (send preview live)'],
+                    ['Esc', 'Clear the words'],
+                    [(transportKeys.logo || 'l').toUpperCase(), 'Toggle logo'],
                     ['Space', 'Next live slide'],
                     ['↑ / ↓', 'Navigate preview'],
                     ['S', 'Focus song search'],

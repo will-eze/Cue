@@ -16,8 +16,10 @@ export function combo(...parts) {
   return out.join(isMac ? '' : '+');
 }
 
-// `sc` = the operator's configurable bare keys { go, logo, live }.
-export function shortcutGroups(sc = { go: 'g', logo: 'l', live: 'o' }) {
+// `sc` = the operator's configurable bare keys { go, logo }. The Outputs on/off
+// toggle has no key on purpose (one stray press closed every output and NDI sender);
+// it is the transport-bar button only.
+export function shortcutGroups(sc = { go: 'g', logo: 'l' }) {
   const up = (s) => (s || '').toUpperCase();
   return [
     {
@@ -25,9 +27,8 @@ export function shortcutGroups(sc = { go: 'g', logo: 'l', live: 'o' }) {
       rows: [
         { keys: ['Space'], desc: 'Next slide on live (a presentation steps its lower-third pages first)' },
         { keys: [up(sc.go)], desc: 'GO: send preview to live (when Hotkeys are on)' },
-        { keys: ['Esc'], desc: 'Clear all outputs (when Hotkeys are on)' },
+        { keys: ['Esc'], desc: 'Clear the words on screen (when Hotkeys are on). The background and graphics stay up; press again to bring the words back. With rundown items selected, the next Esc drops the selection' },
         { keys: [up(sc.logo)], desc: 'Show the logo' },
-        { keys: [up(sc.live)], desc: 'Turn outputs on or off (when Hotkeys are on)' },
         { keys: ['Q', 'W', 'E…'], desc: 'Jump live to slide 1, 2, 3… (when Jump is on)' },
         { keys: ['1–9'], desc: 'Recall the Scene with that number' },
       ],

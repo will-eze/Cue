@@ -14,6 +14,7 @@ import { ensureThemeBg } from '../utils/ensureThemeBg';
 import ShortcutsOverlay from '../components/ShortcutsOverlay';
 import CommandPalette from '../components/CommandPalette';
 import { hasOpenModal } from '../utils/modalGuard';
+import { bareKeyAction, ignoreAutoRepeat, escapeAction } from '../utils/transportKeys';
 import { safeParse } from '../utils/safeParse';
 import ErrorBoundary from '../components/ErrorBoundary';
 
@@ -424,8 +425,9 @@ export default function OperatorView({
 
   // Shortcut config — loaded from settings, reloaded when bgRefreshTick changes (i.e. on return from Settings)
   // armBare = the bare G/Esc keys are ARMED (hot): a single press goes straight to air.
-  // Disarmed, those bare keys are ignored (the operator uses the ⌘ shortcuts or the
-  // on-screen buttons instead) so a stray keystroke can't air. Default armed.
+  // Disarmed, those bare keys are ignored (the operator uses the on-screen GO / Clear
+  // buttons instead; there is no modifier transport) so a stray keystroke can't air.
+  // Default armed.
   // armJump mirrors armBare but for the positional verse-jump keys (Q W E …). Off
   // by default — kept as state too so the SlideList legend can show/hide the hints.
   const [jumpArmed, setJumpArmed] = useState(false);
@@ -434,19 +436,20 @@ export default function OperatorView({
   const [bareArmed, setBareArmed] = useState(true);
   // Configurable BARE transport keys (no modifier) + arm flags. Clear is fixed to
   // Esc; the ⌘/Ctrl combos are all standard app shortcuts and aren't configurable.
-  const shortcutsRef = useRef({ go: 'g', logo: 'l', live: 'o', armBare: true, armJump: false });
+  // The Outputs on/off toggle deliberately has NO key: it closes every output window
+  // and NDI sender, so one stray press would blank the room and the online feed
+  // (audit S2). It is the transport-bar button only (and the remote's explicit command).
+  const shortcutsRef = useRef({ go: 'g', logo: 'l', armBare: true, armJump: false });
   useEffect(() => {
     Promise.all([
       window.cue.settings.get('keyboard_go'),
       window.cue.settings.get('keyboard_logo'),
-      window.cue.settings.get('keyboard_live'),
       window.cue.settings.get('shortcut_arm_bare'),
       window.cue.settings.get('shortcut_arm_jump'),
-    ]).then(([go, logo, live, armBare, armJump]) => {
+    ]).then(([go, logo, armBare, armJump]) => {
       shortcutsRef.current = {
         go:       (go   ?? 'g').toLowerCase(),
         logo:     (logo ?? 'l').toLowerCase(),
-        live:     (live ?? 'o').toLowerCase(),
         armBare:  armBare !== false, // default armed when unset
         armJump:  armJump === true,  // default disarmed when unset
       };
@@ -455,7 +458,7 @@ export default function OperatorView({
     });
   }, [bgRefreshTick]);
 
-  // Arm/disarm the bare transport keys (G / O / Esc) from the operator UI, mirroring
+  // Arm/disarm the bare transport keys (G / Esc) from the operator UI, mirroring
   // the jump-arm button. Persists to the same setting Settings → Shortcuts reads.
   const toggleBareArmed = useCallback(async () => {
     const next = !shortcutsRef.current.armBare;
@@ -662,7 +665,8 @@ export default function OperatorView({
 
       // Positional verse/slide jump (Q W E R …) — only when armed. Jumps the LIVE
       // item straight to slide N and airs it (direct on-air navigation). The key
-      // set excludes the bare transport letters (G/L/O/S) so it never shadows them.
+      // set excludes the bare transport letters (G/L/S) so it never shadows them, and
+      // O (the retired Outputs key) so the letters operators learned don't shift.
       if (sc.armJump) {
         const jIdx = JUMP_KEYS.indexOf(e.key.toLowerCase());
         if (jIdx >= 0) { e.preventDefault(); h.handleJumpLiveSlide(jIdx); return; }
@@ -675,17 +679,25 @@ export default function OperatorView({
       }
 
       // Space always drives LIVE forward; arrow keys drive PREVIEW (auto-GOing
-      // when preview and live are the same item).
-      if (e.key === ' ')                          { e.preventDefault(); h.handleNextLiveSlide(); }
-      else if (e.key === 'ArrowDown')             { e.preventDefault(); h.handleNextSlide(); }
-      else if (e.key === 'ArrowUp')               { e.preventDefault(); h.handlePrevSlide(); }
-      // Bare Esc/G fire on a single press only when ARMED; disarmed, they're ignored
-      // (a stray press can't air) and just flash a notice.
-      else if (e.key === 'Escape')                { h.handleEscape(); }
-      else if (e.key.toLowerCase() === sc.go)     { if (sc.armBare) h.handleGo(); else flashDisarmed('go'); }
-      else if (e.key.toLowerCase() === sc.logo)   { h.handleLogo(); }
-      else if (e.key.toLowerCase() === sc.live)   { if (sc.armBare) h.handleLiveToggle(); else flashDisarmed('output'); }
-      else if (e.key === 's' || e.key === 'S')    { e.preventDefault(); focusSearchRef.current?.(); }
+      // when preview and live are the same item). Bare Esc/G fire on a single press
+      // only when ARMED; disarmed, they're ignored (a stray press can't air) and just
+      // flash a notice. There is no Outputs key (audit S2) — see utils/transportKeys.
+      const action = bareKeyAction(e.key, sc);
+      if (!action) return;
+      // A held Esc / G / L must not auto-repeat: Clear and Logo are toggles, so OS key
+      // repeat flickered the words / logo on and off.
+      if (e.repeat && ignoreAutoRepeat(action)) { e.preventDefault(); return; }
+      switch (action) {
+        case 'nextLive':    e.preventDefault(); h.handleNextLiveSlide(); break;
+        case 'nextPreview': e.preventDefault(); h.handleNextSlide(); break;
+        case 'prevPreview': e.preventDefault(); h.handlePrevSlide(); break;
+        case 'escape':      h.handleEscape(); break;
+        case 'go':          h.handleGo(); break;
+        case 'disarmedGo':  flashDisarmed('go'); break;
+        case 'logo':        h.handleLogo(); break;
+        case 'search':      e.preventDefault(); focusSearchRef.current?.(); break;
+        default: break;
+      }
     }
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
@@ -1319,11 +1331,20 @@ export default function OperatorView({
     setLiveScripture(null);
   }
 
-  // Esc: cancel a multi-selection first (a UI "escape"); only when nothing is
-  // selected does Esc fall through to its Clear-output behaviour (armed/flash gate).
+  // Esc is the emergency key, so it must never have a hidden precondition (audit S5):
+  // with rundown items selected the first Esc CLEARS (it used to only deselect, so
+  // nothing reached air) and the next one drops the selection. Rules live in
+  // utils/transportKeys.js escapeAction (unit-tested). displayModeRef, not the prop
+  // closure, so a quick second press sees the cleared screen.
   function handleEscape() {
-    if (selectedIds.size > 0) { setSelectedIds(new Set()); return; }
-    if (shortcutsRef.current.armBare) handleClear(); else flashDisarmed('clear');
+    const act = escapeAction({
+      hasSelection: selectedIds.size > 0,
+      displayMode: displayModeRef.current,
+      armed: shortcutsRef.current.armBare,
+    });
+    if (act.deselect) setSelectedIds(new Set());
+    if (act.clear) handleClear();
+    if (act.flashDisarmed) flashDisarmed('clear');
   }
 
   function handleLogo() { window.cue.output.logo(); }
@@ -1931,11 +1952,11 @@ export default function OperatorView({
   return (
     <div ref={containerRef} className="flex flex-col h-full bg-background">
       {/* Notice when a DISARMED bare key is pressed — the bare G/Esc do nothing while
-          disarmed (toggle in Settings → Shortcuts); use the ⌘ shortcut or the buttons. */}
+          disarmed (Hotkeys chip, or Settings → Shortcuts); use the GO / Clear buttons. */}
       {armNotice && (
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-sm px-lg py-sm rounded-full border border-outline-variant/50 bg-surface-container-high pointer-events-none text-label-sm font-bold text-on-surface-variant">
           <span className="material-symbols-outlined text-[16px]">lock</span>
-          Bare {armNotice === 'go' ? 'GO' : armNotice === 'output' ? 'Output toggle' : 'Clear'} is off. Turn Hotkeys on to use it.
+          Bare {armNotice === 'go' ? 'GO' : 'Clear'} is off. Turn Hotkeys on to use it.
         </div>
       )}
       {/* Top work area */}
@@ -2093,6 +2114,7 @@ export default function OperatorView({
           onAddMedia={handleAddMedia}
           onAddPresentation={handleAddPresentation}
           onApplyScene={(scene) => window.cue.scenes.apply(scene)}
+          transportKeys={shortcutsRef.current}
         />
       )}
     </div>

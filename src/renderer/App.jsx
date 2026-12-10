@@ -335,7 +335,7 @@ export default function App() {
         {/* CLEAR — active when text is cleared, background stays */}
         <button
           onClick={() => transportRef.current.clear()}
-          title="Clear output (Esc)"
+          title="Clear the words on screen (Esc). The background and graphics stay up. Press again to bring the words back."
           aria-pressed={displayMode === 'cleared'}
           className={`shrink-0 h-7 px-md text-label-sm font-label-sm font-bold rounded transition-all active:scale-95 cursor-pointer flex items-center gap-xs ${
             displayMode === 'cleared'

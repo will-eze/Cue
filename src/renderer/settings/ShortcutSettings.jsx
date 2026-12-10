@@ -7,14 +7,15 @@ const MOD = isMac ? '⌘' : 'Ctrl';
 
 // Transport lives entirely on BARE keys (no modifier) so the ⌘/Ctrl accelerators
 // stay reserved for standard app actions (clipboard, undo, save, formatting…).
-// These three bare keys are configurable; Clear is fixed to Esc.
+// These two bare keys are configurable; Clear is fixed to Esc. Turning outputs on or
+// off has no key on purpose: it closes every output window and NDI sender, so a stray
+// press would blank the room and the online feed. Use the Outputs button.
 const ACTIONS = [
   { key: 'keyboard_go',   label: 'GO',            desc: 'Send preview to live output' },
   { key: 'keyboard_logo', label: 'Logo',          desc: 'Show logo on all outputs' },
-  { key: 'keyboard_live', label: 'Output Toggle', desc: 'Enable / disable output windows' },
 ];
 
-const DEFAULTS = { go: 'g', logo: 'l', live: 'o' };
+const DEFAULTS = { go: 'g', logo: 'l' };
 
 export default function ShortcutSettings() {
   const [keys, setKeys] = useState(DEFAULTS);
@@ -104,11 +105,11 @@ export default function ShortcutSettings() {
       </div>
 
       {/* Full reference — the same shared list the ? overlay shows */}
-      {shortcutGroups({ go: keys.keyboard_go || 'g', logo: keys.keyboard_logo || 'l', live: keys.keyboard_live || 'o' }).map((g) => (
+      {shortcutGroups({ go: keys.keyboard_go || 'g', logo: keys.keyboard_logo || 'l' }).map((g) => (
         <ReferenceCard key={g.title} title={g.title} rows={g.rows} />
       ))}
 
-      {/* Safety: arm the bare GO / Clear / Output keys (a stray press can't go to air). */}
+      {/* Safety: arm the bare GO / Clear keys (a stray press can't go to air). */}
       <div className="bg-surface-container-low border border-outline-variant/30 rounded-xl px-md py-sm flex items-center gap-lg">
         <button
           onClick={() => setArmBare((v) => !v)}
@@ -119,11 +120,12 @@ export default function ShortcutSettings() {
           <span className={`absolute top-[3px] w-[18px] h-[18px] rounded-full bg-on-surface transition-all ${armBare ? 'left-[19px]' : 'left-[3px]'}`} />
         </button>
         <div className="flex-1">
-          <p className="text-label-sm font-label-sm text-on-surface">Arm bare GO / Clear / Output</p>
+          <p className="text-label-sm font-label-sm text-on-surface">Arm bare GO / Clear</p>
           <p className="text-[11px] text-on-surface-variant mt-[2px]">
-            When armed, a single press of the bare <span className="font-mono">GO</span>, <span className="font-mono">Esc</span> (Clear)
-            or <span className="font-mono">Output Toggle</span> key goes straight to air. Disarm to lock those keys — a stray
-            press is ignored, and you use the on-screen buttons instead.
+            When armed, a single press of the bare <span className="font-mono">GO</span> or <span className="font-mono">Esc</span> (Clear)
+            key goes straight to air. Disarm to lock those keys: a stray press is ignored, and you use the GO and
+            Clear buttons instead. There are no {MOD} shortcuts for GO or Clear. Space, the arrows and Logo keep working.
+            Outputs on/off has no key; use the Outputs button.
           </p>
         </div>
       </div>

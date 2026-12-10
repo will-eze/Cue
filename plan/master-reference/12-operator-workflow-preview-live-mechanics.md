@@ -21,7 +21,7 @@ selectedIds      — Set of service_items.id for bulk operations (multi-select),
 | Shift-click rundown item | Selects the contiguous range from the anchor to the clicked item. |
 | Drag on the rundown list (not the drag handle) | Marquee-select: hit-tests each row's rect, replacing `selectedIds`. dnd-kit reorder is unaffected (its listeners live only on the `.drag-handle`). |
 | ⌘A / Ctrl+A | Selects **all** rundown items. Keyed on the OS clipboard modifier; defers to native select-all only when text is selected (clipboard rule). |
-| Esc (with a selection) | Clears `selectedIds` first; only with nothing selected does Esc fall through to Clear-output (armed/flash gate). |
+| Esc (with a selection) | **Clears first** (armed/flash gate), keeping `selectedIds`; the NEXT Esc — once the screen is `cleared` (or `idle`, nothing aired) — drops the selection. The emergency key has no hidden precondition (audit S5, Dec 2026; it used to only deselect), and a panicked double-press goes clear → deselect, never clear → un-clear. Disarmed: deselects and flashes the "Clear is off" pill. Rules: `utils/transportKeys.js escapeAction` (unit-tested). |
 | Click outside the rundown panel | Clears `selectedIds` (disabled while the bulk-background picker — a portal'd modal operating on the selection — is open). |
 | Double-click rundown item | Sets `previewItemId`, sends slide 0 to live. |
 | Single-click in Preview Slides list | Updates `previewSlideIdx`. Preview monitor only. |
@@ -31,14 +31,15 @@ selectedIds      — Set of service_items.id for bulk operations (multi-select),
 | Space | Advances **live** forward (`handleNextLiveSlide`): next live slide, rolling into the next rundown item at the boundary (also loads it into preview). If nothing is live, GOes the current preview. |
 | ↓ arrow | `previewSlideIdx++`. Auto-GOes to live if `previewItemId === liveItemId`. At last slide → loads next rundown item. |
 | ↑ arrow | `previewSlideIdx--`. Auto-GOes to live if `previewItemId === liveItemId`. At first slide → loads previous rundown item at its last slide. |
-| Escape (bare) | `output:clear`, sets `liveItemId=null`. Fires only when armed; disarmed it's ignored (and flashes a "disarmed" notice). |
+| Escape (bare) | `output:clear` — a TOGGLE in main (`content ↔ cleared`, `logo → cleared`; audit S1 is Will's call). Hides the words only: background stays, and broadcast graphics (independent overlay bus) stay up. Fires only when armed; disarmed it's ignored (and flashes a "disarmed" notice). |
 | L key | `output:logo`. |
 | S key | Focuses the song search input in LibraryPanel (the GHS number field when the GHS folder is active). |
-| Modifier+G/C/L/O | GO / Clear / Logo / Live Toggle (modifier and keys are configurable in Settings). Always instant, regardless of arm state. |
+| ⌘/Ctrl + anything | **No transport on a modifier.** GO / Clear / Logo are bare keys or the transport buttons; the OS modifier is reserved for standard app shortcuts (clipboard, undo, ⌘K, ⌘F, ⌘N, ⌘D, ⌘A). |
+| Outputs on/off | **No key** (the bare `O` was removed, audit S2 Dec 2026: it closed every output window and NDI sender on one stray press). Transport-bar Outputs button only, plus the remote's explicit `live` command. The old `keyboard_live` setting is ignored. |
 | Number key 1–9 | Recalls the scene bound to that hotkey (`window.cue.scenes.apply` → `applyScene`, §13). No modifier; only fires when a scene holds that `hotkey`. |
 | ⌘K / Ctrl+K | Toggles the command palette (`CommandPalette.jsx`) — works from anywhere, even mid-typing. |
-| ⌘. / ⌘, (Ctrl on non-mac) | Next / previous Library tab (`LibraryPanel` cycles via an imperative `cycleTabRef`). |
-| Q W E R T Y U I O P A D F H J K (armed) | Positional verse/slide jump — airs slide N of the **live** item (`handleJumpLiveSlide`). Armed via `shortcut_arm_jump` (default off); the set skips S/G/L and the 1–9 scene keys. The live `SlideList` shows each slide's letter. |
+| Ctrl+Tab / Ctrl+Shift+Tab (and ⌃. / ⌃, on macOS) | Next / previous Library tab (`LibraryPanel` cycles via an imperative `cycleTabRef`). |
+| Q W E R T Y U I P A D F H J K (armed) | Positional verse/slide jump — airs slide N of the **live** item (`handleJumpLiveSlide`). Armed via `shortcut_arm_jump` (default off); the set skips S/G/L, O (the retired Outputs key — kept out so the learned letters don't shift) and the 1–9 scene keys. The live `SlideList` shows each slide's letter. |
 | ? | Toggles the keyboard-shortcut overlay (`ShortcutsOverlay.jsx`). |
 | Double-click song in Library | Adds to rundown. No preview/live change. |
 | Single-click media (Media tab) | Adds to rundown (after a short timer that a double-click cancels). |
@@ -53,11 +54,13 @@ Two ref patterns used to avoid stale closures:
 - `scenesRef.current` — the scene list for number-key recall; reloaded on `bgRefreshTick` and on the `cue:scenes-changed` window event the Scenes panel dispatches after a mutation
 - `overlayOpenRef.current` — set on every render to `helpOpen || paletteOpen`; while an overlay is open the handler returns early so operator shortcuts don't fire underneath it (the overlay owns Esc/arrows).
 
-**OS-modifier globals first.** `⌘K`/`Ctrl+K` (command palette) and `⌘.`/`⌘,` (Library tab nav) are handled at the very top of the keydown using the OS modifier (`isMac ? metaKey : ctrlKey`), *before* the input guard and the configurable-modifier branch — so they work regardless of the chosen shortcut modifier and even while typing. `⌘K` is checked before the overlay guard (so it can toggle the palette closed); the tab-nav keys after it.
+**OS-modifier globals first.** `⌘K`/`Ctrl+K` (command palette) and the Library tab nav (`Ctrl+Tab`/`Ctrl+Shift+Tab`, plus `⌃.`/`⌃,` on macOS) are handled at the very top of the keydown, *before* the input guard — so they work even while typing. `⌘K` is checked before the overlay guard (so it can toggle the palette closed); the tab-nav keys after it.
 
-**Modifier priority:** modifier+key shortcuts are checked first; if the modifier is held, bare-key shortcuts are skipped. Default modifier is `Meta` (Cmd) on macOS and `Ctrl` on Windows, matching the operator's `window.cue.platform`.
+**Modifier priority:** OS-modifier combos (`⌘` on macOS, `Ctrl` elsewhere) are checked first and only ever do app actions; if any modifier is held, the bare-key transport is skipped.
 
-**Arm bare GO / Clear (`shortcut_arm_bare`, default true).** When armed, the bare `G` (GO) and `Esc` (Clear) fire on a single press. When disarmed, those two bare keys are ignored — a stray keystroke can't reach air — and the operator shows a brief "disarmed" pill; the operator still uses the configurable `⌘`-shortcuts or the on-screen buttons. The modifier shortcuts are never gated. Toggle lives in Settings → Shortcuts. (Earlier double-press arming was replaced by this on/off arm switch.)
+**Bare-key dispatch is pure.** `utils/transportKeys.js bareKeyAction(key, sc)` maps a bare key to an action name (there is deliberately no Outputs action; a legacy `keyboard_live` value is ignored) and OperatorView only runs the side effect. **A held Esc / G / L does not auto-repeat** (`ignoreAutoRepeat`): Clear and Logo are toggles, so OS key repeat flickered the words / logo on and off. Space and the arrows still repeat. Unit tests: `transportKeys.test.mjs` (in `npm test`).
+
+**Arm bare GO / Clear (`shortcut_arm_bare`, default true).** When armed, the bare `G` (GO) and `Esc` (Clear) fire on a single press. When disarmed, those two bare keys are ignored — a stray keystroke can't reach air — and the operator shows a brief "disarmed" pill; the operator uses the on-screen GO / Clear buttons (there is no modifier GO/Clear any more, so with Hotkeys off there is no keyboard GO or Clear at all). Space, the arrows and the Logo key are never gated. Toggle lives on the operator's Hotkeys chip and in Settings → Shortcuts. (Earlier double-press arming was replaced by this on/off arm switch.)
 
 **Command palette & cheatsheet.** `CommandPalette.jsx` (⌘K) is a cross-category launcher: one query searches Songs (`songs.search`), Scripture (`bible.resolve` on a typed ref like "John 3:16"), Scenes, Presentations and Media; Enter runs the result's primary action (add to rundown, or apply a scene) reusing the operator's existing `handleAdd*` handlers, then closes. `ShortcutsOverlay.jsx` (`?` key, or the `?` button beside the Hotkeys/Jump chips; also Settings → Shortcuts "View All") and the Settings › Shortcuts list both render from ONE source, `utils/shortcuts.js shortcutGroups(sc)`, formatted per platform by `combo()` (`⌘⇧C` on macOS, `Ctrl+Shift+C` elsewhere). A new or changed shortcut must be added there. On Windows the Library tab-cycling keys avoid `Ctrl+,` (no clash with Settings).
 

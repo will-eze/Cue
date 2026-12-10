@@ -523,8 +523,9 @@ src/
 │   │   ├── FontSettings.jsx      Settings → Fonts. Install custom fonts (fonts.import, native picker; .woff2/
 │   │   │                          .woff/.ttf/.otf), per-font live preview + remove (fonts.delete), and a read-only
 │   │   │                          list of the built-in families. Refreshes the @font-face injection after changes.
-│   │   ├── ShortcutSettings.jsx  Configurable keyboard shortcuts UI. Modifier selector (Cmd/Ctrl/Alt)
-│   │                              + key inputs for GO, Clear, Logo, Live Toggle. Saves to settings DB.
+│   │   ├── ShortcutSettings.jsx  Keyboard shortcuts UI: bare-key inputs for GO and Logo (Clear is fixed to
+│   │                              Esc; Outputs on/off has no key), the Hotkeys/Jump arm switches, and the
+│   │                              shared reference list (utils/shortcuts.js). Saves to settings DB.
 │   │                              Shortcuts reload in OperatorView on next bgRefreshTick.
 │   │   ├── SongUsageSettings.jsx CCLI usage report (v31). Date-range picker → songs.usageReport table (title/author/
 │   │                              copyright/count/last-used) + client-side CSV export (blob) + confirm-gated Clear Log.

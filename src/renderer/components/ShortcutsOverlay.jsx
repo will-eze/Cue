@@ -39,15 +39,14 @@ function Group({ title, children }) {
 }
 
 export default function ShortcutsOverlay({ onClose }) {
-  const [sc, setSc] = useState({ go: 'g', logo: 'l', live: 'o' });
+  const [sc, setSc] = useState({ go: 'g', logo: 'l' });
 
   useEffect(() => {
     Promise.all([
       window.cue.settings.get('keyboard_go'),
       window.cue.settings.get('keyboard_logo'),
-      window.cue.settings.get('keyboard_live'),
-    ]).then(([go, logo, live]) => {
-      setSc({ go: go ?? 'g', logo: logo ?? 'l', live: live ?? 'o' });
+    ]).then(([go, logo]) => {
+      setSc({ go: go ?? 'g', logo: logo ?? 'l' });
     });
   }, []);
 

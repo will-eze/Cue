@@ -302,12 +302,12 @@ Known keys:
 | `operator_preview_layout` | 'stacked'\|'sidebyside' | Unused in current UI — reserved |
 | `youtube_cookies_browser` | string\|null | Opt-in: browser to read YouTube cookies from for the download cascade's cookies tier (`chrome`/`edge`/`firefox`/`brave`/`safari`); `null`/absent = off. Set from the Add-YouTube modal's "Use my browser's YouTube login" control |
 | `update_skipped_version` | string\|null | Version string (e.g. `'31.2.0'`) the user dismissed via "Skip This Version" in `UpdateAvailableModal`. The launch-time auto-check (§7 *In-app updater*) suppresses the modal while `checkForUpdate()`'s `latest` still matches; a newer release re-prompts. Doesn't affect the manual Settings "Check for Updates" button |
-| `keyboard_modifier` | 'meta'\|'ctrl'\|'alt' | Modifier key for transport shortcuts (default: 'meta' on macOS, 'ctrl' on Windows) |
+| `keyboard_modifier` | 'meta'\|'ctrl'\|'alt' | **Retired** — transport has no modifier shortcuts any more; not read |
 | `keyboard_go` | string | Key char for GO shortcut (default: 'g') |
-| `keyboard_clear` | string | Key char for Clear shortcut (default: 'c') |
+| `keyboard_clear` | string | **Retired** — Clear is fixed to bare `Esc`; not read |
 | `keyboard_logo` | string | Key char for Logo shortcut (default: 'l') |
-| `keyboard_live` | string | Key char for Live Toggle shortcut (default: 'o') |
-| `shortcut_arm_bare` | boolean | Whether the bare `G`/`Esc` keys are armed (single-press fires). Default true; disarmed → those bare keys are ignored (modifier shortcuts unaffected) |
+| `keyboard_live` | string | **Retired (Dec 2026, audit S2)** — the bare Outputs key closed every output window and NDI sender on one stray press; outputs are the transport-bar button only. A stored value is ignored |
+| `shortcut_arm_bare` | boolean | Whether the bare `G`/`Esc` keys are armed (single-press fires). Default true; disarmed → those bare keys are ignored and there is no keyboard GO/Clear at all (use the buttons) |
 | `shortcut_arm_jump` | boolean | Whether the positional verse/slide-jump keys (`Q W E …` → air slide N of the live item) are armed. Default false |
 | `ui_zoom_factor` | number | Operator-window zoom factor (0.5–2, preset steps). Written by `app-menu.js` on every zoom; applied on every operator page load (absent = 1). |
 | `topbar_tabs` | array | Operator-pinned extra top-bar tabs (ordered `settings:<section>` deep-link ids), capped at 6. Drives the customisable nav in `App.jsx`/`TopBarTabs.jsx` |

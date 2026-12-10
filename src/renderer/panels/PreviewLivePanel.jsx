@@ -1208,8 +1208,8 @@ export default function PreviewLivePanel({
                   <button
                     onClick={onToggleBareArmed}
                     title={bareArmed
-                      ? 'Single-key shortcuts for GO, Clear and Outputs are on. Click to turn them off.'
-                      : 'Single-key shortcuts are off, so a stray keystroke can\'t air anything. ⌘/Ctrl shortcuts still work. Click to turn them on.'}
+                      ? 'The GO and Clear (Esc) keys are on. Click to turn them off.'
+                      : 'The GO and Clear (Esc) keys are off, so a stray keystroke can\'t send or clear. There are no ⌘/Ctrl shortcuts for them: use the GO and Clear buttons. Space, the arrows and Logo still work. Click to turn them on.'}
                     className={`btn btn-xs btn-toggle btn-toggle-outline ${bareArmed ? 'is-on-go' : ''}`}
                   >
                     <span className="material-symbols-outlined text-[14px]">bolt</span>
