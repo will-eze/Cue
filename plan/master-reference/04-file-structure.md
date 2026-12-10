@@ -346,9 +346,10 @@ src/
 │   │   │                          Presentations tab: "Sermon to Slides" toolbar button opens SermonImportModal.
 │   │   │                          GHS folder = the "GHS" tag; when it's the sole active filter the list orders by
 │   │   │                          hymn number and a numeric "GHS number…" quick-search replaces the text search
-│   │   │                          (Enter previews the exact number). Single-click (220ms) → SongPreviewModal (a
-│   │   │                          LOCAL component distinct from components/SongPreviewModal.jsx, which RundownPanel
-│   │   │                          uses instead). Its title+lyrics live in one `select-text` node (`contentRef`); the
+│   │   │                          (Enter previews the exact number). Single-click (220ms) → SongPreviewPane, an
+│   │   │                          INLINE pane under the song list (audit E2: no modal guard, so Space/GO/Esc still
+│   │   │                          work; clicking the same song again closes it; text rules in utils/songPreview.js).
+│   │   │                          RundownPanel still uses components/SongPreviewModal.jsx. Its title+lyrics live in one `select-text` node (`contentRef`); the
 │   │   │                          Add/Edit/Close buttons are an absolutely-positioned sibling outside that node, and
 │   │   │                          ⌘A/Ctrl+A is intercepted to select only `contentRef`'s contents — otherwise a
 │   │   │                          document-wide select-all would visually highlight the rundown and other chrome

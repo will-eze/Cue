@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useToast } from '../components/Toast';
 import { useLyricsCopy, sectionChipClass } from '../utils/lyricsClipboard';
-import { sectionLabels } from '../utils/sectionLabels';
+import { previewSections, nextPreviewSong } from '../utils/songPreview';
 import { FixedSizeList as List } from 'react-window';
 import SongImportModal from '../components/SongImportModal';
 import SongListImportModal from '../components/SongListImportModal';
@@ -260,100 +260,78 @@ function MediaDeleteConfirm({ asset, usage, onCancel, onConfirm }) {
   );
 }
 
-const SECTION_TYPE_LABELS = { verse: 'Verse', chorus: 'Chorus', bridge: 'Bridge', 'pre-chorus': 'Pre-Chorus', tag: 'Tag', intro: 'Intro', outro: 'Outro' };
-
-// Single-click on a library song opens this centred modal with the FULL song —
-// every section, unclamped — matching the classic Cue preview. (The `⁂` slide-split
-// marker is joined into a paragraph gap so a preview shows the whole section text.)
-function SongPreviewModal({ song, onClose, onEdit, onAddToRundown }) {
-  useModalGuard();
-  const panelRef = useRef(null);
+// Single-click on a library song shows it in this pane UNDER the song list (audit E2):
+// every section, unclamped. It is not a modal and takes no modal guard, so Space / GO /
+// Esc keep working while the operator peeks at a song mid-service. (The `⁂` slide-split
+// marker is joined into a paragraph gap so the preview shows the whole section text.)
+function SongPreviewPane({ song, onClose, onEdit, onAddToRundown }) {
   const contentRef = useRef(null);
-  useFocusTrap(panelRef);
   const [fullSong, setFullSong] = useState(null);
   const toast = useToast();
   // ⌘C copies with section labels, ⌘⇧C lyrics only — same as the Song Editor.
   useLyricsCopy(contentRef, (msg) => toast.show({ message: msg, duration: 2000 }));
   useEffect(() => {
+    let alive = true;
     setFullSong(null);
-    // Drop any leftover selection when switching directly to another song.
     window.getSelection?.()?.removeAllRanges();
-    window.cue.songs.get(song.id).then(setFullSong);
+    window.cue.songs.get(song.id).then((f) => { if (alive) setFullSong(f); });
+    return () => { alive = false; };
   }, [song.id]);
-  // Clear the text selection when the modal closes (click-out / Esc / Edit) so a
-  // stale highlight doesn't carry into the next preview.
   useEffect(() => () => { window.getSelection?.()?.removeAllRanges(); }, []);
   const author = song.author || fullSong?.author;
+  const sections = fullSong ? previewSections(fullSong.sections) : [];
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60" onClick={onClose}>
-      <div
-        ref={panelRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label={song.title}
-        onClick={(e) => e.stopPropagation()}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') { onClose(); return; }
-          // ⌘A / Ctrl+A selects ONLY the song content (title + lyrics). We drive
-          // the selection ourselves and swallow the event so the browser's
-          // document-wide select-all — which visually highlights the rundown,
-          // the action buttons and other chrome behind the modal — never fires.
-          const mod = window.cue.platform === 'darwin' ? e.metaKey : e.ctrlKey;
-          if (mod && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'a') {
-            e.preventDefault();
-            const el = contentRef.current;
-            if (!el) return;
-            const sel = window.getSelection();
-            sel.removeAllRanges();
-            const range = document.createRange();
-            range.selectNodeContents(el);
-            sel.addRange(range);
-          }
-        }}
-        className="relative w-[560px] max-h-[80vh] bg-surface-container-high border border-outline-variant/40 rounded-xl ring-1 ring-white/5 shadow-2xl flex flex-col"
-      >
-        {/* All selectable text lives in this one node so ⌘A / drag-select grabs the
-            title + lyrics and nothing else. The action buttons are an absolutely
-            positioned sibling, deliberately OUTSIDE contentRef. */}
-        <div ref={contentRef} className="flex flex-col flex-1 min-h-0 select-text">
-          <div data-copy-meta className="px-lg py-md pr-[190px] border-b border-outline-variant/20 shrink-0 min-w-0">
-            <h2 className="text-body-lg text-on-surface font-medium truncate">{song.title}</h2>
-            {author && <div className="text-label-sm font-label-sm text-on-surface-variant truncate mt-[2px]">{author}</div>}
-            {fullSong?.copyright && <div className="text-[11px] text-on-surface-variant/60 truncate mt-[2px]">{fullSong.copyright}</div>}
-          </div>
-          <div className="overflow-y-auto custom-scrollbar px-lg py-md flex-1 min-h-0">
-            {!fullSong ? (
-              <div className="text-label-sm font-label-sm text-on-surface-variant/60">Loading…</div>
-            ) : !fullSong.sections?.length ? (
-              <div className="text-label-sm font-label-sm text-on-surface-variant/60">No lyrics</div>
-            ) : (
-              <div className="space-y-lg">
-                {(() => {
-                  const labels = sectionLabels(fullSong.sections);
-                  return fullSong.sections.map((s, i) => {
-                    const text = (s.content || '').split('⁂').map((t) => t.trim()).filter(Boolean).join('\n\n');
-                    if (!text) return null;
-                    return (
-                      <div key={i} data-sec>
-                        <div className="mb-sm"><span data-sec-label className={sectionChipClass(s.type)}>{labels[i] || SECTION_TYPE_LABELS[s.type] || s.type}</span></div>
-                        <div data-sec-body className="text-body-md text-on-surface leading-relaxed whitespace-pre-wrap">{text}</div>
-                      </div>
-                    );
-                  });
-                })()}
-              </div>
-            )}
-          </div>
+    <section
+      data-testid="song-preview"
+      aria-label={`Preview: ${song.title}`}
+      tabIndex={-1}
+      onKeyDown={(e) => {
+        // ⌘A / Ctrl+A selects ONLY the song text, not the whole window.
+        const mod = window.cue.platform === 'darwin' ? e.metaKey : e.ctrlKey;
+        if (mod && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'a') {
+          e.preventDefault();
+          const el = contentRef.current;
+          if (!el) return;
+          const sel = window.getSelection();
+          sel.removeAllRanges();
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          sel.addRange(range);
+        }
+      }}
+      className="relative shrink-0 h-[45%] min-h-[140px] border-t border-outline-variant/40 bg-surface-container flex flex-col"
+    >
+      <div ref={contentRef} className="flex flex-col flex-1 min-h-0 select-text">
+        <div data-copy-meta className="px-md py-sm pr-[150px] border-b border-outline-variant/20 shrink-0 min-w-0">
+          <h3 className="text-body-md text-on-surface font-medium truncate">{song.title}</h3>
+          {author && <div className="text-[12px] text-on-surface-variant truncate">{author}</div>}
+          {fullSong?.copyright && <div className="text-[11px] text-on-surface-variant/60 truncate">{fullSong.copyright}</div>}
         </div>
-        <div className="absolute top-md right-lg flex gap-xs">
-          <button onClick={() => { onAddToRundown(song.id); onClose(); }} className="btn btn-sm btn-primary">Add</button>
-          <button onClick={() => onEdit(fullSong || song)} className="btn btn-sm btn-secondary">Edit</button>
-          <button onClick={onClose} title="Close" aria-label="Close" className="btn-icon">
-            <span className="material-symbols-outlined text-[16px]">close</span>
-          </button>
+        <div className="overflow-y-auto custom-scrollbar px-md py-sm flex-1 min-h-0">
+          {!fullSong ? (
+            <div className="text-label-sm font-label-sm text-on-surface-variant/60">Loading…</div>
+          ) : !sections.length ? (
+            <div className="text-label-sm font-label-sm text-on-surface-variant/60">No lyrics</div>
+          ) : (
+            <div className="space-y-md">
+              {sections.map((sec) => (
+                <div key={sec.key} data-sec>
+                  <div className="mb-xs"><span data-sec-label className={sectionChipClass(sec.type)}>{sec.label}</span></div>
+                  <div data-sec-body className="text-body-md text-on-surface leading-relaxed whitespace-pre-wrap">{sec.text}</div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
-    </div>
+      <div className="absolute top-sm right-md flex gap-xs">
+        <button onClick={() => onAddToRundown(song.id)} className="btn btn-xs btn-primary" title="Add to the rundown (or double-click the song)">Add</button>
+        <button onClick={() => onEdit(fullSong || song)} className="btn btn-xs btn-secondary">Edit</button>
+        <button onClick={onClose} title="Close preview" aria-label="Close preview" className="btn-icon">
+          <span className="material-symbols-outlined text-[16px]">close</span>
+        </button>
+      </div>
+    </section>
   );
 }
 
@@ -1182,7 +1160,7 @@ export default function LibraryPanel({ activeServiceId, onThemesChanged, onApply
                   songs: displaySongs,
                   selectedId: previewSong?.id,
                   highlightIdx,
-                  onSelect: setPreviewSong,
+                  onSelect: (song) => setPreviewSong((cur) => nextPreviewSong(cur, song)),
                   onDoubleClick: (songId) => onAddToRundown(songId),
                   onContextMenu: (e, song) => { e.preventDefault(); setSongContextMenu({ x: e.clientX, y: e.clientY, song }); },
                 }}
@@ -1194,10 +1172,10 @@ export default function LibraryPanel({ activeServiceId, onThemesChanged, onApply
             )}
           </div>
           {previewSong && (
-            <SongPreviewModal
+            <SongPreviewPane
               song={previewSong}
               onClose={() => setPreviewSong(null)}
-              onEdit={(song) => { setPreviewSong(null); setEditSong(song); }}
+              onEdit={(song) => setEditSong(song)}
               onAddToRundown={onAddToRundown}
             />
           )}
@@ -1364,7 +1342,6 @@ export default function LibraryPanel({ activeServiceId, onThemesChanged, onApply
           }} />
       )}
 
-      {/* SongPreviewModal removed from click path — lyrics now shown in inline strip */}
       {editSong !== null && (
         <SongEditor song={editSong.id ? editSong : ((editSong.prefillSections?.length || editSong.prefillTitle) ? editSong : null)}
           onClose={() => setEditSong(null)}
