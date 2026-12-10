@@ -34,3 +34,7 @@ Panel boundaries are user-resizable:
 - Resize state is **persisted to `localStorage`** (`layout_h_pct`, `layout_v_pct`) — survives reloads.
 
 ---
+
+### Shot box (audit G1, Dec 2026)
+
+A slim, collapsible strip between the preview/live area and the Library (`components/ShotBox.jsx`): every Scene (click = recall, the same as its 1–9 key) and the broadcast graphics pinned in the Graphics tab (the pin icon on each card; settings key `shotbox_graphic_ids`, an id list, no schema change). With nothing pinned it lists every graphic. A graphic button takes it to air and, while it shows red (live, matched by graphic **id**), takes it off. It fires through `utils/graphicsFire.js`, the Graphics tab's own take/clear path, so the destination override (`cue.graphics.destOverride`), theme brand and live state are identical. Collapsed state: `localStorage cue.shotbox.collapsed`; collapsed, it still shows "N on" when graphics are live. The Graphics tab dispatches `cue:graphics-changed` after every reload and `cue:shotbox-pins` on pin changes; Scenes use `cue:scenes-changed`.

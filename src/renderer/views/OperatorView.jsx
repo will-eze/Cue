@@ -13,6 +13,7 @@ import { useToast } from '../components/Toast';
 import { ensureThemeBg } from '../utils/ensureThemeBg';
 import ShortcutsOverlay from '../components/ShortcutsOverlay';
 import CommandPalette from '../components/CommandPalette';
+import ShotBox from '../components/ShotBox';
 import { hasOpenModal } from '../utils/modalGuard';
 import { bareKeyAction, modKeyAction, ignoreAutoRepeat, escapeAction, previewFollowsLive, spaceBoundary, previewMovesWithLive, spaceHint, stopKindWord } from '../utils/transportKeys';
 import { itemDisplayName } from '../utils/rundownLabel';
@@ -2124,6 +2125,9 @@ export default function OperatorView({
         onMouseEnter={(e) => { e.currentTarget.style.background = '#adc6ff'; }}
         onMouseLeave={(e) => { e.currentTarget.style.background = '#1e2024'; }}
       />
+
+      {/* Docked shot box: Scenes + pinned graphics, one click from any Library tab (G1) */}
+      <ErrorBoundary compact label="Shot box"><ShotBox activeServiceId={activeServiceId} /></ErrorBoundary>
 
       {/* Library */}
       <div className="flex-1 min-h-0 overflow-hidden">

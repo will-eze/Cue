@@ -4,60 +4,22 @@ import { CHANNEL_MODES, channelMode, modeToFlags } from '../utils/channelMode';
 import { mediaUrl } from '../utils/mediaUrl';
 import { normalizeLookStyle } from '../utils/presentationThemes';
 import { clearAllGraphics } from '../utils/clearAllGraphics';
-
-// Inject the active theme's BRAND (accent colour + optional font) into a graphic's
-// style at fire-time, so broadcast overlays cohere with the program theme without
-// coupling to the per-slide bus (§ graphics↔theme correlation). Only fields the graphic
-// opted into are touched: accent when style.accentSource === 'theme' (the default for
-// NEW graphics — the accent is the title/message colour), font when fontSource === 'theme'.
-// Resolved from the RUNDOWN theme → app default, at fire time only (never re-styles on air).
-function applyThemeBrand(style, kind, brand) {
-  if (!brand) return style;
-  const useAccent = style.accentSource === 'theme' && brand.accent;
-  const useFont = style.fontSource === 'theme' && brand.font;
-  if (!useAccent && !useFont) return style;
-  const s = { ...style };
-  if (kind === 'lower_third') {
-    if (useAccent) s.title = { ...(s.title || {}), color: brand.accent };
-    if (useFont) { s.name = { ...(s.name || {}), fontFamily: brand.font }; s.title = { ...(s.title || {}), fontFamily: brand.font }; }
-  } else if (kind === 'countdown') {
-    if (useAccent) s.message = { ...(s.message || {}), color: brand.accent };
-    if (useFont) { s.time = { ...(s.time || {}), fontFamily: brand.font }; s.message = { ...(s.message || {}), fontFamily: brand.font }; }
-  } else if (kind === 'ticker') {
-    if (useFont) s.fontFamily = brand.font; // ticker text is white; accent left to the bar
-  }
-  return s;
-}
+import { parseGraphicStyle, destToTarget, DEST_KINDS, DEST_OVERRIDE_KEY, readDestOverride, SLOT_BY_KIND, graphicLiveDests, fireGraphic, hideGraphic, loadThemeBrand, SHOTBOX_PIN_KEY, normalizePins, togglePin } from '../utils/graphicsFire';
 
 const FRAME_W = 1920, FRAME_H = 1080;
 const DEFAULT_BOX = { x: 4, y: 70, w: 55, h: 22 };
 const NAME_BASE  = { fontSize: 54, color: '#ffffff', fontWeight: 700 };
 const TITLE_BASE = { fontSize: 28, color: '#adc6ff', fontWeight: 500 };
 
-function parseStyle(g) {
-  try { return g.style_json ? (typeof g.style_json === 'string' ? JSON.parse(g.style_json) : g.style_json) : {}; }
-  catch { return {}; }
-}
+const parseStyle = parseGraphicStyle;
 
-// Destination override — a toggleable SET of kinds. Empty set = "As saved" (use each
-// graphic's saved target). Any combination is allowed (e.g. Online + Stream).
-const DEST_KINDS = ['screen', 'ndi', 'stream'];
+// Destination override — a toggleable SET of kinds (utils/graphicsFire.js).
 const KIND_OPTS = [
   { id: 'screen', label: 'In-Room', icon: 'monitor' },
   { id: 'ndi',    label: 'Online',  icon: 'lan' },
   { id: 'stream', label: 'Stream',  icon: 'live_tv' },
 ];
 const TARGET_LABEL = { all: 'All', screen: 'In-Room', ndi: 'Online', stream: 'Stream' };
-// Collapse a kind set to a fire target: empty → fall back; all three → 'all'; one →
-// the string; otherwise the array of kinds (the overlay bus accepts kind arrays).
-const destToTarget = (dest, fallback) =>
-  dest.length === 0 ? fallback
-  : dest.length === DEST_KINDS.length ? 'all'
-  : dest.length === 1 ? dest[0]
-  : [...dest];
-
-// Each overlay slot holds one occupant per destination kind: { screen, ndi, stream }.
-const SLOT_BY_KIND = { lower_third: 'nameTitle', ticker: 'ticker', countdown: 'countdown', custom: 'custom' };
 const EMPTY_KIND_SLOT = { screen: null, ndi: null, stream: null };
 const EMPTY_OVERLAY = { nameTitle: { ...EMPTY_KIND_SLOT }, ticker: { ...EMPTY_KIND_SLOT }, custom: { ...EMPTY_KIND_SLOT }, countdown: { ...EMPTY_KIND_SLOT } };
 const slotAnyLive = (slot) => !!(slot && (slot.screen || slot.ndi || slot.stream));
@@ -70,36 +32,42 @@ export default function GraphicsPanel({ activeServiceId }) {
   const [brand, setBrand] = useState(null);
   useEffect(() => {
     let alive = true;
-    (async () => {
-      try {
-        let themeId = null;
-        if (activeServiceId) themeId = (await window.cue.services.get(activeServiceId))?.theme_id || null;
-        if (!themeId) themeId = Number(await window.cue.settings.get('default_theme_id')) || null;
-        if (!themeId) { if (alive) setBrand(null); return; }
-        const t = (await window.cue.themes.list()).find((x) => x.id === themeId);
-        const norm = t?.style_json ? (normalizeLookStyle(JSON.parse(t.style_json)) || {}) : {};
-        if (alive) setBrand({ accent: norm.accent?.color || null, font: norm.fontFamily || null });
-      } catch { if (alive) setBrand(null); }
-    })();
+    loadThemeBrand(activeServiceId, normalizeLookStyle).then((b) => { if (alive) setBrand(b); });
     return () => { alive = false; };
   }, [activeServiceId]);
+  // Graphics pinned to the operator's docked shot box (audit G1). Stored in settings.
+  const [pins, setPins] = useState([]);
+  useEffect(() => {
+    window.cue.settings.get(SHOTBOX_PIN_KEY).then((v) => setPins(normalizePins(v)));
+    const h = (e) => setPins(normalizePins(e.detail));
+    window.addEventListener('cue:shotbox-pins', h);
+    return () => window.removeEventListener('cue:shotbox-pins', h);
+  }, []);
+  async function togglePinFor(g) {
+    const next = togglePin(pins, g.id);
+    setPins(next);
+    await window.cue.settings.set(SHOTBOX_PIN_KEY, next);
+    window.dispatchEvent(new CustomEvent('cue:shotbox-pins', { detail: next }));
+  }
   const [editor, setEditor] = useState(null); // {} = new, graphic obj = edit, null = closed
   const [gallery, setGallery] = useState(false); // design gallery open
   const [quickTicker, setQuickTicker] = useState('');
   const [quickStyleId, setQuickStyleId] = useState(null); // saved ticker whose style the quick ticker borrows (null = plain default)
   const [quickDismiss, setQuickDismiss] = useState(0); // auto-dismiss seconds for the quick ticker (0 = sticky)
-  const [dest, setDest] = useState(() => {
-    try { const s = localStorage.getItem('cue.graphics.destOverride'); return s ? JSON.parse(s) : []; } catch { return []; }
-  });
+  const [dest, setDest] = useState(() => readDestOverride());
   const toggleDest = (id) => setDest((prev) => {
     const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
-    localStorage.setItem('cue.graphics.destOverride', JSON.stringify(next));
+    localStorage.setItem(DEST_OVERRIDE_KEY, JSON.stringify(next));
     return next;
   });
   const [confirmClearAll, setConfirmClearAll] = useState(false);
   const [ltChannels, setLtChannels] = useState([]); // lower-third channels (for the mode switcher)
 
-  const load = useCallback(() => { window.cue.graphics.list().then(setGraphics); }, []);
+  // Tell the docked shot box (components/ShotBox.jsx) the set changed after every load
+  // (create / edit / delete all reload here).
+  const load = useCallback(() => {
+    window.cue.graphics.list().then((l) => { setGraphics(l); window.dispatchEvent(new Event('cue:graphics-changed')); });
+  }, []);
   useEffect(() => { load(); }, [load]);
 
   const loadChannels = useCallback(() => {
@@ -142,32 +110,10 @@ export default function GraphicsPanel({ activeServiceId }) {
   }
   function clearAll() { clearAllGraphics(); }
 
-  function take(g) {
-    const target = resolveTarget(g);
-    const style = applyThemeBrand(parseStyle(g), g.kind, brand);
-    const autoDismissSec = Number(style.autoDismissSec) || 0;
-    const bgPath = g.background_path || null;
-    const bgFit  = style.bgFit || null;
-    if (g.kind === 'lower_third') window.cue.output.graphic.show({ id: g.id, name: g.name, title: g.title, style, target, autoDismissSec, bgPath, bgFit });
-    else if (g.kind === 'ticker') window.cue.output.ticker.show({ id: g.id, text: g.text, speed: g.speed, style, target, autoDismissSec, bgPath, bgFit });
-    else if (g.kind === 'countdown') window.cue.output.countdown.show({
-      id: g.id, mode: style.mode, source: style.source, durationSec: style.durationSec,
-      targetClock: style.targetClock, format: style.format, showSeconds: style.showSeconds,
-      label: g.text || '', endMessage: style.endMessage || '', onEnd: style.onEnd || 'hold',
-      onEndMediaId: style.onEndMediaId || null,
-      audioMediaId: style.audioMediaId || null, audioLoop: !!style.audioLoop,
-      style: { time: style.time, message: style.message }, target, bgPath, bgFit,
-    });
-    else if (g.kind === 'custom') window.cue.output.graphic.showCustom({ id: g.id, html: fillPlaceholders(g.html, g), target, autoDismissSec, bgPath, bgFit });
-  }
-  // Which destination kinds this saved graphic is currently live on (match by id,
-  // not content — otherwise two graphics sharing a body would both light up). Ad-hoc
-  // fires (e.g. the quick ticker) carry no id, so no saved card falsely matches.
-  function liveDests(g) {
-    const slot = overlay[SLOT_BY_KIND[g.kind]];
-    if (!slot) return [];
-    return DEST_KINDS.filter((k) => slot[k] && slot[k].id === g.id);
-  }
+  // Take / clear go through utils/graphicsFire.js — the same path the docked shot box
+  // uses, so both agree on payload, destination and what counts as live (by id).
+  function take(g) { fireGraphic(g, { dest, brand, fill: fillPlaceholders }); }
+  const liveDests = (g) => graphicLiveDests(g, overlay);
   const isLive = (g) => liveDests(g).length > 0;
   // Soonest auto-dismiss anchor (absolute ms) across the kinds this graphic is live on,
   // or null if it has no timer. Drives the card's ticking "auto · Ns" badge.
@@ -180,14 +126,7 @@ export default function GraphicsPanel({ activeServiceId }) {
     return ats.length ? Math.min(...ats) : null;
   }
 
-  function clear(g) {
-    const dests = liveDests(g);
-    const target = destToTarget(dests, dests[0]); // all kinds → 'all', one → string, else array
-    if (g.kind === 'lower_third') window.cue.output.graphic.hide(target);
-    else if (g.kind === 'ticker') window.cue.output.ticker.hide(target);
-    else if (g.kind === 'countdown') window.cue.output.countdown.hide(target);
-    else if (g.kind === 'custom') window.cue.output.graphic.hideCustom(target);
-  }
+  function clear(g) { hideGraphic(g, overlay); }
 
   // Is this live countdown currently paused? True only if EVERY live destination is
   // paused, so the button shows Resume once, not a mixed state.
@@ -237,7 +176,7 @@ export default function GraphicsPanel({ activeServiceId }) {
         {/* Live destination override — Default, or any combination of kinds */}
         <div className="ml-md shrink-0 flex items-center gap-[2px] bg-surface-container rounded-lg p-[3px]" title="Where graphics are sent. In-Room is the screens, Online is NDI, Stream is the broadcast. Combine any.">
           <span className="material-symbols-outlined text-[14px] text-on-surface-variant/60 ml-1">send</span>
-          <button onClick={() => { setDest([]); localStorage.setItem('cue.graphics.destOverride', '[]'); }}
+          <button onClick={() => { setDest([]); localStorage.setItem(DEST_OVERRIDE_KEY, '[]'); }}
             title="Send each graphic to the destination saved with it. Pick In-Room, Online or Stream to send everything there instead."
             className={`btn btn-sm btn-toggle ${dest.length === 0 ? 'is-on' : ''}`}>
             <span className="material-symbols-outlined text-[13px]">tune</span>As saved
@@ -394,6 +333,7 @@ export default function GraphicsPanel({ activeServiceId }) {
                 {items.map((g) => (
                   <GraphicCard key={g.id} g={g} liveOn={liveDests(g)} dismissAt={liveDismissAt(g)} paused={livePaused(g)} destLabel={(() => { const t = resolveTarget(g); return Array.isArray(t) ? t.map((k) => TARGET_LABEL[k]).join(' + ') : TARGET_LABEL[t]; })()}
                     onTake={() => take(g)} onClear={() => clear(g)} onTogglePause={() => togglePause(g)}
+                    pinned={pins.includes(g.id)} onTogglePin={() => togglePinFor(g)}
                     onEdit={() => setEditor(g)} onDelete={() => remove(g)} />
                 ))}
               </div>
@@ -441,7 +381,7 @@ function useDismissCountdown(dismissAt) {
   return secs > 0 ? secs : null;
 }
 
-function GraphicCard({ g, liveOn = [], dismissAt = null, paused = false, destLabel, onTake, onClear, onTogglePause, onEdit, onDelete }) {
+function GraphicCard({ g, liveOn = [], dismissAt = null, paused = false, destLabel, onTake, onClear, onTogglePause, pinned = false, onTogglePin, onEdit, onDelete }) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const live = liveOn.length > 0;
   const dismissIn = useDismissCountdown(dismissAt);
@@ -497,6 +437,14 @@ function GraphicCard({ g, liveOn = [], dismissAt = null, paused = false, destLab
             </>
           ) : (
             <>
+              {onTogglePin && (
+                <button onClick={onTogglePin}
+                  title={pinned ? 'Pinned to the shot box above the Library. Click to unpin.' : 'Pin to the shot box above the Library, so it can be fired from any tab'}
+                  aria-pressed={pinned}
+                  className={`w-6 h-6 flex items-center justify-center rounded bg-background/70 cursor-pointer ${pinned ? 'text-primary' : 'text-on-surface-variant hover:text-primary'}`}>
+                  <span className="material-symbols-outlined text-[15px]" style={pinned ? { fontVariationSettings: "'FILL' 1" } : undefined}>push_pin</span>
+                </button>
+              )}
               <button onClick={onEdit} title="Edit" className="w-6 h-6 flex items-center justify-center rounded bg-background/70 text-on-surface-variant hover:text-primary cursor-pointer">
                 <span className="material-symbols-outlined text-[15px]">edit</span>
               </button>
