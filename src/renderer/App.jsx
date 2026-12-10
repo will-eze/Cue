@@ -235,7 +235,9 @@ export default function App() {
             <NavTab label="Operator" active={activeTabId === 'operator'} onClick={() => navigateTo('operator')} />
             <NavTab label="Multiview" active={activeTabId === 'multiview'} onClick={() => navigateTo('multiview')} />
             <NavTab label="Stream" active={activeTabId === 'stream'} onClick={() => navigateTo('stream')} />
-            <NavTab label="Stage" active={activeTabId === 'stage'} onClick={() => navigateTo('stage')} />
+            {/* "Stage layout", not "Stage": the transport bar's Stage button is the timer +
+                messages; this tab is the confidence-monitor layout designer (audit V4). */}
+            <NavTab label="Stage layout" active={activeTabId === 'stage'} onClick={() => navigateTo('stage')} />
             <NavTab label="Settings" active={activeTabId === 'settings'} onClick={() => navigateTo('settings')} />
             <TopBarTabs
               extraTabs={extraTabs}

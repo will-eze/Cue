@@ -100,7 +100,7 @@ export default function StageView() {
       <div className="flex items-center gap-md shrink-0">
         <div className="flex items-center gap-sm">
           <span className="material-symbols-outlined text-[20px] text-primary">dashboard_customize</span>
-          <h1 className="text-headline-sm font-headline-sm font-bold text-on-surface">Stage Display</h1>
+          <h1 className="text-headline-sm font-headline-sm font-bold text-on-surface">Stage Display Layout</h1>
         </div>
         {channels && channels.length > 0 && (
           <label className="flex items-center gap-sm ml-auto">

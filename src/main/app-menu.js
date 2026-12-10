@@ -120,7 +120,7 @@ function buildTemplate() {
         nav('operator', 'Operator'),
         nav('multiview', 'Multiview'),
         nav('stream', 'Stream'),
-        nav('stage', 'Stage'),
+        nav('stage', 'Stage Layout'),
         { type: 'separator' },
         ...zoomItems,
         { type: 'separator' },

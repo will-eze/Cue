@@ -2,7 +2,7 @@
 
 ```
 ┌─── Titlebar (38px, draggable) ───────────────────────────────────┐
-│ Cue │ [Operator] [Multiview] [Stream] [Stage] [Settings]           │  ← titlebar tabs
+│ Cue │ [Operator] [Multiview] [Stream] [Stage layout] [Settings]    │  ← titlebar tabs
 │ ● Live 10:42:07  [Streaming 1:12:04] [Graphics · 2 on ✕]  GO Clear Logo │ Outputs  Stage 04:12 ● │  ← transport bar (40px)
 ├───────────────────────────────────────────────────────────────────┤
 │                                                                   │
@@ -18,6 +18,8 @@
 │  └───────────────────────────────────────────────────────────────┘ │
 └───────────────────────────────────────────────────────────────────┘
 ```
+
+**"Stage layout" vs "Stage"** (audit V4): the titlebar tab is the stage-display LAYOUT designer (`StageView`, View menu "Stage Layout"); the transport-bar **Stage** button is the live timer + messages popover. They used to share the name "Stage".
 
 **Transport bar — "on air, but not on this screen"** (operator audit V1–V3, Dec 2026; `components/OnAirStatus.jsx`, decisions in the pure, unit-tested `shared/operator-status.js`). Chips sit in the bar's flexible `min-w-0` middle (they truncate; GO/Clear/Logo/Outputs/Stage keep their space):
 - **Stream chip** (V1): red `Streaming 1:12:04` while live (elapsed from main's `startedAt`), yellow `Starting stream…` / `Reconnecting…`, error-red `Stream error` (retries exhausted) or `Stream stopped` (compositor gave up, `stoppedOnError` — held until clicked). Hidden when idle. Click → Stream tab.
