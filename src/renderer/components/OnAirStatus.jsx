@@ -109,10 +109,12 @@ export function GraphicsOnAirChip() {
       title={`On air: ${slots.join(', ')}. Clear (Esc) doesn't take broadcast graphics down.`}
     >
       <span className="material-symbols-outlined text-[14px] shrink-0">layers</span>
-      <span className="truncate min-w-0 tabular-nums">Graphics · {count} on</span>
+      {/* While confirming, the label itself becomes the question (no run-on text). */}
+      <span className={`truncate min-w-0 tabular-nums ${confirm ? 'text-error' : ''}`}>
+        {confirm ? `Take ${count === 1 ? 'it' : `all ${count}`} off air?` : `Graphics · ${count} on`}
+      </span>
       {confirm ? (
         <>
-          <span className="shrink-0 text-error">Clear all?</span>
           <button onClick={() => { setConfirm(false); clearAllGraphics(); }} className="btn btn-xs btn-danger shrink-0">Yes</button>
           <button onClick={() => setConfirm(false)} className="btn btn-xs btn-ghost shrink-0">No</button>
         </>
