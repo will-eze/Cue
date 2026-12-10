@@ -15,6 +15,7 @@ import ShortcutsOverlay from '../components/ShortcutsOverlay';
 import CommandPalette from '../components/CommandPalette';
 import ShotBox from '../components/ShotBox';
 import QuickTextModal from '../components/QuickTextModal';
+import ItemSettingsRow from '../components/ItemSettingsRow';
 import { hasOpenModal } from '../utils/modalGuard';
 import { bareKeyAction, modKeyAction, ignoreAutoRepeat, escapeAction, previewFollowsLive, spaceBoundary, previewMovesWithLive, spaceHint, stopKindWord, isHeaderItem, nextAirableIndex } from '../utils/transportKeys';
 import { itemDisplayName } from '../utils/rundownLabel';
@@ -2147,6 +2148,7 @@ export default function OperatorView({
             liveSlideIdx={liveSlideIdx}
             previewFollowsLive={previewFollowsLive(previewItemId, liveItemId)}
             spaceHint={liveSpaceHint}
+            previewSettings={previewItem && !previewScripture ? <ItemSettingsRow item={previewItem} onRefresh={refreshService} /> : null}
             liveLtPage={liveLtPage}
             ltPageDefaults={ltPageDefaults}
             displayMode={displayMode}

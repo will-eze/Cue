@@ -893,6 +893,7 @@ export default function PreviewLivePanel({
   previewItem, liveItem, previewSlideIdx, liveSlideIdx, liveLtPage = 0, ltPageDefaults = null,
   previewFollowsLive = false,
   spaceHint = null,
+  previewSettings = null,
   displayMode, getSlides, previewBgPath, liveBgPath,
   previewThemeStyle = null, liveThemeStyle = null,
   onSelectPreviewSlide, onGoAtPreviewSlide, onSelectLiveSlide,
@@ -1089,6 +1090,9 @@ export default function PreviewLivePanel({
               </div>
             )}
           </div>
+          {/* Settings for the item in preview (audit H1), at the foot of the column so
+              both slide lists still start level. */}
+          {previewSettings}
         </div>
 
         {/* LIVE column */}

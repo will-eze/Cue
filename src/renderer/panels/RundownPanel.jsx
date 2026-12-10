@@ -38,6 +38,7 @@ import MediaThumb from '../components/MediaThumb';
 import { safeParse } from '../utils/safeParse';
 import { formatElapsed } from '../../shared/operator-status';
 import { rundownOptionLabel, todayIso } from '../utils/rundownLabel';
+import { setItemBackgroundOverride } from '../utils/itemSettings';
 
 // A section header (v37, audit W2): a slim divider row ("Worship", "Word"). It never
 // airs and has no preview; Space and the arrows step over it. Double-click (or the
@@ -341,7 +342,7 @@ const LOOP_MODES = [
   { id: 'item',    label: 'Loop this item',   hint: 'Rotate this item’s slides forever.' },
 ];
 
-function AutoAdvanceModal({ item, onApply, onClose }) {
+export function AutoAdvanceModal({ item, onApply, onClose }) {
   useModalGuard();
   const [secs, setSecs] = useState(item.advance_seconds > 0 ? String(item.advance_seconds) : '');
   const [loop, setLoop] = useState(item.advance_loop === 'item' ? 'item' : 'rundown');
@@ -1178,11 +1179,7 @@ export default function RundownPanel({
         <MediaPickerModal
           initialId={bgPickerForItem.background_override?.id ?? null}
           onSelect={async (asset) => {
-            const mediaId = asset?.id ?? null;
-            await window.cue.services.setItemBackground(bgPickerForItem.id, mediaId);
-            if (bgPickerForItem.item_type === 'song' && bgPickerForItem.song?.id) {
-              await window.cue.songs.setBackground(bgPickerForItem.song.id, mediaId);
-            }
+            await setItemBackgroundOverride(bgPickerForItem, asset?.id ?? null);
             onRefresh?.();
             setBgPickerForItem(null);
           }}
