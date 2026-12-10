@@ -2116,7 +2116,6 @@ export default function OperatorView({
           <ErrorBoundary compact label="Rundown"><RundownPanel
             onOpenAdd={() => setPaletteOpen(true)}
             onAddHeader={handleAddHeader}
-          onQuickText={(t) => setQuickText({ initial: t || '' })}
             onRenameItem={handleRenameItem}
             onEditQuickText={(item) => setQuickText({ initial: item.content || '', itemId: item.id })}
             services={services}
@@ -2299,6 +2298,7 @@ export default function OperatorView({
           onAddPresentation={handleAddPresentation}
           onApplyScene={(scene) => window.cue.scenes.apply(scene)}
           onAddHeader={handleAddHeader}
+          onQuickText={(t) => setQuickText({ initial: t || '' })}
           transportKeys={shortcutsRef.current}
         />
       )}
