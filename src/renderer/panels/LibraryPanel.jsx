@@ -481,11 +481,10 @@ function LiveInputsTab({ onAddLiveInput }) {
                 key={s.name}
                 onClick={() => { setSelected(s.name); setLabel(defaultLabel(s.name)); }}
                 onDoubleClick={() => onAddLiveInput?.({ name: s.name, label: defaultLabel(s.name) })}
-                title={LIBRARY_HINT.liveInputs}
                 className={`flex items-center gap-sm p-sm rounded cursor-pointer transition-colors text-label-sm font-label-sm ${
                   selected === s.name ? 'text-on-surface bg-primary/15 ring-1 ring-inset ring-primary/40' : 'text-on-surface-variant hover:bg-surface-variant'
                 }`}
-                title={s.name}
+                title={`${s.name}\n${LIBRARY_HINT.liveInputs}`}
               >
                 <span className="material-symbols-outlined text-[16px] shrink-0">videocam</span>
                 <span className="truncate">{s.name}</span>
