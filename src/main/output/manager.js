@@ -18,6 +18,9 @@ const ndiCaptureLoops = new Map();
 let streamWin = null;          // offscreen BrowserWindow compositing the stream program
 let streamCapture = null;      // { win, onPaint, timer }
 let streaming = false;         // ffmpeg encode is live (Go Live), independent of preview
+// Epoch ms the stream first reached 'live' since Go Live (kept across reconnects, cleared
+// on stop) — the operator transport bar's "Streaming 1:12:04" chip counts from it.
+let streamLiveSince = null;
 let streamEncodeConfig = null; // url + bitrates, set at Go Live, consumed on first paint
 let streamPreviewRefCount = 0; // Stream tab(s) open → keep the compositor window alive
 // NDI channels currently emitting program audio (id set), refreshed on topology
@@ -1514,11 +1517,12 @@ export function deleteStreamPreset(id) {
 }
 
 export function getStreamStatus() {
-  return { active: streaming, previewing: !!(streamWin && !streamWin.isDestroyed()), ...rtmp.getStatus() };
+  return { active: streaming, previewing: !!(streamWin && !streamWin.isDestroyed()), startedAt: streamLiveSince, ...rtmp.getStatus() };
 }
 
 function emitStreamStatus(s) {
-  notifyMainWindow('stream:status', { active: streaming, ...(s || {}) });
+  if (streaming && s?.state === 'live' && streamLiveSince == null) streamLiveSince = Date.now();
+  notifyMainWindow('stream:status', { active: streaming, startedAt: streamLiveSince, ...(s || {}) });
 }
 
 // Push current input selection + layout to the offscreen compositor window.
@@ -1607,6 +1611,7 @@ export async function startStream() {
 export async function stopStream() {
   if (!streaming && !rtmp.isActive()) { maybeTeardownStream(); return { ok: true }; }
   streaming = false;
+  streamLiveSince = null;
   streamEncodeConfig = null;
   try { if (streamWin && !streamWin.isDestroyed()) safeSend(streamWin, 'stream:audio-tap', false); } catch {}
   await rtmp.stop();
@@ -1659,7 +1664,9 @@ function createStreamWindow(config) {
       if (streamWin === win) { stopStreamCapture(); streamWin = null; }
       closeOutputWindow(win);
       await stopStream();
-      emitStreamStatus({ state: 'error', detail: 'The stream compositor kept crashing, so the stream was stopped' });
+      // stoppedOnError: the online audience lost the feed without the operator pressing
+      // Stop — the transport bar keeps a "Stream stopped" chip up until it's looked at.
+      emitStreamStatus({ state: 'error', detail: 'The stream compositor kept crashing, so the stream was stopped', stoppedOnError: true });
     },
   });
   return win;

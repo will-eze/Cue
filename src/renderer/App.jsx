@@ -7,6 +7,7 @@ import SettingsView from './views/SettingsView';
 import TopBarTabs from './components/TopBarTabs';
 import ErrorBoundary from './components/ErrorBoundary';
 import UpdateAvailableModal from './components/UpdateAvailableModal';
+import { StreamStatusChip, GraphicsOnAirChip, useStageStatus } from './components/OnAirStatus';
 import { useToast } from './components/Toast';
 import { injectUserFontFaces } from './utils/fonts';
 import { hasOpenModal } from './utils/modalGuard';
@@ -46,6 +47,8 @@ export default function App() {
   // Stage controls panel
   const [stageOpen, setStageOpen] = useState(false);
   const stagePanelRef = useRef(null);
+  // Stage timer / message state for the Stage button (audit V2) — visible while closed.
+  const stageStatus = useStageStatus();
 
   // Register user-installed @font-face rules once so editor previews and the
   // live/preview monitors render custom families (refreshed after a font import).
@@ -314,7 +317,14 @@ export default function App() {
           </div>
         )}
 
-        <div className="flex-1" />
+        {/* On air, but not on the Operator screen (audit V1/V3): the stream and the
+            broadcast graphics. The flexible middle (min-w-0, clipped) — on a laptop the
+            chips truncate and the transport buttons keep their space. self-stretch +
+            padding leaves room for the chips' focus ring. */}
+        <div className="flex-1 min-w-0 self-stretch flex items-center gap-sm overflow-hidden px-xs">
+          <StreamStatusChip onOpen={() => navigateTo('stream')} />
+          <GraphicsOnAirChip />
+        </div>
 
         {/* GO */}
         <button
@@ -405,14 +415,26 @@ export default function App() {
 
         {/* STAGE — opens confidence monitor controls */}
         <div className="relative shrink-0" ref={stagePanelRef}>
+          {/* Shows the running presenter timer and a red dot while a message is on the
+              stage display, so neither sits on the pastor's monitor unnoticed (V2). */}
           <button
             onClick={() => setStageOpen((v) => !v)}
-            title="Stage display controls"
+            title={[
+              'Stage display controls (`)',
+              stageStatus.timerText && (stageStatus.overrun ? `Timer over by ${stageStatus.timerText.slice(1)}` : `Timer running: ${stageStatus.timerText} left`),
+              stageStatus.messageUp && 'A message is showing on the stage display',
+            ].filter(Boolean).join('. ')}
             aria-expanded={stageOpen}
             className={`btn btn-sm btn-toggle btn-toggle-outline ${stageOpen ? 'is-on' : ''}`}
           >
             <span className="material-symbols-outlined text-[13px]" style={{ fontVariationSettings: "'FILL' 1" }}>monitor_heart</span>
             Stage
+            {stageStatus.timerText && (
+              <span className={`tabular-nums ${stageStatus.overrun ? 'text-error' : 'text-on-surface'}`}>{stageStatus.timerText}</span>
+            )}
+            {stageStatus.messageUp && (
+              <span aria-label="Stage message showing" className="w-[6px] h-[6px] rounded-full bg-secondary shrink-0" />
+            )}
           </button>
 
           {stageOpen && <StagePanel />}

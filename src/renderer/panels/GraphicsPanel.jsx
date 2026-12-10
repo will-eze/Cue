@@ -3,6 +3,7 @@ import GraphicsEditor, { GraphicsPresetModal, presetToGraphic, fillPlaceholders,
 import { CHANNEL_MODES, channelMode, modeToFlags } from '../utils/channelMode';
 import { mediaUrl } from '../utils/mediaUrl';
 import { normalizeLookStyle } from '../utils/presentationThemes';
+import { clearAllGraphics } from '../utils/clearAllGraphics';
 
 // Inject the active theme's BRAND (accent colour + optional font) into a graphic's
 // style at fire-time, so broadcast overlays cohere with the program theme without
@@ -139,12 +140,7 @@ export default function GraphicsPanel({ activeServiceId }) {
     await window.cue.graphics.delete(g.id);
     load();
   }
-  function clearAll() {
-    window.cue.output.graphic.hide();
-    window.cue.output.ticker.hide();
-    window.cue.output.countdown.hide();
-    window.cue.output.graphic.hideCustom();
-  }
+  function clearAll() { clearAllGraphics(); }
 
   function take(g) {
     const target = resolveTarget(g);

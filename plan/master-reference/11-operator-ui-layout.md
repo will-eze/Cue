@@ -2,7 +2,8 @@
 
 ```
 ┌─── Titlebar (38px, draggable) ───────────────────────────────────┐
-│ Cue │ [Operator] [Settings]                     GO  Clear  Logo  │  ← transport bar (40px)
+│ Cue │ [Operator] [Multiview] [Stream] [Stage] [Settings]           │  ← titlebar tabs
+│ ● Live 10:42:07  [Streaming 1:12:04] [Graphics · 2 on ✕]  GO Clear Logo │ Outputs  Stage 04:12 ● │  ← transport bar (40px)
 ├───────────────────────────────────────────────────────────────────┤
 │                                                                   │
 │  ┌─── Rundown ──────┐  │  ┌─── Preview/Live ──────────────────┐ │
@@ -13,10 +14,15 @@
 │                                                                   │
 ├─── horizontal resize ─────────────────────────────────────────────┤  ← 3px drag
 │  ┌─── Library (full width) ──────────────────────────────────────┐ │
-│  │  [Songs][Media][Scripture][Presentations][Graphics][Scenes]   │ │  ← ⌘. / ⌘, cycle tabs
+│  │  [Songs][Media][Scripture][Presentations][Graphics][Scenes]   │ │  ← Ctrl+Tab / Ctrl+Shift+Tab (⌃. / ⌃, on macOS)
 │  └───────────────────────────────────────────────────────────────┘ │
 └───────────────────────────────────────────────────────────────────┘
 ```
+
+**Transport bar — "on air, but not on this screen"** (operator audit V1–V3, Dec 2026; `components/OnAirStatus.jsx`, decisions in the pure, unit-tested `shared/operator-status.js`). Chips sit in the bar's flexible `min-w-0` middle (they truncate; GO/Clear/Logo/Outputs/Stage keep their space):
+- **Stream chip** (V1): red `Streaming 1:12:04` while live (elapsed from main's `startedAt`), yellow `Starting stream…` / `Reconnecting…`, error-red `Stream error` (retries exhausted) or `Stream stopped` (compositor gave up, `stoppedOnError` — held until clicked). Hidden when idle. Click → Stream tab.
+- **Graphics chip** (V3): `Graphics · N on` — distinct broadcast graphics on air across every slot and destination kind, matched by graphic **`id`** (never text). Program Clear (Esc) doesn't touch the overlay bus, so the chip has its own ✕ → `Clear all?` Yes/No → `utils/clearAllGraphics.js`, the SAME path as the Graphics tab's "Clear all".
+- **Stage button** (V2): shows the running presenter timer (`Stage 04:12`, red when over) and a red dot while a message — typed or a scheduled one inside its window — is on the stage display. Reads the same `stage:timer` / `stage:message` / `stage:schedule` pushes as the popover.
 
 Panel boundaries are user-resizable:
 - **Horizontal** (Rundown width / Preview+Live width): default 25% / 75%, clamped 22–72%.
