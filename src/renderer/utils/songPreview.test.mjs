@@ -1,6 +1,6 @@
 // Unit tests for the inline library song preview (audit E2). Run with:
 //   node src/renderer/utils/songPreview.test.mjs
-import { previewSections, nextPreviewSong } from './songPreview.js';
+import { previewSections } from './songPreview.js';
 let pass = 0, fail = 0;
 const ok = (l, c) => { if (c) pass++; else { fail++; console.error(`✗ ${l}`); } };
 
@@ -18,9 +18,5 @@ ok('index kept as key', secs[1].key === 2);
 ok('no sections', previewSections(undefined).length === 0);
 
 const a = { id: 1 }, b = { id: 2 };
-ok('click opens', nextPreviewSong(null, a) === a);
-ok('click same closes', nextPreviewSong(a, { id: 1 }) === null);
-ok('click other replaces', nextPreviewSong(a, b) === b);
-ok('null clears', nextPreviewSong(a, null) === null);
 console.log(`songPreview: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

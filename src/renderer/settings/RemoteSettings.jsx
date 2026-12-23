@@ -69,10 +69,6 @@ export default function RemoteSettings() {
           <span className="material-symbols-outlined text-primary" style={{ fontVariationSettings: "'FILL' 1" }}>cell_tower</span>
           Network Control
         </h2>
-        <p className="text-body-sm text-on-surface-variant mt-xs">
-          Drive live transport from a Stream Deck (via Bitfocus Companion), a MIDI bridge,
-          or any phone on the network. Localhost-only by default; every request needs the pairing token.
-        </p>
       </div>
 
       <div className="bg-surface-container-low border border-outline-variant/30 rounded-xl overflow-hidden">
@@ -97,7 +93,6 @@ export default function RemoteSettings() {
         <div className="px-md py-sm border-b border-outline-variant/20 flex items-center gap-lg">
           <div className="w-44 shrink-0">
             <p className="text-label-sm font-label-sm text-on-surface">Port</p>
-            <p className="text-[11px] text-on-surface-variant mt-[2px]">TCP port to listen on</p>
           </div>
           <input
             value={portInput}
@@ -113,9 +108,7 @@ export default function RemoteSettings() {
         <div className="px-md py-sm flex items-center gap-lg">
           <div className="w-44 shrink-0">
             <p className="text-label-sm font-label-sm text-on-surface">Allow LAN Access</p>
-            <p className="text-[11px] text-on-surface-variant mt-[2px]">
-              Bind all interfaces so other devices can connect
-            </p>
+            <p className="text-[11px] text-on-surface-variant mt-[2px]">Other devices can connect</p>
           </div>
           <Toggle on={cfg.lan} disabled={busy} onClick={() => apply({ lan: !cfg.lan })} />
           {cfg.lan && (
@@ -135,7 +128,7 @@ export default function RemoteSettings() {
             <button
               onClick={regenerate}
               disabled={busy}
-              className="text-[11px] font-mono text-on-surface-variant hover:text-error transition-colors cursor-pointer flex items-center gap-xs disabled:opacity-40"
+              className="btn btn-xs btn-ghost"
             >
               <span className="material-symbols-outlined text-[14px]">autorenew</span>
               Regenerate Token
@@ -170,9 +163,7 @@ export default function RemoteSettings() {
               </div>
             )}
             {!cfg.lan && (
-              <p className="text-[11px] text-on-surface-variant/60 mt-xs">
-                Enable “Allow LAN Access” to reach this from another device.
-              </p>
+              <p className="text-[11px] text-on-surface-variant/60 mt-xs">Needs Allow LAN Access</p>
             )}
             {cfg.lan && (cfg.urls || []).filter((u) => !u.includes('127.0.0.1')).length > 1 && (
               <p className="text-[11px] text-on-surface-variant/60 mt-xs">
@@ -188,9 +179,7 @@ export default function RemoteSettings() {
         <div className="px-md py-sm border-b border-outline-variant/20 flex items-center gap-lg">
           <div className="w-44 shrink-0">
             <p className="text-label-sm font-label-sm text-on-surface">Remote Output</p>
-            <p className="text-[11px] text-on-surface-variant mt-[2px]">
-              Mirror the live program (with audio) to a phone or laptop
-            </p>
+            <p className="text-[11px] text-on-surface-variant mt-[2px]">View only, with sound</p>
           </div>
           <Toggle on={cfg.outputEnabled} disabled={busy} onClick={() => apply({ outputEnabled: !cfg.outputEnabled })} />
           <span className="flex items-center gap-xs ml-auto">
@@ -208,16 +197,13 @@ export default function RemoteSettings() {
               <button
                 onClick={regenerateView}
                 disabled={busy}
-                className="text-[11px] font-mono text-on-surface-variant hover:text-error transition-colors cursor-pointer flex items-center gap-xs disabled:opacity-40"
+                className="btn btn-xs btn-ghost"
               >
                 <span className="material-symbols-outlined text-[14px]">autorenew</span>
                 Regenerate Link
               </button>
             </div>
             <div className="px-md py-sm">
-              <p className="text-[11px] font-mono text-outline mb-xs">
-                Scan or open to watch the program (view-only)
-              </p>
               <div className="flex items-center gap-sm">
                 <code className="flex-1 min-w-0 truncate text-label-sm font-mono text-primary bg-surface-container-lowest border border-outline-variant/40 rounded-lg px-sm py-[6px]">
                   {viewUrl}
@@ -225,9 +211,7 @@ export default function RemoteSettings() {
                 <CopyBtn copied={copied === 'viewUrl'} onClick={() => copy(viewUrl, 'viewUrl')} />
               </div>
               {!cfg.lan ? (
-                <p className="text-[11px] text-on-surface-variant/60 mt-xs">
-                  Enable “Allow LAN Access” above to reach this from another device.
-                </p>
+                <p className="text-[11px] text-on-surface-variant/60 mt-xs">Needs Allow LAN Access</p>
               ) : (
                 <div className="mt-sm flex justify-center">
                   <QrCode text={viewUrl} />

@@ -104,6 +104,19 @@ export function detect(name) {
 // model (the recommended/default config).
 const pipes = new Map();        // name → { pipe, promptIds, tail: Promise }
 const loadPromises = new Map(); // name → in-flight ensureModel promise
+let wanted = new Set();         // models detection is using now; anything else is freed
+
+// Keep only these models in memory (none = detection is off). small.en + tiny.en hold ~700 MB,
+// and dropping the reference is not enough: the native session is only freed by pipe.dispose(),
+// which must wait for a decode still running on it.
+export function retain(names = []) {
+  wanted = new Set(names.map(resolveName));
+  for (const [name, entry] of pipes) {
+    if (wanted.has(name)) continue;
+    pipes.delete(name);
+    entry.tail.then(() => entry.pipe.dispose()).catch(() => {});
+  }
+}
 
 // Bias Whisper's decoder toward the 66 book names (deduped — numbered books share a
 // name). Whisper's `prompt_ids` is the documented way to prime "custom vocabularies
@@ -177,7 +190,9 @@ export function ensureModel(name, onProgress, opts = {}) {
           }
         },
       });
-      pipes.set(target, { pipe: next, promptIds: buildPromptIds(next), tail: Promise.resolve() });
+      // A download from Settings, or detection stopped mid-load: it's on disk, don't keep it in memory.
+      if (wanted.has(target)) pipes.set(target, { pipe: next, promptIds: buildPromptIds(next), tail: Promise.resolve() });
+      else await next.dispose();
       fs.writeFileSync(readyMarker(target), String(Date.now()));
       pruneUnusedWeights(target); // reclaim any pre-q8 fp32 leftovers now that q8 loaded
       return { ok: true };
@@ -196,6 +211,7 @@ export function ensureModel(name, onProgress, opts = {}) {
 // user provisions it from Settings — mirrors the old "binary missing" behaviour).
 export async function transcribe(float32, name) {
   const target = resolveName(name);
+  if (!wanted.has(target)) return null; // detection stopped while this clip was queued
   const entry = pipes.get(target);
   if (!entry) {
     // The resident pipeline isn't loaded. This is the normal state on every app
@@ -233,7 +249,6 @@ async function decodeOne(entry, float32) {
   return (r?.text || '').replace(/\s+/g, ' ').trim();
 }
 
-export function dispose() { pipes.clear(); loadPromises.clear(); }
 
 // ── Package-manager surface ──────────────────────────────────────────────────
 // The CPU whisper cache is a single userData dir shared by every downloaded model
@@ -243,7 +258,7 @@ export function modelStorePath() { return cacheDir(); }
 export function storeSizeBytes() { return dirSizeBytes(cacheDir()); }
 export function anyModelReady() { return Object.keys(MODELS).some(modelReady); }
 export function removeModels() {
-  dispose(); // drop resident pipes so no ONNX session holds the files open
+  retain([]); // drop resident pipes so no ONNX session holds the files open
   try { fs.rmSync(cacheDir(), { recursive: true, force: true }); } catch {}
   return { ok: true };
 }

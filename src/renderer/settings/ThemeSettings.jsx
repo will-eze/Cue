@@ -1,3 +1,5 @@
+import { useTextFit } from '../components/FittedText';
+import useDiscardGuard from '../utils/useDiscardGuard';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { safeParse } from '../utils/safeParse';
 import { createPortal } from 'react-dom';
@@ -228,9 +230,6 @@ function SurfaceSwitch({ value, onChange }) {
           </button>
         ))}
       </div>
-      <span className="text-[11px] text-on-surface-variant/60 ml-auto">
-        {value === 'lowerthird' ? 'Overlay style — can differ from fullscreen' : 'Main on-screen output'}
-      </span>
     </div>
   );
 }
@@ -279,7 +278,6 @@ function AccentControl({ accent, onChange }) {
     <div className="px-lg py-sm border-b border-outline-variant/20 bg-surface-container/40 flex items-center gap-md">
       <div className="min-w-0 flex-1">
         <div className="text-[11px] font-mono text-on-surface">Accent</div>
-        <div className="text-[11px] text-on-surface-variant/60">A colour rule under the lower-third text. Turn it off if you don’t want an accent.</div>
       </div>
       <span className="text-[11px] font-mono text-on-surface-variant/60">{on ? 'On' : 'Off'}</span>
       <ThemeToggle on={on} onChange={(v) => onChange({ enabled: v, color })} />
@@ -299,7 +297,6 @@ function BgSpeedControl({ speed, onChange }) {
     <div className="px-lg py-sm border-b border-outline-variant/20 bg-surface-container/40 flex items-center gap-md">
       <div className="min-w-0 flex-1">
         <div className="text-[11px] font-mono text-on-surface">Background motion</div>
-        <div className="text-[11px] text-on-surface-variant/60">Slow a distracting loop. Only affects video backgrounds; default is normal speed.</div>
       </div>
       <div className="flex items-center gap-[2px] bg-surface-container rounded-lg p-[3px] shrink-0">
         {BG_SPEEDS.map((s) => (
@@ -366,7 +363,6 @@ function TreatmentControl({ treatment, onChange }) {
     <div className="px-lg py-md border-b border-outline-variant/20 bg-surface-container/40 flex flex-col gap-md">
       <div className="min-w-0">
         <div className="text-[11px] font-mono text-on-surface">Treatment</div>
-        <div className="text-[11px] text-on-surface-variant/60">Designed legibility &amp; grade — the layer that makes a background look professional.</div>
       </div>
 
       {/* Scrim — directional darkening for legibility */}
@@ -422,7 +418,7 @@ function TreatmentControl({ treatment, onChange }) {
       <div className="flex items-center justify-between gap-sm">
         <div className="min-w-0">
           <span className="text-[11px] text-on-surface">Motion</span>
-          <div className="text-[11px] text-on-surface-variant/60">Slow drift on still photo backgrounds.</div>
+          <div className="text-[11px] text-on-surface-variant/60">Photos only</div>
         </div>
         <Segmented options={KB_MODES} value={t.kenBurns || 'none'}
           onChange={(id) => set({ kenBurns: id === 'none' ? undefined : id })} />
@@ -451,7 +447,6 @@ function LtBarEditor({ value, onChange }) {
     <div className="flex flex-col gap-sm">
       <div className="min-w-0">
         <div className="text-[12px] text-on-surface">Lower-third bar</div>
-        <div className="text-[11px] text-on-surface-variant/60">The band behind the words. A gradient fades it into the background.</div>
       </div>
       <div className="flex items-center gap-sm flex-wrap">
         <div className="flex items-center gap-[2px] bg-surface-container rounded p-[2px]">
@@ -500,7 +495,6 @@ function LowerThirdThemeEditor({ style, onChange, fonts }) {
         <div className="flex items-center justify-between gap-md">
           <div className="min-w-0">
             <div className="text-[12px] text-on-surface">Form</div>
-            <div className="text-[11px] text-on-surface-variant/60">Band, a boxed panel, a pill, or text only.</div>
           </div>
           <Segmented
             options={[['band', 'Band'], ['box', 'Box'], ['pill', 'Pill'], ['none', 'None']]}
@@ -513,7 +507,6 @@ function LowerThirdThemeEditor({ style, onChange, fonts }) {
         <div className="flex items-center justify-between gap-md">
           <div className="min-w-0">
             <div className="text-[12px] text-on-surface">Anchor</div>
-            <div className="text-[11px] text-on-surface-variant/60">Where it sits on screen.</div>
           </div>
           <Segmented
             options={[['bottom', 'Bottom'], ['center', 'Center'], ['top', 'Top']]}
@@ -526,7 +519,6 @@ function LowerThirdThemeEditor({ style, onChange, fonts }) {
         <div className="flex items-center justify-between gap-md">
           <div className="min-w-0">
             <div className="text-[12px] text-on-surface">Entrance</div>
-            <div className="text-[11px] text-on-surface-variant/60">How the text animates in on air.</div>
           </div>
           <Segmented
             options={[['none', 'None'], ['fade', 'Fade'], ['slide-up', 'Up'], ['slide-down', 'Down'], ['slide-left', 'Slide']]}
@@ -542,7 +534,6 @@ function LowerThirdThemeEditor({ style, onChange, fonts }) {
           <div className="flex items-center justify-between gap-md">
             <div className="min-w-0">
               <div className="text-[12px] text-on-surface">Max lines</div>
-              <div className="text-[11px] text-on-surface-variant/60">Inherit the fullscreen Max&nbsp;Lines/Slide cap, or set a tighter one.</div>
             </div>
             <div className="flex items-center gap-sm shrink-0">
               <span className="text-[11px] text-on-surface-variant">Inherit</span>
@@ -559,12 +550,9 @@ function LowerThirdThemeEditor({ style, onChange, fonts }) {
           )}
         </div>
 
-        <p className="text-[11px] text-on-surface-variant/70 leading-snug">
-          The text below matches the fullscreen slide. Switch any setting to <b className="text-on-surface">Custom</b> to make the lower third look different.
-        </p>
 
         <OverrideRow
-          label="Text shadow" sub="Turn off for a clean overlay when the bar already gives contrast"
+          label="Text shadow"
           overridden={has('textShadow')}
           onInherit={() => setLt((n) => { delete n.textShadow; })}
           onCustom={() => setLt((n) => { n.textShadow = { enabled: false }; })}
@@ -613,7 +601,7 @@ function LowerThirdThemeEditor({ style, onChange, fonts }) {
 
 // ─── Theme Editor Modal ────────────────────────────────────────────────────
 
-function ThemeEditorModal({ theme, initialCategory, onClose, onSaved }) {
+function ThemeEditorModal({ theme, initialCategory, onClose: closeNow, onSaved }) {
   // One unified look — no song/scripture/presentation category. `category` is kept
   // only as a vestigial DB field (defaults 'song'); it no longer gates anything, and
   // a legacy presentation-token theme is normalised into the look shape on open.
@@ -635,6 +623,10 @@ function ThemeEditorModal({ theme, initialCategory, onClose, onSaved }) {
   const [saving, setSaving] = useState(false);
   const fonts = useFonts();
   const isPres = false; // legacy token editor is retired — every theme is one look
+  const now = JSON.stringify([name, style, background?.id ?? null]);
+  const opened = useRef(now);
+  const textFit = useTextFit();
+  const [onClose, discardPrompt] = useDiscardGuard(now !== opened.current, closeNow);
 
   useEffect(() => {
     const onKey = (e) => { if (e.key === 'Escape' && !showBgPicker) onClose(); };
@@ -669,17 +661,13 @@ function ThemeEditorModal({ theme, initialCategory, onClose, onSaved }) {
   // fullscreen slide keeps the draggable text box; the rest are read-only.
   const previewPane = (
     <div className="flex-1 min-w-0 overflow-y-auto custom-scrollbar p-lg bg-surface-container-lowest flex flex-col gap-lg">
-      <div className="flex items-center gap-sm text-[11px] font-mono text-on-surface-variant/60">
-        <span className="material-symbols-outlined text-[14px] text-primary/60">preview</span>
-        Live preview · assign as a default or to a rundown from the Theme Library
-      </div>
       <div>
         <div className="flex items-center justify-between mb-sm gap-sm">
           <div className="text-[11px] font-mono text-on-surface-variant/60">Fullscreen slide</div>
           {(() => {
             const c = themeContrast(style);
             if (!c) return null;
-            const cls = c.aa ? 'text-tertiary border-tertiary/40' : 'text-secondary border-secondary/40';
+            const cls = c.aa ? 'text-tertiary border-tertiary/40' : 'text-error border-error/40';
             return (
               <span className={`text-[11px] font-mono border rounded px-xs py-[1px] flex items-center gap-[3px] ${cls}`}
                 title={`Text vs background ≈ ${c.ratio.toFixed(1)}:1 (WCAG AA needs 4.5:1${c.approx ? '; estimate for photo/glass backgrounds' : ''})`}>
@@ -711,18 +699,17 @@ function ThemeEditorModal({ theme, initialCategory, onClose, onSaved }) {
 
   return createPortal(
     <div className="fixed inset-0 bg-background z-50 flex flex-col">
+        {discardPrompt}
 
         {/* Header */}
         <div className="flex items-center gap-md px-lg py-sm border-b border-outline-variant/30 bg-surface-container-high flex-shrink-0">
           <span className="material-symbols-outlined text-primary" style={{ fontVariationSettings: "'FILL' 1" }}>style</span>
           <div>
-            <h2 className="text-headline-md font-bold text-primary leading-tight">
+            <h2 className="text-headline-md font-bold text-on-surface leading-tight">
               {theme?.id ? 'Edit Theme' : 'New Theme'}
             </h2>
-            <p className="text-[11px] font-mono text-on-surface-variant/60">Theme Studio</p>
           </div>
           <div className="flex-1" />
-          <span className="text-[11px] font-mono text-on-surface-variant/60 mr-sm">One theme · any content</span>
           <button onClick={onClose}
             className="btn-icon">
             ✕
@@ -766,7 +753,7 @@ function ThemeEditorModal({ theme, initialCategory, onClose, onSaved }) {
               </div>
               {background && (
                 <button onClick={() => setBackground(null)}
-                  className="text-[11px] font-mono text-error/60 hover:text-error cursor-pointer">
+                  className="btn btn-xs btn-ghost">
                   Clear
                 </button>
               )}
@@ -804,6 +791,7 @@ function ThemeEditorModal({ theme, initialCategory, onClose, onSaved }) {
                   hasSelection={() => false}
                   execCmd={() => {}}
                   previewTemplate="fullscreen"
+                  autoSize={textFit === 'auto'}
                 />
 
                 {/* Max lines per slide — auto-paginates any section longer than this
@@ -812,7 +800,7 @@ function ThemeEditorModal({ theme, initialCategory, onClose, onSaved }) {
                 <div className="px-md py-sm border-b border-outline-variant/20 bg-surface-container-lowest flex items-center gap-md">
                   <div className="min-w-0">
                     <div className="text-[11px] font-mono text-on-surface">Max Lines / Slide</div>
-                    <div className="text-[11px] text-on-surface-variant/60">Longer sections split across slides. 0 = unlimited.</div>
+                    <div className="text-[11px] text-on-surface-variant/60">0 = no limit</div>
                   </div>
                   <input
                     type="number"
@@ -866,7 +854,7 @@ function ThemeEditorModal({ theme, initialCategory, onClose, onSaved }) {
 function MenuAction({ icon, label, onClick, danger }) {
   return (
     <button onClick={onClick}
-      className={`w-full flex items-center gap-sm px-md py-[6px] text-[11px] font-mono cursor-pointer transition-colors ${danger ? 'text-secondary hover:bg-secondary/10' : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-variant/40'}`}>
+      className={`w-full flex items-center gap-sm px-md py-[6px] text-[11px] font-mono cursor-pointer transition-colors ${danger ? 'text-danger hover:bg-danger/10' : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-variant/40'}`}>
       <span className="material-symbols-outlined text-[14px]">{icon}</span>{label}
     </button>
   );
@@ -1017,11 +1005,10 @@ function ThemeCard({ theme, services, activeServiceId, onEdit, onCustomize, onDu
           <div>
             <div className="text-[11px] font-mono text-on-surface-variant/60 mb-[3px]">Set as default for</div>
             <div className="flex items-stretch gap-[3px]">
-              {[['all', 'All', isDefault, 'stars'], ['song', 'Songs', isSongDefault], ['scripture', 'Scripture', isScriptureDefault], ['slide', 'Slides', isSlideDefault]].map(([scope, label, active, icon]) => (
+              {[['all', 'All', isDefault], ['song', 'Songs', isSongDefault], ['scripture', 'Scripture', isScriptureDefault], ['slide', 'Slides', isSlideDefault]].map(([scope, label, active]) => (
                 <button key={scope} onClick={() => onSetDefault(scope)} title={`Default for ${label.toLowerCase() === 'all' ? 'all content' : label.toLowerCase()}`}
-                  className={`btn btn-toggle btn-toggle-outline flex-1 min-w-0 ${active ? 'is-on-go' : ''}`}>
-                  {icon && <span className="material-symbols-outlined text-[12px] shrink-0">{icon}</span>}
-                  <span className="truncate">{label}</span>
+                  className={`btn btn-xs btn-toggle btn-toggle-outline !px-xs grow ${active ? 'is-on-go' : ''}`}>
+                  {label}
                 </button>
               ))}
             </div>
@@ -1029,9 +1016,7 @@ function ThemeCard({ theme, services, activeServiceId, onEdit, onCustomize, onDu
 
           {/* Rundown — assign to the active rundown (overrides the app default there). */}
           <button onClick={handleUseForService} disabled={!activeServiceId}
-            className={`w-full text-[11px] font-mono rounded px-sm py-[5px] transition-colors cursor-pointer flex items-center justify-center gap-xs border disabled:opacity-40 ${
-              isServiceLook ? 'bg-primary/15 border-primary/40 text-primary'
-                : 'bg-primary/5 border-primary/20 text-on-surface-variant hover:text-primary hover:border-primary/40'}`}>
+            className={`btn btn-sm btn-toggle btn-toggle-outline w-full ${isServiceLook ? 'is-on' : ''}`}>
             <span className="material-symbols-outlined text-[13px]">{isServiceLook ? 'check_circle' : 'playlist_add_check'}</span>
             {isServiceLook ? 'This rundown’s theme' : 'Use for this rundown'}
           </button>
@@ -1041,7 +1026,7 @@ function ThemeCard({ theme, services, activeServiceId, onEdit, onCustomize, onDu
           <button onClick={() => setAdvanced((v) => !v)}
             className="w-full text-[11px] font-mono text-on-surface-variant/60 hover:text-on-surface-variant flex items-center justify-center gap-[2px] pt-[2px] cursor-pointer">
             <span className="material-symbols-outlined text-[12px]">{advanced ? 'expand_less' : 'expand_more'}</span>
-            Advanced — bake into songs
+            Save into songs
           </button>
           {advanced && (
             <div className="space-y-xs pt-xs border-t border-outline-variant/20">
@@ -1064,9 +1049,9 @@ function ThemeCard({ theme, services, activeServiceId, onEdit, onCustomize, onDu
               </div>
               {confirmApplyAll ? (
                 <div className="flex items-center gap-sm">
-                  <span className="text-[11px] font-mono text-error flex-1 truncate">Bake into all songs?</span>
-                  <button onClick={() => { setConfirmApplyAll(false); handleApplyToAllSongs(); }} className="btn btn-xs btn-danger shrink-0">Yes</button>
-                  <button onClick={() => setConfirmApplyAll(false)} className="text-[11px] font-mono text-on-surface-variant hover:text-on-surface cursor-pointer transition-colors shrink-0">No</button>
+                  <span className="text-[11px] font-mono text-danger flex-1 truncate">Bake into all songs?</span>
+                  <button onClick={() => { setConfirmApplyAll(false); handleApplyToAllSongs(); }} className="btn btn-xs btn-danger shrink-0">Bake</button>
+                  <button onClick={() => setConfirmApplyAll(false)} className="btn btn-xs btn-ghost">Cancel</button>
                 </div>
               ) : (
                 <button onClick={() => setConfirmApplyAll(true)}
@@ -1374,11 +1359,6 @@ export default function ThemeSettings({ activeServiceId, onBackgroundDefaultChan
         <span className="material-symbols-outlined text-primary">style</span>
         Theme Library
       </h2>
-      <p className="text-body-md text-on-surface-variant -mt-xs">
-        A theme is the complete look — background, fonts, colour, and lower-third styling — in one place.
-        There’s no separate “background”: a theme carries its own. Set one as your <b className="text-on-surface">Default theme</b> and
-        every song, verse and slide uses it automatically, live.
-      </p>
 
 
       {/* Global song legibility — max lines per slide across every song in the
@@ -1388,10 +1368,7 @@ export default function ThemeSettings({ activeServiceId, onBackgroundDefaultChan
         <div className="flex items-center justify-between gap-md">
           <div className="min-w-0">
             <h3 className="text-label-sm font-label-sm text-on-surface-variant">Max Lines / Slide</h3>
-            <p className="text-body-sm text-on-surface-variant/70 mt-xs">
-              Auto-split every song so no slide shows more than this many lines. Applies to the whole
-              rundown; a song can override it in the Song Editor. 0 = unlimited.
-            </p>
+            <p className="text-body-sm text-on-surface-variant/70 mt-xs">0 = no limit</p>
           </div>
           <div className="flex items-center gap-xs shrink-0">
             <button
@@ -1406,7 +1383,7 @@ export default function ThemeSettings({ activeServiceId, onBackgroundDefaultChan
               value={globalMaxLines || ''}
               placeholder="0"
               onChange={(e) => saveGlobalMaxLines(e.target.value)}
-              className="w-14 bg-surface-container border border-outline-variant/30 rounded-lg px-sm py-[4px] text-[14px] tabular-nums text-on-surface text-center outline-none focus:border-primary"
+              className="w-14 bg-surface-container border border-outline-variant/30 rounded-lg px-sm h-7 text-[14px] tabular-nums text-on-surface text-center outline-none focus:border-primary"
             />
             <button
               onClick={() => saveGlobalMaxLines(globalMaxLines + 1)}
@@ -1417,13 +1394,9 @@ export default function ThemeSettings({ activeServiceId, onBackgroundDefaultChan
       </div>
 
       <div className="bg-surface-container-high p-lg rounded-xl border border-outline-variant/30">
-        <div className="flex items-start justify-between mb-md gap-md">
+        <div className="flex items-center justify-between mb-md gap-md">
           <div>
             <h3 className="text-label-sm font-label-sm text-on-surface-variant">Collections</h3>
-            <p className="text-body-sm text-on-surface-variant/70 mt-xs">
-              Cue’s curated themes plus your own. Song &amp; scripture themes are interchangeable — use any theme on either.
-              Start from a curated background, or design one from scratch.
-            </p>
           </div>
           <div className="flex items-center gap-md shrink-0">
             {(serviceThemeId || defaultThemeId || songDefaultId || scriptureDefaultId || slideDefaultId) && (
@@ -1470,9 +1443,6 @@ export default function ThemeSettings({ activeServiceId, onBackgroundDefaultChan
           <div className="flex flex-col items-center justify-center py-xl gap-sm text-on-surface-variant/70">
             <span className="material-symbols-outlined text-5xl">palette</span>
             <span className="text-label-sm font-label-sm">No themes yet</span>
-            <p className="text-body-sm text-on-surface-variant/60 text-center max-w-xs mt-xs">
-              Start from a curated background above, or design one from scratch.
-            </p>
           </div>
         ) : (
           <>
@@ -1500,13 +1470,13 @@ export default function ThemeSettings({ activeServiceId, onBackgroundDefaultChan
             {dupeCount > 0 && (
               confirmDedupe ? (
                 <div className="mt-xs flex items-center justify-center gap-sm text-[11px] font-mono">
-                  <span className="text-secondary">Remove {dupeCount} duplicate cop{dupeCount === 1 ? 'y' : 'ies'}?</span>
-                  <button onClick={handleDedupe} className="text-secondary hover:text-secondary/70 border border-secondary/40 rounded px-sm py-[2px] cursor-pointer">Yes, remove</button>
+                  <span className="text-danger">Remove {dupeCount} duplicate cop{dupeCount === 1 ? 'y' : 'ies'}?</span>
+                  <button onClick={handleDedupe} className="btn btn-xs btn-danger-solid">Yes, remove</button>
                   <button onClick={() => setConfirmDedupe(false)} className="text-on-surface-variant hover:text-on-surface cursor-pointer">Cancel</button>
                 </div>
               ) : (
                 <button onClick={() => setConfirmDedupe(true)}
-                  className="mt-xs w-full text-[11px] font-label-sm text-on-surface-variant/60 hover:text-secondary flex items-center justify-center gap-[3px] cursor-pointer">
+                  className="mt-xs w-full text-[11px] font-label-sm text-danger flex items-center justify-center gap-[3px] cursor-pointer">
                   <span className="material-symbols-outlined text-[14px]">cleaning_services</span>
                   Remove {dupeCount} duplicate cop{dupeCount === 1 ? 'y' : 'ies'}
                 </button>
@@ -1519,18 +1489,16 @@ export default function ThemeSettings({ activeServiceId, onBackgroundDefaultChan
             "applied" a theme stores that style and ignores the live theme. This
             clears every song's stored style + background so the theme takes over. */}
         <div className="mt-md pt-md border-t border-outline-variant/20 flex items-center justify-between gap-md">
-          <p className="text-body-sm text-on-surface-variant/70 min-w-0">
-            Songs still showing an old saved style? Clear every song’s baked style &amp; background so they follow the live theme cascade (rundown → default theme). Set a default theme first, or reset songs will have no background (black).
-          </p>
+          <p className="text-body-sm text-on-surface-variant/70 min-w-0">Reset every song to the theme. With no default theme, backgrounds go black.</p>
           {confirmResetAll ? (
             <div className="flex items-center gap-sm shrink-0">
-              <span className="text-[11px] font-mono text-error">Reset every song?</span>
+              <span className="text-[11px] font-mono text-danger">Reset every song?</span>
               <button onClick={handleResetAllSongs} disabled={resettingAll}
                 className="btn btn-xs btn-danger">
                 {resettingAll ? 'Resetting…' : 'Yes, reset all'}
               </button>
               <button onClick={() => setConfirmResetAll(false)} disabled={resettingAll}
-                className="text-[11px] font-mono text-on-surface-variant hover:text-on-surface cursor-pointer transition-colors">Cancel</button>
+                className="btn btn-xs btn-ghost">Cancel</button>
             </div>
           ) : (
             <button onClick={() => setConfirmResetAll(true)}
@@ -1583,8 +1551,8 @@ export default function ThemeSettings({ activeServiceId, onBackgroundDefaultChan
                 );
               })()}
               <button onClick={() => setShowAll(false)}
-                className="text-on-surface-variant hover:text-on-surface cursor-pointer flex items-center shrink-0">
-                <span className="material-symbols-outlined">close</span>
+                className="btn-icon">
+                <span className="material-symbols-outlined text-[18px]">close</span>
               </button>
             </div>
             <div className="flex-1 min-h-0 overflow-y-auto p-lg">
@@ -1601,11 +1569,6 @@ export default function ThemeSettings({ activeServiceId, onBackgroundDefaultChan
                       <span className="text-label-sm font-label-sm">
                         {allFilter === 'mine' ? 'No themes of your own yet' : allFilter === 'selected' ? 'No themes enabled yet' : 'No themes'}
                       </span>
-                      {allFilter === 'mine' && (
-                        <p className="text-body-sm text-on-surface-variant/60 text-center max-w-xs mt-xs">
-                          “Customize” any Collection, or “+ New Theme”, to make one that’s yours.
-                        </p>
-                      )}
                     </div>
                   );
                 }

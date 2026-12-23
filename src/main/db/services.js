@@ -194,8 +194,8 @@ export function getById(id) {
 }
 
 export function create(data) {
-  const { lastInsertRowid } = getDb().prepare('INSERT INTO services (title, date, notes) VALUES (?, ?, ?)')
-    .run(data.title, data.date || null, data.notes || null);
+  const { lastInsertRowid } = getDb().prepare('INSERT INTO services (title, date, notes, theme_id) VALUES (?, ?, ?, ?)')
+    .run(data.title, data.date || null, data.notes || null, data.theme_id || null);
   return Number(lastInsertRowid);
 }
 
@@ -216,13 +216,11 @@ export function duplicate(id, today = new Date().toISOString().split('T')[0]) {
   const title = copyTitle(src.title, titles);
   const items = db.prepare('SELECT * FROM service_items WHERE service_id=?').all(id);
   const rows = itemsToCopy(items);
-  const cols = ['service_id', 'order_index', ...COPY_COLUMNS];
-  const ins = db.prepare(`INSERT INTO service_items (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`);
   const newId = db.transaction(() => {
     const { lastInsertRowid } = db.prepare('INSERT INTO services (title, date, notes, theme_id) VALUES (?, ?, ?, ?)')
       .run(title, today, src.notes ?? null, src.theme_id ?? null);
     const sid = Number(lastInsertRowid);
-    for (const r of rows) ins.run(sid, r.order_index, ...COPY_COLUMNS.map((c) => r[c]));
+    for (const r of rows) insertItem(db, sid, r.order_index, r);
     return sid;
   })();
   return { id: newId, title, skipped: skippedCount(items) };
@@ -241,14 +239,20 @@ export function reorderItems(serviceId, orderedIds) {
   })();
 }
 
+// Every insert goes through here, so a copy or an Undo keeps the item's theme, loop,
+// auto-advance and notes as well as its background.
+function insertItem(db, serviceId, orderIndex, item) {
+  const cols = ['service_id', 'order_index', ...COPY_COLUMNS];
+  const row = { ...item, media_loop: item.media_loop ?? 0, advance_wrap: item.advance_wrap ?? 1 };
+  const { lastInsertRowid } = db.prepare(`INSERT INTO service_items (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`)
+    .run(serviceId, orderIndex, ...COPY_COLUMNS.map((c) => row[c] ?? null));
+  return Number(lastInsertRowid);
+}
+
 export function addItem(serviceId, item) {
   const db = getDb();
   const { m } = db.prepare('SELECT COALESCE(MAX(order_index),-1) AS m FROM service_items WHERE service_id=?').get(serviceId);
-  const { lastInsertRowid } = db.prepare(`
-    INSERT INTO service_items (service_id, item_type, ref_id, order_index, notes, content, background_override_id)
-    VALUES (?,?,?,?,?,?,?)
-  `).run(serviceId, item.item_type, item.ref_id || null, m + 1, item.notes || null, item.content || null, item.background_override_id || null);
-  return Number(lastInsertRowid);
+  return insertItem(db, serviceId, m + 1, item);
 }
 
 // Append several items in one transaction with consecutive order_index values —
@@ -258,21 +262,8 @@ export function addItem(serviceId, item) {
 export function addItems(serviceId, items) {
   const db = getDb();
   return db.transaction(() => {
-    let { m } = db.prepare('SELECT COALESCE(MAX(order_index),-1) AS m FROM service_items WHERE service_id=?').get(serviceId);
-    const insert = db.prepare(`
-      INSERT INTO service_items (service_id, item_type, ref_id, order_index, notes, content, background_override_id)
-      VALUES (?,?,?,?,?,?,?)
-    `);
-    const ids = [];
-    for (const item of (items || [])) {
-      m += 1;
-      const { lastInsertRowid } = insert.run(
-        serviceId, item.item_type, item.ref_id || null, m,
-        item.notes || null, item.content || null, item.background_override_id || null,
-      );
-      ids.push(Number(lastInsertRowid));
-    }
-    return ids;
+    const { m } = db.prepare('SELECT COALESCE(MAX(order_index),-1) AS m FROM service_items WHERE service_id=?').get(serviceId);
+    return (items || []).map((item, i) => insertItem(db, serviceId, m + 1 + i, item));
   })();
 }
 
@@ -384,9 +375,5 @@ export function duplicateItem(itemId) {
   const item = db.prepare('SELECT * FROM service_items WHERE id=?').get(itemId);
   if (!item) return null;
   const { m } = db.prepare('SELECT COALESCE(MAX(order_index),-1) AS m FROM service_items WHERE service_id=?').get(item.service_id);
-  const { lastInsertRowid } = db.prepare(`
-    INSERT INTO service_items (service_id, item_type, ref_id, order_index, notes, content, background_override_id, advance_seconds, advance_loop, advance_wrap)
-    VALUES (?,?,?,?,?,?,?,?,?,?)
-  `).run(item.service_id, item.item_type, item.ref_id, m + 1, item.notes, item.content, item.background_override_id, item.advance_seconds ?? null, item.advance_loop ?? null, item.advance_wrap ?? 1);
-  return Number(lastInsertRowid);
+  return insertItem(db, item.service_id, m + 1, item);
 }

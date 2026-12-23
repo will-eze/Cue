@@ -7,28 +7,22 @@ Mission-control broadcast engineering: dark, precise, information-dense. Not a c
 
 | Token | Hex | Semantic use |
 |---|---|---|
-| `background` | `#111317` | Page background |
-| `surface-container-lowest` | `#0c0e12` | Input fields |
-| `surface-container-low` | `#1a1c20` | Panel backgrounds, modal shells |
-| `surface-container` | `#1e2024` | Cards, section rows |
-| `surface-container-high` | `#282a2e` | Panel headers, footers, toolbars |
-| `surface-container-highest` | `#333539` | Hover states, active tabs |
-| `surface-variant` | `#333539` | Same as highest — hover bg |
-| `outline-variant` | `#424754` | Dividers, inactive borders |
-| `outline` | `#8c909f` | Secondary borders |
-| `on-surface` | `#e2e2e8` | Primary text |
-| `on-surface-variant` | `#c2c6d6` | Secondary text |
-| `primary` | `#adc6ff` | Preview / staged / selected (blue) |
-| `primary-container` | `#4d8eff` | Primary button bg |
-| `on-primary` | `#002e6a` | Text on primary |
-| `secondary` | `#ffb3ad` | Live / on-air / danger (red-coral) |
-| `secondary-container` | `#a40217` | LIVE badge bg |
-| `on-secondary` | `#68000a` | Text on secondary |
-| `tertiary` | `#4ae176` | GO / success / active output (green) |
-| `tertiary-container` | `#00a74b` | Save button bg |
-| `on-tertiary` | `#003915` | Text on tertiary |
-| `error` | `#ffb4ab` | Destructive actions |
-| `error-container` | `#93000a` | Error bg |
+| `background` / `surface` | `#0f1011` | Page background |
+| `surface-container-lowest` | `#0a0b0c` | Input fields |
+| `surface-container-low` | `#1a1b1d` | Panel backgrounds, modal shells |
+| `surface-container` | `#1f2022` | Cards, section rows |
+| `surface-container-high` | `#28292c` | Panel headers, footers, toolbars |
+| `surface-container-highest` | `#333539` | Active states |
+| `surface-variant` | `#303236` | Hover background |
+| `outline-variant` / `outline` | `#43464b` / `#8f9298` | Dividers / secondary borders |
+| `on-surface` / `on-surface-variant` | `#ededee` / `#b6b8bc` | Primary / secondary text |
+| `primary` / `primary-container` | `#7db4ff` / `#2869d8` | Preview, selected, main action (blue) |
+| `secondary` / `secondary-container` | `#ff8582` / `#c3222a` | On air (red) |
+| `danger` | `#ff8582` | Deletes, removes or discards (the same red) |
+| `tertiary` / `tertiary-container` | `#5bd885` / `#2aa953` | GO, success, active output (green) |
+| `error` / `error-container` | `#ffcf5a` / `#4a4633` | Warnings and faults (yellow; the token keeps its old name) |
+
+Red means one of two things: on air, or this removes something. Clear is neither and stays white.
 
 **Never use:** `bg-slate-*`, `border-slate-*`, `text-indigo-*`, `bg-indigo-*`, or any purple/violet accent.
 
@@ -36,13 +30,15 @@ Mission-control broadcast engineering: dark, precise, information-dense. Not a c
 
 | Token | Font | Size | Weight | Treatment |
 |---|---|---|---|---|
-| `text-headline-md` | Inter | 20px / 28px | 600 | — |
-| `text-display-lg` | Inter | 32px / 40px | 700 | tracking -0.02em |
-| `text-body-md` | Inter | 14px / 20px | 400 | — |
-| `text-label-sm` | Inter | 12px / 16px | 500 | uppercase tracking-[0.05em] |
-| `font-label-sm` | Inter | — | — | Pairs with `text-label-sm` |
+| `text-headline-md` | Cue UI | 20px / 28px | 600 | — |
+| `text-display-lg` | Cue UI | 32px / 40px | 700 | tracking -0.02em |
+| `text-body-md` | Cue UI | 14px / 20px | 400 | — |
+| `text-label-sm` | Cue UI | 12px / 16px | 500 | — |
+| `font-label-sm` | Cue UI | — | — | Pairs with `text-label-sm` |
 
-Typography is **Inter everywhere** — body, headlines, and all labels/chips/badges/buttons/timecodes. The `mono`, `label-sm`, and `timecode-lg` Tailwind font-family tokens all resolve to Inter (the token names are retained for the many existing `font-mono` usages, but they are NOT a monospace face); apply the `tabular-nums` utility where digits must align. Inter is bundled in `src/fonts/` (`fonts.css`, loaded in the operator and every output window), so it always resolves. No monospace face is used for UI chrome. Operator UI, `index.css` (`.section-chip`, `.kbd-hint`), the stage template (`stage.css`), and the `PreviewLivePanel` monitor labels all use Inter.
+The operator UI uses **`Cue UI` everywhere**: Atkinson Hyperlegible Next, bundled as `CueUI-*.woff2` and size-adjusted to Inter's metrics (`src/fonts/fonts.css`). The `mono`, `label-sm` and `timecode-lg` Tailwind families all resolve to it (they are names kept for existing usages, not a monospace face); use `tabular-nums` where digits must align. Slide content never uses it: output templates and every preview of a slide default to Inter.
+
+Icons are Material Symbols, bundled in `src/renderer/assets/icons/`. Nothing is fetched from Google Fonts, and the packaged CSP has no entry for it.
 
 Oswald is reserved for output window templates only. Do not use in operator UI.
 
@@ -53,34 +49,34 @@ Oswald is reserved for output window templates only. Do not use in operator UI.
 
 | Class | Effect |
 |---|---|
-| `.monitor-preview` | Blue border + blue glow on monitor frame |
-| `.monitor-live` | Red-coral border + red glow |
-| `.monitor-idle` | Dark neutral border |
-| `.tally-live` | 4px red left border + red bg tint on rundown rows |
-| `.tally-preview` | 4px blue left border + blue bg tint |
-| `.tally-idle` | Transparent left border |
-| `.dot-pulse` | Pulsing opacity animation (ON AIR dot) |
-| `.live-pulse` | Pulsing box-shadow animation |
+| `.monitor-preview` / `.monitor-live` / `.monitor-idle` | 2px blue / red / grey monitor frame. The frame is the only marking: no text label sits on the picture (the frame carries an `aria-label`). |
+| `.tally-live` / `.tally-preview` | Dark red / dark blue fill on rundown rows, with a `.state-plate` badge |
+| `.slide-card` + `-preview` / `-live` | Slide row in the Preview and Live lists |
 | `@keyframes cue-ticker-crawl` | `translateX(0)`→`translateX(-100%)` horizontal crawl; ticker previews (gallery tiles, editor, live monitor, card thumbs) animate with it, duration = `scrollWidth/speed`, mirroring the output crawl |
 | `.drag-handle` | `cursor: grab` |
 | `.titlebar-drag` | `-webkit-app-region: drag` |
 | `.titlebar-nodrag` | `-webkit-app-region: no-drag` |
-| `.section-chip` | Section-label chip (Inter); per-type colour via `utils/lyricsClipboard.js sectionChipClass` |
-| `.btn` + variant | Shared action button. Variants: `btn-primary` (blue confirm), `btn-go` (green add/apply/save), `btn-secondary` (outline), `btn-ghost` (Cancel/Close), `btn-danger` (red outline), `btn-danger-solid` (final destructive confirm). Sizes: default 32px, `btn-sm` 28px, `btn-xs` 24px (segmented controls/chips only). |
-| `.btn-toggle` | On/off and pick-one control; `is-on` (blue, selected) / `is-on-go` (green, armed mode); `btn-toggle-outline` when standalone. |
+| `.section-chip` | Section-label chip; per-type colour via `utils/lyricsClipboard.js sectionChipClass` |
+| `.btn` + variant | Flat block of colour, 6px corners. `btn-primary` (blue, main action), `btn-go` (green add/apply/save), `btn-secondary` (grey), `btn-ghost` (Cancel/Close), `btn-danger` (dark red, asks first), `btn-danger-solid` (red, final delete or discard), `btn-air` (red, puts something on air). Sizes: 32px default, `btn-sm` 28px, `btn-xs` 24px. |
+| `.key` | Transport keys (GO, Clear, Logo, Outputs, Stage): black until it matters, then fully lit with black lettering. `key-go` green, `key-clear` white, `key-logo` / `key-stage` blue, `key-air` red, `key-warn` yellow; `key-lit` = on. |
+| `.btn-toggle` | On/off and pick-one control; `is-on` (blue, selected) / `is-on-go` (green, armed mode) / `is-on-air` (red); `btn-toggle-outline` when standalone. |
 | `.btn-icon` / `.btn-icon-sm` | Icon-only button (28 / 24px); modifiers `btn-icon-outline`, `btn-icon-danger`, `is-on`. Always carries a `title`. |
-| Custom scrollbar | 6px, `surface-container-low` track, `surface-container-highest` thumb |
+| `.kit-window` family | The pop-up window from `ui/kit.jsx` (scrim, head, body, foot, 16:9 stage) |
+| `.field` | Text input |
+| Custom scrollbar | 6px, `surface-container-low` track, `surface-container-highest` thumb; `.no-scrollbar` hides it (output strip) |
 
 ### Component rules
-- **Buttons:** use the shared `.btn*` classes above, never hand-rolled padding/colour/radius strings. Deliberately exempt: the GO / Clear / Logo / Outputs transport, tabs, list rows, cards and switches.
-- **Copy:** sentence case, no forced uppercase/letter-spacing on labels, no text below ~11px in chrome, no em dashes in user-facing messages.
+- **Buttons:** use the shared `.btn*` classes above, never hand-rolled padding/colour/radius strings. Exempt: the `.key` transport, tabs, list rows, cards and switches. Buttons in one row share one height, including a search box or select beside them.
+- **Pop-ups:** `PopupWindow` in `ui/kit.jsx`. Esc closes the pop-up and goes no further, because on the operator screen Esc also clears the live words.
+- **Editors:** close through `useDiscardGuard(dirty, onClose)`, which asks before unsaved work is lost.
+- **Status dots** are steady. An endless CSS animation makes Chromium draw 60 frames a second for the whole service; animate only while something loads.
+- **Copy:** sentence case, no forced uppercase/letter-spacing on labels, no text below ~11px in chrome, no em dashes in user-facing messages, no explanatory sentences: a control makes sense from its name.
 - **Borders:** `border border-outline-variant/30` on containers. `/20`–`/40` opacity suffixes preferred.
 - **Border radius:** `rounded-lg` (0.25rem) for cards/panels. `rounded-xl` (0.5rem) for modals.
 - **No box shadows on flat surfaces.** Depth is expressed via surface lightness levels.
-- **Tally bars:** `border-l-4` coloured left edge on rundown items.
 - **Modals:** `fixed inset-0 bg-background/80 backdrop-blur-sm`. Container: `bg-surface-container-low rounded-xl border border-outline-variant/30 shadow-2xl ring-1 ring-white/5`.
 - **Inputs:** `bg-surface-container-lowest border border-outline-variant/50 rounded-lg focus:border-primary focus:ring-1 focus:ring-primary/30`.
-- **Toasts:** the one transient-notification system is `components/Toast.jsx` — a `ToastProvider` mounted once at the root (`main.jsx`) exposing `useToast()` with `success`/`error`/`info`/`show`. `show({ message, kind, duration, action: { label, onClick } })` supports an action button (used for Undo). Settings pages and the operator use it; do **not** reintroduce per-page inline toast `<div>`s. The rundown remove/clear undo and the operator's add-confirmations route through it.
+- **Toasts:** the one transient-notification system is `components/Toast.jsx` — a `ToastProvider` mounted once at the root (`main.jsx`) exposing `useToast()` with `success`/`error`/`info`/`show`. `show({ message, kind, duration, action: { label, onClick } })` supports an action button. A notice whose action is labelled exactly `Undo` stays at least 10 s, and `toast.undo()` runs the newest one (⌘Z in the operator view). Settings pages and the operator use it; do **not** reintroduce per-page inline toast `<div>`s. The rundown remove/clear undo and the operator's add-confirmations route through it.
 - **Error boundaries:** `components/ErrorBoundary.jsx` wraps each top-level view in `App.jsx` separately, so a render throw in one view shows a recoverable fallback ("Reload UI") instead of blanking the operator — output windows are separate processes and keep running. `main.jsx` also installs `window.onerror`/`unhandledrejection` loggers.
 
 ### Responsive toolbars (`components/ResponsiveToolbar.jsx`)

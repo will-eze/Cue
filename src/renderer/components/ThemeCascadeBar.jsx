@@ -50,10 +50,10 @@ export default function ThemeCascadeBar({
   return (
     <div className="relative shrink-0">
       <button onClick={() => setOpen((v) => !v)} title="How themes resolve (priority order)"
-        className={`text-[11px] font-label-sm flex items-center gap-[3px] cursor-pointer transition-colors ${conflicts.length ? 'text-secondary/90 hover:text-secondary' : 'text-on-surface-variant/60 hover:text-on-surface-variant'}`}>
-        <span className="material-symbols-outlined text-[15px]">account_tree</span>
+        className={`btn btn-xs btn-ghost ${conflicts.length ? 'text-error' : ''}`}>
+        <span className="material-symbols-outlined text-[14px]">account_tree</span>
         Priority
-        {conflicts.length > 0 && <span className="w-1.5 h-1.5 rounded-full bg-secondary" />}
+        {conflicts.length > 0 && <span className="w-1.5 h-1.5 rounded-full bg-error" />}
         <span className="material-symbols-outlined text-[14px]">{open ? 'expand_less' : 'expand_more'}</span>
       </button>
 
@@ -91,7 +91,7 @@ export default function ThemeCascadeBar({
                       <span className="text-body-sm text-on-surface-variant/60 italic">Built-in fallback (black)</span>
                     )}
                     {r.overridden.map((o) => (
-                      <span key={o.tier} className="flex items-center gap-[3px] text-[11px] text-secondary/90 ml-auto shrink-0" title={`You set this ${o.tier}, but a higher-priority theme wins for ${r.label}`}>
+                      <span key={o.tier} className="flex items-center gap-[3px] text-[11px] text-error/90 ml-auto shrink-0" title={`You set this ${o.tier}, but a higher-priority theme wins for ${r.label}`}>
                         <span className="material-symbols-outlined text-[14px]">priority_high</span>
                         Your {o.tier} ({nameOf(o.id)}) is hidden
                       </span>

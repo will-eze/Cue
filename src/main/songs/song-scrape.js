@@ -293,6 +293,8 @@ function stripChrome(html) {
   return h;
 }
 
+const isProse = (l) => l.length > 140 || l.split(/\s+/).length > 22;
+
 // Score a candidate container by how lyric-like its text is. Rewards short song
 // lines and section headers; penalises link-density (nav/related lists) and long
 // prose lines (song descriptions, comments). -Infinity = too small to be lyrics.
@@ -304,8 +306,7 @@ function scoreLyricBlock(innerHtml) {
   let lyric = 0, headers = 0, prose = 0;
   for (const l of lines) {
     if (SECTION_HINT_RE.test(l) && l.length <= 24) { headers++; continue; }
-    const words = l.split(/\s+/).length;
-    if (l.length > 140 || words > 22) prose++;
+    if (isProse(l)) prose++;
     else lyric++;
   }
   const score = lyric + headers * 5 - linkCount * 3 - prose * 4;
@@ -331,7 +332,12 @@ export function extractGeneric(html) {
     // Higher score wins; near-ties (within 2) break toward the shorter block.
     if (!best || c.score > best.score || (c.score >= best.score - 2 && c.len < best.len)) best = c;
   }
-  if (best && best.score > 0) return best.text;
+  if (best && best.score > 0) {
+    // Labelled lyrics inside an article: the writer's introduction is not a verse.
+    const lines = best.text.split('\n');
+    if (lines.filter((l) => SECTION_HINT_RE.test(l) && l.length <= 24).length < 2) return best.text;
+    return lines.filter((l) => !isProse(l)).join('\n').trim();
+  }
   const body = (/<body[^>]*>([\s\S]*?)<\/body>/i.exec(cleaned)?.[1]) || cleaned;
   return cleanLyrics(htmlFragmentToText(body));
 }

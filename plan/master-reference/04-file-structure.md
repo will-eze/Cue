@@ -28,7 +28,7 @@ src/
 │   │                         + fontsourceUrl(id, weight). Feeds db/fonts.js downloads + the picker previews (§15).
 │   │
 │   ├── db/
-│   │   ├── schema.js         SQLite init, migration runner (v1→v33), getDb() singleton, closeDb() (releases
+│   │   ├── schema.js         SQLite init, migration runner (v1→v37), getDb() singleton, closeDb() (releases
 │   │   │                     the cue.db handle, checkpointing WAL — used by backup/restore before file swap).
 │   │   ├── backup.js         .cuebackup export/import. exportBackup(dest): wal_checkpoint(TRUNCATE) then
 │   │   │                     gzip-tar cue.db + media/. importBackup(src): extract to temp, validate staged DB
@@ -76,22 +76,27 @@ src/
 │   │   │                     pasted lyrics URL (hymnary / worship sites / generic). ALL network runs in
 │   │   │                     main (Node `fetch`) to avoid CSP/CORS issues. searchSongs(query) → candidates
 │   │   │                     from the Genius public search API; fetchLyrics(candidate) → raw HTML scrape +
-│   │   │                     extraction → parseLyricsToSections (reuses songs-import.js) → preview-ready
+│   │   │                     extraction → shared/lyrics-parse.js → preview-ready
 │   │   │                     sections. Errors surfaced as {ok:false,error} envelopes, never IPC rejections.
 │   │   └── song-scrape.test.mjs  Node assertion tests for the scraper parsing paths.
 │   │
+│   ├── log.js                Copies console.error / warn to userData/logs/cue.log (1 MB, one previous file kept) with stream
+│   │                         keys and tokens blanked. Help › Show Log File.
+│   │
 │   ├── import/
-│   │   ├── songs-import.js   Song-file parsers (pure, preview-before-commit). parseSongFiles(filePaths)
-│   │   │                     auto-detects per file: OpenLyrics XML (regex), ChordPro ({directives} +
-│   │   │                     [chord] stripping), plain text (filename → title), EasyWorship (SQLite
-│   │   │                     Songs.db + SongWords.db join, RTF→rich via rtfToRich, one file → many rows).
-│   │   │                     EW: a section's internal blank lines (a verse's multiple slides under one header)
-│   │   │                     become ⁂ slide-break markers (§8 parts); deriveStyleJson skips ⁂ during its
-│   │   │                     subsequence alignment against the RTF source so runs stay aligned past the break.
-│   │   │                     parseGhsItems(items) → "GHS N - Name" rows tagged GHS. Shared parseSections
-│   │   │                     (header / blank-block splitter, mirrors SongEditor's Paste Song parser).
-│   │   ├── sermon-import.js  Sermon → Slides — PURE offline half. Text extraction (txt/md/docx — hand-rolled
-│   │   │                     minimal ZIP+inflate for .docx, no new dep) + structure heuristic
+│   │   ├── songs-import.js   parseSongFiles(filePaths): one result row per song, never throws. EasyWorship (SQLite
+│   │   │                     Songs.db + SongWords.db join, RTF→rich, one file → many rows) and the bundled GHS rows
+│   │   │                     live here; every other format goes to song-formats.js. A section's internal blank lines
+│   │   │                     become ⁂ slide breaks; deriveStyleJson skips ⁂ while aligning runs to the RTF source.
+│   │   ├── song-formats.js   parseSongFile(buf, ext, fallbackTitle) → {format, songs[]}: OpenLyrics, OpenSong,
+│   │   │                     ProPresenter 5/6, SongSelect .usr/text, ChordPro, OnSong, text, .docx, .rtf, .pptx. Pure.
+│   │   ├── rtf.js            rtfToRich(rtf) → {text, styles}: EasyWorship, ProPresenter and .rtf files.
+│   │   ├── zip.js            openZip(buf) → {read(name), names}: minimal reader for .docx / .pptx, no dependency.
+│   │   ├── read-lines.js     Sheet-music line reader (onnxruntime-node, resources/line-reader). readLines(lines, dir) →
+│   │   │                     [{text, sure}]. One job at a time; the model leaves memory a minute after the last page.
+│   │   ├── {song-formats,read-lines}.test.mjs  Node tests (in `npm test`).
+│   │   ├── sermon-import.js  Sermon → Slides — PURE offline half. Text extraction (txt/md/docx via zip.js;
+│   │   │                     Word heading styles kept as marks) + structure heuristic
 │   │   │                     `buildSermonStructure` (two paths: hierarchical for DCLM-style outlines with
 │   │   │                     `(i)`/`(ii)` sub-point markers; flat for generic sermons). `findScriptureRefs`.
 │   │   │                     No DB/Electron — unit-tested in sermon-import.test.mjs (plain Node). See §22.
@@ -257,9 +262,12 @@ src/
 │   │                         set-list "create from lyrics"). parseLyrics/parseLyricSections → {sections, arrangement};
 │   │                         parseHeaderLine, isDirectiveLine, singerNamesIn, cleanSectionText. Delete-only invariant.
 │   ├── lyrics-parse.test.mjs Node test (in `npm test`).
-│   ├── setlist-match.js      Pure Paste-Song-List segmentation + matching (matchSetList; library injected by
-│   │                         db/songs.js). norm/ftsQuery/rankByOverlap shared with songs.search().
-│   └── setlist-match.test.mjs Node test (in `npm test`).
+│   ├── setlist-match.js      Pure Paste-Song-List clean-up, segmentation + matching (readSetList → {rows, ignored};
+│   │                         matchSetList = its rows; library injected by db/songs.js). norm/ftsQuery/rankByOverlap shared with songs.search().
+│   ├── setlist-match.test.mjs Node test (in `npm test`).
+│   ├── operator-session.js   makeSession / resumePlan: what of the operator's place still holds after the operator
+│   │                         window reloads. Restores markers only, never airs. Tested by operator-session.test.mjs.
+│   └── verse-counts.js       VERSES[book][chapter] + chapterCount / verseCount, so a verse that doesn't exist never matches.
 │
 ├── renderer/
 │   ├── main.jsx              React entry point. Mounts <App />.
@@ -315,7 +323,8 @@ src/
 │   │   │                          Media items show a LOOP badge when media_loop; context menu Enable/Disable Loop
 │   │   │                          → window.cue.services.setItemLoop.
 │   │   │                          Props: onRenameService, onDeleteService.
-│   │   ├── PreviewLivePanel.jsx   Two MonitorFrames (Preview + Live) + two SlideLists.
+│   │   ├── PreviewLivePanel.jsx   Two MonitorFrames (Preview + Live, no text labels) + two SlideLists. OutputStrip = the
+│   │   │                          output buttons, one sideways-scrolling line; TextFitButton = the text size menu (§13).
 │   │   │                          MonitorFrame renders a 1920×1080 virtual canvas scaled via ResizeObserver +
 │   │   │                          CSS transform — pixel-accurate match of the output template at any container size.
 │   │   │                          Supports fullscreen (textBox positioning), lowerthird (bottom-anchored bar), and
@@ -346,14 +355,8 @@ src/
 │   │   │                          Presentations tab: "Sermon to Slides" toolbar button opens SermonImportModal.
 │   │   │                          GHS folder = the "GHS" tag; when it's the sole active filter the list orders by
 │   │   │                          hymn number and a numeric "GHS number…" quick-search replaces the text search
-│   │   │                          (Enter previews the exact number). Single-click (220ms) → SongPreviewPane, an
-│   │   │                          INLINE pane under the song list (audit E2: no modal guard, so Space/GO/Esc still
-│   │   │                          work; clicking the same song again closes it; text rules in utils/songPreview.js).
-│   │   │                          RundownPanel still uses components/SongPreviewModal.jsx. Its title+lyrics live in one `select-text` node (`contentRef`); the
-│   │   │                          Add/Edit/Close buttons are an absolutely-positioned sibling outside that node, and
-│   │   │                          ⌘A/Ctrl+A is intercepted to select only `contentRef`'s contents — otherwise a
-│   │   │                          document-wide select-all would visually highlight the rundown and other chrome
-│   │   │                          behind the modal backdrop.
+│   │   │                          (Enter previews the exact number). A single click on a song, media item, theme or
+│   │   │                          presentation opens its pop-up from components/LibraryPreview.jsx.
 │   │   │                          Double-click → add to rundown. Accepts refreshTick + focusSearchRef props.
 │   │   │                          focusSearchRef focuses whichever search input is mounted (GHS number field in the
 │   │   │                          GHS folder, else the song search) on S keypress. Graphics tab → <GraphicsPanel />.
@@ -403,7 +406,10 @@ src/
 │   │   │                          section at every blank-line stanza. The preview shows a click-to-jump thumbnail
 │   │   │                          filmstrip of the section's parts (splitForPreview rebases runs per part). The sections
 │   │   │                          sidebar flicks through sections on mouse-wheel (native non-passive listener).
-│   │   ├── SongPreviewModal.jsx   Read-only song preview. Add to Rundown / Edit.
+│   │   ├── LibraryPreview.jsx     The library and rundown pop-ups: SongPreview (one scrolling column with section chips,
+│   │   │                          Copy song, Edit, Add), plus media, theme and presentation previews at full size.
+│   │   ├── FittedText.jsx         TEXT_FITS, useTextFit() and the text sizing shared by the monitors and every
+│   │   │                          SlidePreview. Mirrors output/fullscreen.js; fittedText.test.mjs checks the copies match.
 │   │   ├── SongImportModal.jsx    Import preview/confirm (createPortal). One row per parsed song: checkbox,
 │   │   │                          uncontrolled editable title (titlesRef — no re-render for large batches),
 │   │   │                          format badge, section count; failed/duplicate rows flagged. Selection in a Set;
@@ -445,9 +451,8 @@ src/
 │   │   ├── SongScrapeModal.jsx    Online Song Finder modal. Query input → `songs.scrapeSearch` → candidate list
 │   │   │                          (title + artist + provider). Pick a result → `songs.scrapeFetch` → editable preview
 │   │   │                          (SongEditor inside the modal) → Save adds the song to the library.
-│   │   ├── SheetMusicImportModal.jsx  Sheet-music → song import (renderer OCR). Loads a page image → Florence-2
-│   │   │                          (ocr/sheet-ocr-worker.web.js, WebGPU/wasm, opt-in model download) → ocr/sheetParse.js
-│   │   │                          structures lines into title/verses/chorus → editable preview → save. §16.
+│   │   ├── SheetMusicImportModal.jsx  Sheet music → song: picture, photo, scan or PDF → pdfText extractPdfPieces, else
+│   │   │                          ocr/cut-worker + songs.readLines → ocr/sheetParse → Song Editor. §16.
 │   │   ├── SermonImportModal.jsx  Sermon → Slides import modal. File picker (txt/md/docx) or paste text; PDF extracted
 │   │   │                          via pdfText.js in the renderer. Theme + Bible version pickers. `presentations.sermonGenerate`
 │   │   │                          → opens the PresentationEditor for the new deck on success. See §22.
@@ -558,6 +563,8 @@ src/
 │       │                         OutputPresetsPanel can flag "out of sync" / offer update-from-current. §05.
 │       ├── snapping.js           Drag-snap helper for the WYSIWYG editors (Stage/Song/Presentation/Graphics): edge +
 │       │                         centre alignment guides against siblings and the canvas, with a pixel threshold.
+│       ├── useDiscardGuard.jsx   const [close, prompt] = useDiscardGuard(dirty, onClose): every editor asks before unsaved
+│       │                         work is lost.
 │       ├── useFocusTrap.js       useFocusTrap(ref, active) — traps Tab focus inside a modal + restores focus on close.
 │       │                         Used by the import/scrape/YouTube/usage modals.
 │       ├── themeSort.js          themeKind(theme) + sortThemes(list): Collection → media → gradient → custom ordering.
@@ -574,6 +581,7 @@ src/
 │       ├── pdfText.js            extractPdfText(bytes) → plain text string (pdfjs, DOM-side). Reconstructs lines from
 │       │                         text-item `hasEOL`/y-position info so sub-point structure survives PDF extraction.
 │       │                         Used by SermonImportModal to extract text before passing it to `sermon:generate`.
+│       │                         extractPdfPieces(bytes, maxPages) → [{text,x,y,h,page}] for sheet music (empty for a scan).
 │       ├── pdfRaster.js          rasterizePdf(bytes, targetWidth=2560, onProgress) → [PNG Uint8Array] per page (pdfjs,
 │       │                         fresh ?worker per call → workerPort; lossless PNG for crisp text). Used by PptxImportModal.
 │       └── sectionLabels.js      Numbered section labels — single source of truth. sectionOrdinals(slides) (n or null,
@@ -587,12 +595,17 @@ src/
 │                                 v33: splitByMaxLines(content,maxLines) + maxLinesOf(section) — auto-pagination cascade
 │                                 (opts.songMaxLines/globalMaxLines), applied per-⁂-part after splitSectionContent (§8, §16).
 │
-│   ├── ocr/                       Sheet-music OCR (renderer, opt-in Florence-2).
-│   │   ├── sheet-ocr-worker.web.js  Web Worker (Vite ?worker) — transformers.js Florence-2 <OCR_WITH_REGION> on WebGPU/wasm.
-│   │   │                         Local ORT wasm via ?url (no CDN); weights cache in the Cache API; single-flight generate().
-│   │   ├── sheetOcrStore.js       Spawns/owns the worker; sheetModelPresent() opt-in gate; progress + result plumbing.
-│   │   ├── sheetParse.js          Pure line→structure parser (title/author/numbered verses/chorus; drops chords/tempo).
-│   │   └── sheetParse.test.mjs    Node test for sheetParse (wired into `npm test`).
+│   ├── ocr/                       Sheet-music pages (§16).
+│   │   ├── cut-worker.web.js      Web Worker (Vite ?worker) around cutPage, so the operator window never stops.
+│   │   ├── cutPage.js             Picture → each line of words as a small grey picture, with its place on the page.
+│   │   ├── flattenPage.js         Follows the staves to straighten a tilted or curved photo; splits facing pages. Pure.
+│   │   ├── sheetLines.js          findInk / findLines: finds the lines of words and leaves the music out. Pure.
+│   │   ├── sheetParse.js          structureSheets(lines) → one song per hymn on the page (title/author/verses/chorus);
+│   │   │                          unstack puts the verses under each stave in order. Pure.
+│   │   └── {sheetParse,sheetLines}.test.mjs  Node tests (in `npm test`).
+│
+│   ├── ui/kit.jsx                 Cue's pop-up window and Icon over Base UI; look in index.css under "Cue kit".
+│   ├── assets/icons/              Material Symbols, bundled (no Google Fonts request).
 │
 ├── output/                   Plain HTML — no build step, no React, served directly.
 │   ├── media-player.js       Shared classic script (loaded before fullscreen.js/stage.js). window.CueMediaPlayer.
@@ -636,7 +649,7 @@ src/
 │   │                         (fgSel '#content'), forcing {type:'none'} when the stage holds a <video> or payloadHasVideo(payload).
 │   │                         onSlideUpdate decode-gates incoming logo/background IMAGES (Image.decode() offscreen,
 │   │                         latest-wins via _renderSeq) before committing, so a swap never shows a decode-latency
-│   │                         black flash. CONTENT_FONT_SCALE (?cfs=, live via content:scale) multiplies fontSize (§13).
+│   │                         black flash. sizeText() / autoFit() / fitFont() size the words by TEXT_FIT (§13).
 │   ├── lowerthird.html       #lowerthird > #text + #copyright (lyric band) + graphics-overlay.js. Always transparent.
 │   ├── lowerthird.css        #lowerthird: bottom-anchored, background: transparent (controlled by JS via ltBar).
 │   ├── lowerthird.js         The LYRIC BAND only (program slide). applyStyle(el, s) incl. ltBar gradient to #lowerthird.
@@ -664,6 +677,7 @@ src/
 │
 └── fonts/
     ├── fonts.css             All @font-face declarations. font-display: block.
+    ├── CueUI-Latin.woff2, CueUI-LatinExt.woff2, CueUI-LICENSE.txt   Operator UI face (§10)
     ├── Inter-Regular.woff2
     ├── Inter-Bold.woff2
     ├── Montserrat-Regular.woff2
@@ -688,6 +702,9 @@ src/
 
 **Project-root data/tooling (outside `src/`):**
 - `resources/bible/{kjv,web}.json` — bundled public-domain translations (seeded on first run; shipped via `extraResource`)
+- `resources/line-reader/` — 8 MB line-reading model, its characters and licence (shipped via `extraResource`)
+- `benchmarks/parsers/*.mjs` — accuracy checks for every parser (spoken, written, content, setlist, messages, lyrics, sermon, pages, files); run each with `node --experimental-detect-module`
+- `logo/cue-logo.svg` — Cue's mark, shown in the title bar
 - `resources/ghs/ghs-hymnal.json` — bundled GHS hymnal seed `{ items:[{ number, name, lyrics }] }` (260 hymns; shipped via `extraResource`, seeded on first run by seedGhsHymnal)
 - `resources/themes/*.json` — bundled built-in theme packs (one theme per file: `{ name, category, sort_order, style }`; song / media / scripture / **presentation** categories). Presentation theme `style` is a layout-agnostic **token bag** `{ kind:'pres-theme', … }` (§21), not a §8 text style. Currently 30 song/presentation themes (presentation-01 … presentation-30). Shipped via `extraResource`, seeded by `seedBundledThemes` (§5 themes)
 - `resources/graphics/` — built-in broadcast-graphic design presets, read at request time by `graphics.presets()` (NOT seeded): `*.html` (custom designs, `<!-- name: … -->` header) + `*.json` (structured lower_third/ticker/countdown). Shipped via `extraResource`

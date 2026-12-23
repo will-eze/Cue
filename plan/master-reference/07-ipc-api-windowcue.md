@@ -17,10 +17,12 @@ All renderer↔main communication is via `ipcRenderer.invoke` / `ipcMain.handle`
 | `setBackground(songId, mediaId\|null)` | void | Sets songs.default_background_id. |
 | `setLock(songId, locked)` | void | Sets songs.background_locked (0/1). Pins the song's bg at the top of the resolution cascade (§9); bulk apply + per-slot override writes skip a locked song. |
 | `deleteAll()` | void | Deletes all songs, their sections, taggables, and all song-type service_items. Irreversible. |
-| `importParse(filePaths)` | `[{ok, file, format, title, author, copyright, sections, tags?, error?}]` | Parses song files (no DB write). Auto-detects OpenLyrics XML / ChordPro / text / EasyWorship SQLite (one .db → many rows). Per-file failures returned as `{ok:false, error}`. |
+| `importParse(filePaths)` | `[{ok, file, format, title, author, copyright, sections, arrangement?, tags?, error?}]` | Parses song files (no DB write), one row per song: every format in §16. Per-file failures are `{ok:false, error}` with a short, specific message. |
 | `importGhs()` | same row shape, all `format:'GHS'`, `tags:['GHS']`, with `existing:bool` | Parses the bundled GHS hymnal; flags rows already in the DB. |
 | `importCommit(parsedSongs)` | `{count, ids}` | Bulk-creates songs in one transaction. Each `song.tags[]` (names) is get-or-created and assigned. |
 | `matchTitles(rawText)` | `[{input, match:{id,title,author}\|null, alternates:[{id,title,author}], confidence, reason, …}]` | Paste-Song-List matcher. Thin SQLite/FTS adapter over `src/shared/setlist-match.js matchSetList` (line-grain segmentation, library-evidence merging, tiers alias → hymn number → exact title → first line → fuzzy). `confidence` ∈ `exact`\|`high`\|`low`\|`none`; `reason` explains the tier per row. See §16. |
+| `readSetList(rawText)` | `{rows, ignored}` | `rows` as `matchTitles`; `ignored` lists pasted lines left out on purpose (greetings, keys, links) so the dialog can show them. A row for an unknown song with its words carries `parsed: {title, author, copyright, sections, arrangement}`. |
+| `readLines(lines)` | `[{text, sure}]` | Sheet music: reads pictures of single lines (`{w, h, pixels: Uint8Array}`) in main (`import/read-lines.js`). `sure` is 0–1. Max 1000 lines of 4 MP; rejects anything malformed. |
 | `rememberAliases(pairs)` | void | Persists operator corrections `[{alias, songId}]` into `song_aliases` (v35); a newer correction for the same normalised alias replaces the older one. |
 | `listAliases(songId)` | `[{alias, uses, …}]` | A song's learned aliases ("Also called" in the Song Editor). |
 | `forgetAlias(songId, alias)` | void | Removes one learned alias. |
@@ -112,6 +114,7 @@ All renderer↔main communication is via `ipcRenderer.invoke` / `ipcMain.handle`
 | `stage.schedule({text, afterSeconds?, atHour?, atMinute?, clearAfter?})` | `[scheduled]` | Queue a timed message. `afterSeconds` = countdown from now; `atHour`/`atMinute` = next occurrence of that wall-clock time; `clearAfter` (seconds, falsy=never) = auto-clear. Main resolves the absolute `showAt`/`clearAt` once via `resolveAnchors` and returns the updated list. |
 | `stage.unschedule(id)` | `[scheduled]` | Remove a pending scheduled message; returns the updated list. |
 | `lowerthird.setFontScale(pct)` | `number` | Set the **global lower-third font scale** (percent, clamped 1–150). Persists the `lowerthird_font_scale` setting and re-broadcasts the live slide so on-air lower-thirds restyle instantly. Returns the clamped value. Only the lower-third output is affected; fullscreen ignores it. |
+| `setTextFit(fit)` | void | `'auto'`\|`'shrink'`\|`'fixed'`; anything else is ignored. Persists `text_fit`, re-sizes the live slide in place (never re-sends a clip or live input) and fires `output:state-changed`. |
 | `channels.list()` | `[output_channel rows]` | — |
 | `channels.create(data)` | `channel` | NDI channels open a BrowserWindow immediately; screen channels wait for monitor assignment. `data.ndi_audio_muted` / `data.show_program` / `data.show_graphics` (all default 1). |
 | `channels.update(id, data)` | `channel` | A change to **only** `show_program`/`show_graphics`/`content_font_scale` (v32) is applied at runtime (`setChannelContentMode` → `content:mode`, `setChannelContentScale` → `content:scale`; no window recreate); any other field rebuilds via `syncChannel`. Emits `output:state-changed`. |
@@ -149,6 +152,7 @@ All renderer↔main communication is via `ipcRenderer.invoke` / `ipcMain.handle`
   transport: { active, startAt, pausedAt, loop, muted } | undefined,       // snapshot for media items
   elements: [ ...presentationElements ] | undefined,  // presentation slide — multi-element canvas (see §21)
   ltFontScale: number | undefined,  // global lower-third font scale as a FRACTION (e.g. 0.7); fullscreen.js ignores it, lowerthird.js multiplies its font size by it. Default 1 when absent.
+  textFit: 'auto' | 'shrink' | 'fixed',  // how fullscreen.js sizes the words (§13); stamped by main on every content payload.
   bgLoopMode: 'blend' | 'jump' | undefined,  // background video loop strategy (§5 bg_loop_mode setting); fullscreen.js re-mounts video when mode changes.
   bgLoopBlendSecs: number | undefined,        // crossfade duration for blend mode (0.5–10, default 2.0); clamped in main before dispatch.
 }
@@ -209,6 +213,14 @@ that recomputes the digits from the anchor and `Date.now()`, so a window opened 
 right value, the operator never streams per-second updates, and the countdown self-stops its interval at
 zero (showing `endMessage`). The clock editor (GraphicsEditor `countdown` kind) authors mode, duration/
 target/format, label + end message, the draggable time box (`time.textBox`/`ltBar`) and label styling.
+
+### `window.cue.operatorSession`
+Where the operator was, held in main's memory so an operator-window reload picks up mid-service. A fresh launch starts clean.
+
+| Method | Returns | Notes |
+|---|---|---|
+| `save(session)` | — | Fire-and-forget. `makeSession(…)` shape: rundown, preview and live item + slide, lower-third page, live scripture. |
+| `get()` | session\|null | `OperatorView` passes it through `resumePlan` (`shared/operator-session.js`), which drops whatever no longer holds. Restores markers only; nothing is sent to air. |
 
 ### `window.cue.graphics`
 
@@ -420,7 +432,7 @@ Output HTTP surface (view token via `X-Cue-View-Token` header or `?vt=`): `GET /
 
 ### `window.cue.fonts`
 - `fonts.list` — synchronous: `[{family, label, category, bundled?}]` from `BUNDLED_FONTS` (6 shipped faces + ~22 cross-platform system fonts as fallback stacks)
-- `fonts.default` — synchronous: `'Inter'`
+- `fonts.default` — synchronous: `'Inter'` (the default for slide content; the operator UI uses `Cue UI`, §10)
 - `fonts.listUser()` — async: user-installed fonts `[{id, family, label, filename, path, ext}]`
 - `fonts.css()` — async: `@font-face` CSS for all user fonts (cue-media:// URLs); injected into the operator UI + every output window
 - `fonts.import()` — async: native multi-file picker → copies + registers each; returns `{ok, added, errors, list}` or `{ok:false, canceled}`

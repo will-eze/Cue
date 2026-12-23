@@ -12,12 +12,12 @@
 
 import fs from 'fs';
 import path from 'path';
-import zlib from 'zlib';
+import { openZip } from './zip.js';
 import { scanScriptureRefs } from '../../shared/scripture-ref.js';
 
 // ── Text extraction ───────────────────────────────────────────────────────────
 
-function decodeXmlEntities(s) {
+export function decodeXmlEntities(s) {
   return String(s ?? '')
     .replace(/&lt;/g, '<').replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"').replace(/&apos;/g, "'")
@@ -26,45 +26,9 @@ function decodeXmlEntities(s) {
     .replace(/&amp;/g, '&');
 }
 
-// Minimal ZIP reader (a .docx is a ZIP) using Node's built-in zlib — no new
-// dependency. Walks the central directory to locate word/document.xml, inflates it
-// (DEFLATE or stored), then reduces the WordprocessingML to plain text: each
-// paragraph/<w:br> becomes a newline, <w:tab> a tab, everything else stripped.
-function readDocxText(buf) {
-  // Locate the End Of Central Directory record (signature 0x06054b50) by scanning
-  // back from the end (its trailing comment is almost always empty for office files).
-  let eocd = -1;
-  for (let i = buf.length - 22; i >= 0 && i >= buf.length - 22 - 0x10000; i--) {
-    if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
-  }
-  if (eocd < 0) throw new Error('Not a valid .docx (no ZIP directory found).');
-  const cdCount = buf.readUInt16LE(eocd + 10);
-  let p = buf.readUInt32LE(eocd + 16); // central-directory offset
-
-  let entry = null;
-  for (let n = 0; n < cdCount && p + 46 <= buf.length; n++) {
-    if (buf.readUInt32LE(p) !== 0x02014b50) break;
-    const method = buf.readUInt16LE(p + 10);
-    const compSize = buf.readUInt32LE(p + 20);
-    const fnLen = buf.readUInt16LE(p + 28);
-    const extraLen = buf.readUInt16LE(p + 30);
-    const commentLen = buf.readUInt16LE(p + 32);
-    const localOff = buf.readUInt32LE(p + 42);
-    const name = buf.toString('utf8', p + 46, p + 46 + fnLen);
-    if (name === 'word/document.xml') { entry = { method, compSize, localOff }; break; }
-    p += 46 + fnLen + extraLen + commentLen;
-  }
-  if (!entry) throw new Error('No word/document.xml inside the .docx.');
-
-  // Local header: data begins after the (variable) filename + extra fields.
-  const lo = entry.localOff;
-  if (buf.readUInt32LE(lo) !== 0x04034b50) throw new Error('Corrupt .docx local header.');
-  const lfn = buf.readUInt16LE(lo + 26);
-  const lex = buf.readUInt16LE(lo + 28);
-  const start = lo + 30 + lfn + lex;
-  const raw = buf.subarray(start, start + entry.compSize);
-  const xml = (entry.method === 0 ? raw : zlib.inflateRawSync(raw)).toString('utf8');
-
+export function readDocxText(buf) {
+  const xml = openZip(buf).read('word/document.xml');
+  if (!xml) throw new Error('No word/document.xml inside the .docx.');
   return docxXmlToText(xml);
 }
 
@@ -76,9 +40,23 @@ function readDocxText(buf) {
 //   • <mc:Fallback> — Word stores text-box/shape text twice (Choice + Fallback), so the
 //     whole box would otherwise be duplicated.
 // Soft/non-breaking hyphens are kept readable too.
+// Headings are kept as markdown ("## …" for a heading style, "**…**" for a short line that
+// is bold throughout): in Word the style is often the only sign that a line is a heading.
+function markDocxHeading(p) {
+  const style = /<w:pStyle\b[^>]*w:val="(title|heading\s*\d)"/i.exec(p)?.[1];
+  const runs = (p.match(/<w:r\b(?!P)[\s\S]*?<\/w:r>/g) || []).filter((r) => /<w:t\b[^>]*>\s*[^<\s]/.test(r));
+  const text = runs.join('').replace(/<[^>]+>/g, '').trim();
+  if (!text) return p;
+  const wrap = (a, b) => p.replace(/^(<w:p\b[^>]*>(?:\s*<w:pPr\b[\s\S]*?<\/w:pPr>)?)([\s\S]*)<\/w:p>$/, `$1${a}$2${b}</w:p>`);
+  if (style) return wrap(/title/i.test(style) ? '# ' : '## ', '');
+  const bold = (r) => /<w:b(?:\s+w:val="(?:1|true|on)")?\s*\/>/.test(r);
+  return text.length <= 70 && !/[.,;]$/.test(text) && runs.every(bold) ? wrap('**', '**') : p;
+}
 export function docxXmlToText(xml) {
   const text = String(xml)
     .replace(/<mc:Fallback\b[\s\S]*?<\/mc:Fallback>/g, '')
+    .replace(/<w:p(?:\s[^>]*[^/])?>[\s\S]*?<\/w:p>/g, markDocxHeading)
+    .replace(/<w:p(?:\s[^>]*)?\/>/g, '\n')
     .replace(/<w:pPr\b[\s\S]*?<\/w:pPr>/g, '')
     .replace(/<w:instrText\b[\s\S]*?<\/w:instrText>/g, '')
     .replace(/<w:delText\b[\s\S]*?<\/w:delText>/g, '')
@@ -176,13 +154,50 @@ function headingText(line) {
   // Numbered / roman / lettered point: "1. The Cross", "II) Grace", "First,".
   const pt = /^(?:(?:point|part|step)\s+)?(?:\d{1,2}|[IVXLC]{1,4}|[A-Z])[.):]\s+(.+)$/i.exec(t);
   if (pt) return t.replace(/\s*[:]\s*$/, '');
-  if (/^(first|second|third|fourth|fifth|sixth|seventh|finally|lastly|conclusion|introduction)\b[\s,:.-]/i.test(t)) return t.replace(/[,:.]$/, '');
+  if (/^(first|second|third|fourth|fifth|sixth|seventh|finally|lastly|conclusion|introduction)\b(?:[\s,:.-]|$)/i.test(t)) return t.replace(/[,:.]$/, '');
   // Trailing-colon label (no sentence punctuation inside): "The Promise:".
   if (/:\s*$/.test(t) && !/[.!?]/.test(t.slice(0, -1))) return t.replace(/:\s*$/, '');
   // Short ALL-CAPS line (≥3 letters, not a scripture ref handled elsewhere).
   const letters = t.replace(/[^A-Za-z]/g, '');
   if (letters.length >= 3 && t === t.toUpperCase() && t.length <= 50) return t.replace(/[:]\s*$/, '');
   return null;
+}
+
+// The heading marks that markdown and markDocxHeading put around a line.
+const unmark = (line) => line.replace(/^\s{0,3}#{1,6}\s+/, '').replace(/^\s*(\*\*|__)(.+)\1\s*$/, '$2');
+
+const titleText = (line) => unmark(line).trim().replace(/^(?:sermon|title|topic|theme|message)(?:\s+title)?\s*[:–—-]\s*/i, '').replace(/\s*#*$/, '');
+
+// An unmarked heading: a short line with no full stop that opens a run of sentences. In
+// Title Case it can follow straight on (PDF text has no blank lines); otherwise it needs a
+// blank line above it, or a plain list of phrases would turn into headings.
+const MINOR_WORDS = /^(?:a|an|and|as|at|but|by|for|from|in|into|is|nor|of|on|or|our|over|the|to|with|you|your|what|who)$/i;
+function plainHeading(lines, i, title) {
+  const t = lines[i].trim();
+  const ws = t.split(/\s+/);
+  if (t.length > 60 || ws.length < 2 || ws.length > 9 || !/^[A-Z“"'‘]/.test(t) || /[.,;:!]$/.test(t) || BULLET_RE.test(t) || findScriptureRefs(t).length) return null;
+  const next = lines.slice(i + 1).find((l) => l.trim())?.trim();
+  if (!next || !(next.length > 60 || BULLET_RE.test(next) || /[.!?)”"]$/.test(next))) return null;
+  const prev = lines[i - 1]?.trim();
+  const titled = ws.every((w) => MINOR_WORDS.test(w) || /^[“"'‘(]?[A-Z0-9]/.test(w));
+  return !prev || (titled && titleText(prev) === title) || (titled && !/[a-z,;–—-]$/.test(prev.replace(/\s*\([^)]*\)$|[\d:–-]+$/, '.'))) ? t : null;
+}
+
+// PDF text (and some .txt exports) breaks a sentence wherever the page ran out of width.
+// Put those lines back together: the next word would not have fitted, and no sentence ended.
+// Only when the document clearly does this (a line that carries on in lower case).
+function joinWrapped(lines) {
+  const width = Math.max(0, ...lines.map((l) => l.trim().length));
+  if (width < 40 || width > 130) return lines;
+  const broke = (a, b) => {
+    const t = a.trim(), n = (b || '').trim();
+    return t && n && !/[.!?:]["”)]?$/.test(t) && !(/\d$/.test(t) && /^[A-Z]/.test(n)) && !BULLET_RE.test(n) && !isMarkdownHeading(n) && !isBoldOnly(n)
+      && t.length + 1 + n.split(/\s/)[0].length > width * 0.85;
+  };
+  if (!lines.some((l, i) => broke(l, lines[i + 1]) && /^\s*[a-z(\d]/.test(lines[i + 1]))) return lines;
+  const out = [];
+  lines.forEach((l, i) => { if (i && broke(lines[i - 1], l)) out[out.length - 1] += ` ${l.trim()}`; else out.push(l); });
+  return out;
 }
 
 // Sentence splitter shared by the flat and outline paths. Splits after . ! ? when the next
@@ -242,6 +257,18 @@ export function splitLongBullet(b, max = 160) {
   }
   if (rest) out.push(rest);
   return out;
+}
+
+// The largest type (px on the 1920x1080 slide) that fits `text` in a box given in % of the
+// slide. Half an em per letter is wider than the bundled fonts, so it errs small.
+export function fitFont(text, { w, h }, { min, max, lineHeight = 1.3 }) {
+  const wide = (w / 100) * 1920, high = (h / 100) * 1080;
+  for (let px = max; px > min; px -= 2) {
+    const perLine = Math.floor(wide / (px * 0.5));
+    const lines = String(text).split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / perLine)), 0);
+    if (lines * px * lineHeight <= high * 0.92) return px;
+  }
+  return min;
 }
 
 const MAX_BULLETS = 5;       // per point slide
@@ -315,6 +342,7 @@ function consumeRefList(rest) {
     // The next item must START the remaining text (the list is contiguous refs joined by ";").
     const r = scanScriptureRefs(s)[0];
     if (!r || r.index !== 0) break;
+    if (/^\s+[a-z]/.test(s.slice(r.end))) break; // "Hebrews 11:6 tells us…" is a sentence, not a list
     refs.push(r.ref);
     s = s.slice(r.end);
     const sep = /^\s*;\s*/.exec(s);     // ";" → another ref follows
@@ -481,8 +509,7 @@ function segmentMainPoints(bodyLines) {
 }
 
 function buildHierarchical(rawText, opts = {}) {
-  const norm = String(rawText || '').replace(/\r\n?/g, '\n').replace(/ /g, ' ');
-  const lines = norm.split('\n').map((l) => l.replace(/[ \t]+$/, ''));
+  const lines = rawText.split('\n').map((l) => unmark(l.replace(/[ \t]+$/, '')));
 
   // The body begins at the first main-point marker ("1."); everything above is the head
   // region (series banner, title, main passage, and the introductory commentary).
@@ -508,7 +535,7 @@ function buildHierarchical(rawText, opts = {}) {
     ? bodyToBullets(headLines.slice(mainRefIdx + 1).join(' '))
     : [];
 
-  if (!title) title = 'Sermon';
+  if (!title) title = opts.fileName || 'Sermon';
   // Title slide carries the main passage as its subtitle — no standalone verse slides; the
   // deck is title → (intro) → main-point divider + sub-point content slides.
   const slides = [{ role: 'title', title, subtitle: mainRef }];
@@ -568,29 +595,29 @@ function buildHierarchical(rawText, opts = {}) {
 //   { title, slides: [ {role, title?, subtitle?, caption?, bullets?, reference?} ] }
 // Scripture slides carry only `reference` here; sermon-build.js resolves the verse
 // text. Pure + deterministic.
-export function buildSermonStructure(rawText, opts = {}) {
+export function buildSermonStructure(source, opts = {}) {
+  const rawText = cleanText(source);
   // Detect the three-tier outline shape (≥2 parenthesised sub-points) and, if present,
   // build the faithful hierarchical deck. Otherwise fall through to the flat heuristic.
   {
     // Count parenthesised sub-point markers by LINE (PDFs don't reliably blank-line-separate
     // them, so a paragraph-based count under-detects the outline shape).
-    const subCount = String(rawText || '').replace(/\r\n?/g, '\n').split('\n')
-      .filter((l) => SUBPOINT_RE.test(l.trim())).length;
+    const subCount = rawText.split('\n')
+      .filter((l) => SUBPOINT_RE.test(unmark(l).trim())).length;
     if (subCount >= 2) return buildHierarchical(rawText, opts);
   }
 
-  const text = String(rawText || '').replace(/\r\n?/g, '\n').replace(/ /g, ' ');
-  const lines = text.split('\n');
+  const lines = joinWrapped(rawText.split('\n'));
 
   // Title: caller-supplied wins; else the first substantial non-reference line.
   let title = (opts.title || '').trim();
   if (!title) {
     for (const l of lines) {
-      const t = l.replace(/^\s{0,3}#{1,6}\s+/, '').trim();
+      const t = titleText(l);
       if (t && t.length <= 90 && !findScriptureRefs(t).length) { title = t; break; }
     }
   }
-  title = title || 'Sermon';
+  title = title || opts.fileName || 'Sermon';
 
   const slides = [{ role: 'title', title }];
   const usedRefs = new Set();
@@ -640,16 +667,16 @@ export function buildSermonStructure(rawText, opts = {}) {
     pendingRefLines = [];
   };
 
-  for (const line of lines) {
+  for (const [i, line] of lines.entries()) {
     const t = line.trim();
     // Skip the line that IS the title (compare with markdown/heading marks stripped,
     // so "# The Power of Grace" doesn't also become a duplicate heading slide).
-    if (!titleConsumed && t && t.replace(/^\s{0,3}#{1,6}\s+/, '').replace(/\s*#*\s*$/, '').trim() === title) {
+    if (!titleConsumed && t && titleText(t) === title) {
       titleConsumed = true; continue;
     }
     // A standalone scripture-reference line becomes a scripture slide directly.
     const isRefLine = t.length <= 60 && isRefOnlyLine(t);
-    const h = isRefLine ? null : headingText(line);
+    const h = isRefLine ? null : headingText(line) || plainHeading(lines, i, title);
     if (h) { flush(); curHeading = h; continue; }
     if (isRefLine) {
       // Under a heading the ref stays in the section body: it is filtered out of the

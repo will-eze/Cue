@@ -28,20 +28,20 @@ export default function ItemSettingsRow({ item, onRefresh }) {
 
   const has = itemSettingsFor(item);
   if (!item || !Object.values(has).some(Boolean)) return null;
-  const chip = 'btn btn-xs btn-toggle btn-toggle-outline shrink-0 max-w-[180px]';
-  const val = 'truncate min-w-0 text-on-surface';
+  const chip = 'btn btn-xs btn-toggle btn-toggle-outline text-on-surface shrink-0 max-w-[220px]';
+  const name = 'font-medium opacity-75 mr-[2px]';
+  const val = 'truncate min-w-0 leading-4';
 
   return (
-    <div data-testid="item-settings" className="flex items-center gap-xs h-7 w-full min-w-0 overflow-x-auto custom-scrollbar flex-shrink-0">
+    <div data-testid="item-settings" className="item-settings flex items-center gap-xs h-7 w-full min-w-0 overflow-x-auto custom-scrollbar flex-shrink-0">
       {has.background && (
         <button
           className={chip}
           disabled={!!item.song?.background_locked}
-          title={item.song?.background_locked ? 'This song\'s background is locked' : 'Background for this item (overrides the theme)'}
+          title={item.song?.background_locked ? 'Background locked' : 'Background for this item'}
           onClick={() => setBgPicker(true)}
         >
-          <span className="material-symbols-outlined text-[13px]">wallpaper</span>
-          <span className={val}>{backgroundSummary(item)}</span>
+          <span className={val}><span className={name}>Background</span><span className={item.background_override || item.song?.background_locked ? '' : 'setting-default'}> {backgroundSummary(item)}</span></span>
         </button>
       )}
       {has.theme && (
@@ -50,25 +50,23 @@ export default function ItemSettingsRow({ item, onRefresh }) {
           title="Theme for this item"
           onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom + 4 }); }}
         >
-          <span className="material-symbols-outlined text-[13px]">palette</span>
-          <span className={val}>{themeSummary(item, themes)}</span>
+          <span className={val}><span className={name}>Theme</span><span className={item.theme_override_id ? '' : 'setting-default'}> {themeSummary(item, themes)}</span></span>
         </button>
       )}
       {has.advance && (
         <button
           className={`${chip} ${item.advance_seconds > 0 ? 'is-on' : ''}`}
-          title="Auto-advance: step to the next slide on a timer"
+          title="Next slide on a timer"
           onClick={() => setAdvance(true)}
         >
-          <span className="material-symbols-outlined text-[13px]">timer</span>
-          <span className={val}>Auto {advanceSummary(item)}</span>
+          <span className={val}><span className={name}>Auto-advance</span> {advanceSummary(item)}</span>
         </button>
       )}
       {has.loop && (
         <button
           className={`${chip} ${item.media_loop ? 'is-on' : ''}`}
           aria-pressed={!!item.media_loop}
-          title={item.media_loop ? 'Loops when it reaches the end. Click to play once.' : 'Plays once. Click to loop it.'}
+          title={item.media_loop ? 'Play once' : 'Loop'}
           onClick={async () => { await window.cue.services.setItemLoop(item.id, !item.media_loop); onRefresh?.(); }}
         >
           <span className="material-symbols-outlined text-[13px]">repeat</span>

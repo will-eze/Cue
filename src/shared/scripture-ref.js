@@ -110,6 +110,15 @@ function fixEnd(start, end) {
   return start;
 }
 
+// In prose ", 6" only carries on the list ("James 1:5, 6.") when it is the next higher verse
+// and no word follows it: "John 3:16, 20 people came" is not verse 20. "and" is fine before
+// another reference ("Heb. 11:1, 6 and Rom 8:28").
+const LIST_END = /^[ \t]*(?:$|[\n.,;)\]-]|(?:and|&)[ \t]+(?:[1-3][ \t]?)?[A-Z][a-z]*\.?[ \t]*\d)/;
+function restOfList(s, i, prev) {
+  const v = readInt(s, i);
+  return !!v && v.n > prev && LIST_END.test(s.slice(v.end));
+}
+
 // Parse a verse list beginning at `i` (the first verse number) for `chapter`.
 // opts.loose also accepts ", 20" with a space (typed input). Returns { segments, end }.
 function parseVerseList(s, i, chapter, opts) {
@@ -127,10 +136,10 @@ function parseVerseList(s, i, chapter, opts) {
     }
     p = skipPart(s, p);
     let seg = { chapter: c, vStart, endChapter: c, vEnd: vStart };
-    const rm = /^\s*-\s*(?=\d)/.exec(s.slice(p));
+    const rm = /^\s*(?:-|(to|through|thru)\s)\s*(?=\d)/i.exec(s.slice(p));
     if (rm) {
       const e = readInt(s, p + rm[0].length);
-      if (e) {
+      if (e && (!rm[1] || e.n > vStart)) {
         let q = e.end;
         const xm = !opts.single && /^\s*:\s*(\d{1,3})(?!\d)/.exec(s.slice(q));
         if (xm && e.n > c) {            // cross-chapter: "1:1-2:3"
@@ -153,7 +162,7 @@ function parseVerseList(s, i, chapter, opts) {
     const isCV = /^\d{1,3}\s*:\s*\d/.test(s.slice(after));
     if (cont[1].includes(';')) {
       if (!isCV) return { segments, end: p };
-    } else if (!(tight || isCV || opts.loose)) {
+    } else if (!(tight || isCV || opts.loose || restOfList(s, after, seg.vEnd))) {
       return { segments, end: p };
     }
     i = after;
@@ -165,14 +174,16 @@ function parseVerseList(s, i, chapter, opts) {
 function parseBody(s, pos, opts) {
   let i = pos;
   while (/[ \t ]/.test(s[i] || '')) i++;
-  const kw = /^(?:chapters?|chap|ch)\.?\s*(?=\d)/i.exec(s.slice(i));
+  const kw = /^(?:,\s*)?(?:chapters?|chap|ch)\.?\s*(?=\d)/i.exec(s.slice(i));
   if (kw) i += kw[0].length;
+  else if (opts.single) i += (/^(?:verses?|vv|vs|v)\.?\s*(?=\d)/i.exec(s.slice(i))?.[0].length ?? 0); // "Philemon v. 6"
   const n1 = readInt(s, i);
   if (!n1) return null;
   const rest = s.slice(n1.end);
 
   if (opts.single) {
-    const cm = /^\s*:\s*(?=\d)/.exec(rest);
+    // "Jude 1:5", and "Jude 1 v 5" / "Jude 1.5" (1 is the only chapter there is).
+    const cm = /^\s*:\s*(?=\d)/.exec(rest) || (n1.n === 1 && /^(?:\.|\s*,?\s*(?:verses?|vv|vs|v)\.?\s*)(?=\d)/i.exec(rest));
     if (cm) {
       const r = parseVerseList(s, n1.end + cm[0].length, n1.n, opts);
       return r && { ...r, explicitVerse: true };
@@ -183,7 +194,7 @@ function parseBody(s, pos, opts) {
 
   let m;
   if ((m = /^\s*:\s*(?=\d)/.exec(rest)) || (m = /^\.(?=\d)/.exec(rest))
-    || (m = /^\s*(?:verses?|vv|vs|v)\.?\s*(?=\d)/i.exec(rest))) {
+    || (m = /^\s*,?\s*(?:verses?|vv|vs|v)\.?\s*(?=\d)/i.exec(rest))) {
     const r = parseVerseList(s, n1.end + m[0].length, n1.n, opts);
     if (r) return { ...r, explicitVerse: true };
   }
@@ -284,18 +295,20 @@ export function parseScriptureRef(input) {
 // on a bare chapter when the surroundings back it. A chapter:verse reference is never
 // subject to this. Genuine whole-chapter references still pass: "Read John 3", "(Romans 8)",
 // "Psalm 23" (Psalms is not a common word), "John 3, where…", a ref alone on its line.
-const COMMON_WORD_BOOKS = new Set([4, 6, 7, 8, 9, 10, 11, 12, 18, 27, 29, 32, 17, 41, 42, 40, 43, 44, 54, 55,
+export const COMMON_WORD_BOOKS = new Set([4, 6, 7, 8, 9, 10, 11, 12, 18, 27, 29, 32, 17, 41, 42, 40, 43, 44, 54, 55,
   56, 59, 60, 61, 62, 63, 64, 65, 30]);
-const CTX_BEFORE = new Set(['in', 'see', 'read', 'reading', 'from', 'cf', 'compare', 'to', 'at', 'and', 'or',
+export const CTX_BEFORE = new Set(['in', 'see', 'read', 'reading', 'from', 'cf', 'compare', 'to', 'at', 'and', 'or',
   'also', 'of', 'with', 'per', 'via', 'through', 'text', 'passage', 'turn', 'open', 'verse', 'chapter']);
-// Next word that continues ordinary prose after the number → not a reference.
-const NOT_REF_NEXT = new Set(['minute', 'minutes', 'min', 'mins', 'second', 'seconds', 'sec', 'secs', 'hour', 'hours',
+// Things that are counted: a number in front of one of these is a quantity, not a chapter.
+export const COUNT_NOUNS = new Set(['minute', 'minutes', 'min', 'mins', 'second', 'seconds', 'sec', 'secs', 'hour', 'hours',
   'hr', 'hrs', 'day', 'days', 'week', 'weeks', 'month', 'months', 'year', 'years', 'time', 'times', 'oclock',
   'am', 'pm', 'percent', 'people', 'men', 'women', 'persons', 'person', 'kids', 'children', 'years-old',
-  'things', 'items', 'ways', 'steps', 'points', 'reasons', 'more', 'less', 'ago', 'later', 'earlier', 'of', 'out',
-  'through', 'to', 'until', 'till', 'versus', 'vs', 'or', 'at', 'in', 'on', 'for', 'by', 'off', 'up', 'down',
-  'dollars', 'pounds', 'miles', 'feet', 'times', 'hundred', 'thousand', 'million', 'plus', 'x', 'pieces']);
-const NEXT_SUPPORT = new Set(['says', 'said', 'tells', 'told', 'reads', 'records', 'describes', 'shows', 'teaches']);
+  'things', 'items', 'ways', 'steps', 'points', 'reasons', 'ago', 'dollars', 'pounds', 'miles', 'feet',
+  'hundred', 'thousand', 'million', 'pieces']);
+// Next word that continues ordinary prose after the number → not a reference.
+const NOT_REF_NEXT = new Set([...COUNT_NOUNS, 'more', 'less', 'later', 'earlier', 'of', 'out',
+  'through', 'to', 'until', 'till', 'versus', 'vs', 'or', 'at', 'in', 'on', 'for', 'by', 'off', 'up', 'down', 'plus', 'x']);
+export const NEXT_SUPPORT = new Set(['says', 'said', 'tells', 'told', 'reads', 'records', 'describes', 'shows', 'teaches']);
 
 function chapterOnlyHasContext(s, start, end) {
   const lineEnd = s.indexOf('\n', end);

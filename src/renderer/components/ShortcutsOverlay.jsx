@@ -77,7 +77,7 @@ export default function ShortcutsOverlay({ onClose }) {
         </div>
         <div className="px-lg py-sm border-t border-outline-variant/20 flex items-center justify-between gap-md">
           <span className="text-[12px] text-on-surface-variant">
-            Single-key GO, Clear and Outputs only work while Hotkeys are on. {combo('mod')} shortcuts always work. Keys are set in Settings › Shortcuts.
+            Change keys in Settings › Shortcuts
           </span>
           <button
             onClick={() => {

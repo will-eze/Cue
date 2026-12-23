@@ -174,10 +174,10 @@ export default function GraphicsPanel({ activeServiceId }) {
         <span className="text-label-sm font-label-sm text-on-surface-variant min-w-0 truncate">Broadcast graphics</span>
 
         {/* Live destination override — Default, or any combination of kinds */}
-        <div className="ml-md shrink-0 flex items-center gap-[2px] bg-surface-container rounded-lg p-[3px]" title="Where graphics are sent. In-Room is the screens, Online is NDI, Stream is the broadcast. Combine any.">
-          <span className="material-symbols-outlined text-[14px] text-on-surface-variant/60 ml-1">send</span>
+        <div className="ml-md shrink-0 flex items-center gap-[2px] bg-surface-container rounded-lg p-[3px]" title="In-Room: screens. Online: NDI. Stream: broadcast">
+          <span className="material-symbols-outlined text-[14px] text-on-surface-variant/80 ml-1">send</span>
           <button onClick={() => { setDest([]); localStorage.setItem(DEST_OVERRIDE_KEY, '[]'); }}
-            title="Send each graphic to the destination saved with it. Pick In-Room, Online or Stream to send everything there instead."
+            title="Each graphic’s own destination"
             className={`btn btn-sm btn-toggle ${dest.length === 0 ? 'is-on' : ''}`}>
             <span className="material-symbols-outlined text-[13px]">tune</span>As saved
           </button>
@@ -193,15 +193,15 @@ export default function GraphicsPanel({ activeServiceId }) {
           {anyLive && (
             confirmClearAll ? (
               <div className="flex items-center gap-xs">
-                <span className="text-[11px] font-mono text-error shrink-0">Clear all?</span>
+                <span className="text-[11px] text-on-surface shrink-0">Clear all?</span>
                 <button onClick={() => { setConfirmClearAll(false); clearAll(); }}
-                  className="btn btn-xs btn-danger">Yes</button>
+                  className="btn btn-xs btn-secondary">Clear</button>
                 <button onClick={() => setConfirmClearAll(false)}
-                  className="text-[11px] font-mono text-on-surface-variant hover:text-on-surface cursor-pointer transition-colors">No</button>
+                  className="btn btn-xs btn-ghost">Cancel</button>
               </div>
             ) : (
               <button onClick={() => setConfirmClearAll(true)}
-                className="flex items-center gap-xs px-md py-xs rounded text-label-sm font-label-sm bg-surface-container-high border border-secondary/50 text-secondary hover:bg-surface-variant cursor-pointer">
+                className="btn btn-sm btn-secondary">
                 <span className="material-symbols-outlined text-[14px]">block</span> Clear all
               </button>
             )
@@ -258,7 +258,7 @@ export default function GraphicsPanel({ activeServiceId }) {
               <div className="flex items-center gap-xs">
                 <span className="material-symbols-outlined text-[16px] text-on-surface-variant">tune</span>
                 <span className="text-label-sm font-label-sm text-on-surface-variant">Lower-Third Channels</span>
-                <span className="text-[11px] font-mono text-on-surface-variant/60 normal-case tracking-normal">switch what each channel shows</span>
+                <span className="text-[11px] font-mono text-on-surface-variant/80 normal-case tracking-normal">switch what each channel shows</span>
               </div>
               <div className="flex flex-col gap-xs">
                 {ltChannels.map((ch) => (
@@ -280,7 +280,7 @@ export default function GraphicsPanel({ activeServiceId }) {
             <span className="text-label-sm font-label-sm text-on-surface-variant shrink-0">Quick Ticker</span>
             <div className="flex items-center gap-sm">
               {/* Borrow the look of a saved ticker design (or a plain default) */}
-              <label className="flex items-center gap-xs text-[11px] font-mono text-on-surface-variant/60">
+              <label className="flex items-center gap-xs text-[11px] font-mono text-on-surface-variant/80">
                 Style
                 <select
                   value={quickStyleId ?? ''}
@@ -294,7 +294,7 @@ export default function GraphicsPanel({ activeServiceId }) {
                 </select>
               </label>
               {/* Optional auto-dismiss — hides the ticker N seconds after it airs (0 = sticky) */}
-              <label className="flex items-center gap-xs text-[11px] font-mono text-on-surface-variant/60" title="Auto-hide this ticker after N seconds (0 = stay until cleared)">
+              <label className="flex items-center gap-xs text-[11px] font-mono text-on-surface-variant/80" title="Hide after (seconds). 0 = never">
                 <span className="material-symbols-outlined text-[13px]">timer</span>
                 <input type="number" min="0" max="3600" value={quickDismiss || ''} placeholder="0"
                   onChange={(e) => setQuickDismiss(Math.max(0, Number(e.target.value) || 0))}
@@ -303,7 +303,7 @@ export default function GraphicsPanel({ activeServiceId }) {
               </label>
               {tickerLive && (
                 <span className="flex items-center gap-xs text-label-sm font-label-sm text-secondary shrink-0">
-                  <span className="w-[6px] h-[6px] rounded-full bg-secondary dot-pulse" /> On Air
+                  <span className="w-[6px] h-[6px] rounded-full bg-secondary" /> On Air
                 </span>
               )}
             </div>
@@ -319,7 +319,7 @@ export default function GraphicsPanel({ activeServiceId }) {
             <button onClick={fireQuickTicker} disabled={!quickTicker.trim()}
               className="btn btn-go">Start</button>
             <button onClick={() => window.cue.output.ticker.hide(quickTarget())} disabled={!tickerLive}
-              className="px-md py-1.5 rounded-lg text-label-sm font-label-sm bg-surface-container-high border border-secondary/50 text-secondary hover:bg-surface-variant cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">Stop</button>
+              className="btn btn-sm btn-secondary">Stop</button>
           </div>
         </div>
 
@@ -342,7 +342,7 @@ export default function GraphicsPanel({ activeServiceId }) {
         })}
 
         {graphics.length === 0 && (
-          <div className="flex flex-col items-center justify-center py-xl gap-sm text-on-surface-variant/70">
+          <div className="flex flex-col items-center justify-center py-xl gap-sm text-on-surface-variant/80">
             <span className="material-symbols-outlined text-4xl">branding_watermark</span>
             <span className="text-label-sm font-label-sm">No graphics yet</span>
             <button onClick={() => setEditor({})} className="text-label-sm font-label-sm text-primary hover:underline cursor-pointer">Create one</button>
@@ -412,7 +412,7 @@ function GraphicCard({ g, liveOn = [], dismissAt = null, paused = false, destLab
         {live && (
           <span className="absolute top-1.5 left-1.5 flex flex-col items-start gap-[3px]">
             <span className="flex items-center gap-xs px-sm py-[2px] rounded bg-secondary text-on-secondary text-[11px] font-label-sm font-bold">
-              <span className="w-[5px] h-[5px] rounded-full bg-on-secondary dot-pulse" /> {liveLabel}
+              <span className="w-[5px] h-[5px] rounded-full bg-on-secondary" /> {liveLabel}
             </span>
             {dismissIn != null && (
               <span className="flex items-center gap-xs px-sm py-[1px] rounded bg-background/75 text-on-surface-variant text-[11px] font-label-sm tabular-nums" title="Auto-dismisses">
@@ -429,26 +429,26 @@ function GraphicCard({ g, liveOn = [], dismissAt = null, paused = false, destLab
               <button
                 onClick={() => { setConfirmingDelete(false); onDelete(); }}
                 className="btn btn-xs btn-danger-solid"
-              >Yes</button>
+              >Delete</button>
               <button
                 onClick={() => setConfirmingDelete(false)}
-                className="px-sm py-[2px] rounded bg-background/70 text-on-surface-variant text-[11px] font-mono cursor-pointer hover:text-on-surface transition-colors"
-              >No</button>
+                className="btn btn-xs btn-secondary"
+              >Cancel</button>
             </>
           ) : (
             <>
               {onTogglePin && (
                 <button onClick={onTogglePin}
-                  title={pinned ? 'Pinned to the shot box above the Library. Click to unpin.' : 'Pin to the shot box above the Library, so it can be fired from any tab'}
+                  title={pinned ? 'Unpin from shot box' : 'Pin to shot box'}
                   aria-pressed={pinned}
-                  className={`w-6 h-6 flex items-center justify-center rounded bg-background/70 cursor-pointer ${pinned ? 'text-primary' : 'text-on-surface-variant hover:text-primary'}`}>
+                  className={`btn-icon btn-icon-sm btn-icon-outline ${pinned ? 'is-on' : ''}`}>
                   <span className="material-symbols-outlined text-[15px]" style={pinned ? { fontVariationSettings: "'FILL' 1" } : undefined}>push_pin</span>
                 </button>
               )}
-              <button onClick={onEdit} title="Edit" className="w-6 h-6 flex items-center justify-center rounded bg-background/70 text-on-surface-variant hover:text-primary cursor-pointer">
+              <button onClick={onEdit} title="Edit" className="btn-icon btn-icon-sm btn-icon-outline">
                 <span className="material-symbols-outlined text-[15px]">edit</span>
               </button>
-              <button onClick={() => setConfirmingDelete(true)} title="Delete" className="w-6 h-6 flex items-center justify-center rounded bg-background/70 text-on-surface-variant hover:text-error cursor-pointer">
+              <button onClick={() => setConfirmingDelete(true)} title="Delete" className="btn-icon btn-icon-danger btn-icon-sm btn-icon-outline">
                 <span className="material-symbols-outlined text-[15px]">delete</span>
               </button>
             </>
@@ -470,7 +470,7 @@ function GraphicCard({ g, liveOn = [], dismissAt = null, paused = false, destLab
                 <span className="material-symbols-outlined text-[14px]">{paused ? 'play_arrow' : 'pause'}</span>{paused ? 'Resume' : 'Pause'}
               </button>
             )}
-            <button onClick={onClear} className="px-md py-1.5 rounded text-label-sm font-label-sm bg-surface-container-high border border-secondary/50 text-secondary hover:bg-surface-variant cursor-pointer">{clearLabel}</button>
+            <button onClick={onClear} className="btn btn-sm btn-secondary">{clearLabel}</button>
           </div>
         ) : (
           <button onClick={onTake} className="btn btn-primary shrink-0">{takeLabel}</button>

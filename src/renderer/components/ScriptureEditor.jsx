@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useEditorGuard } from '../utils/modalGuard';
+import { useTextFit } from './FittedText';
+import useDiscardGuard from '../utils/useDiscardGuard';
 import { useFocusTrap } from '../utils/useFocusTrap';
 import MediaPickerModal from './MediaPickerModal';
 import ThemePickerModal from './ThemePickerModal';
@@ -26,7 +28,7 @@ const SAMPLE_TEXT =
   'believeth in him should not perish, but have everlasting life.';
 const SAMPLE_REF = 'John 3:16';
 
-export default function ScriptureEditor({ onClose, onSave }) {
+export default function ScriptureEditor({ onClose: closeNow, onSave }) {
   useEditorGuard(); // a modal for bare keys; transport strip + ⌘G/⌘. stay live (E1)
   const trapRef = React.useRef(null);
   useFocusTrap(trapRef);
@@ -39,6 +41,8 @@ export default function ScriptureEditor({ onClose, onSave }) {
     background: null,
   });
   const { style, refStyle, background } = doc.state;
+  const textFit = useTextFit();
+  const [onClose, discardPrompt] = useDiscardGuard(doc.canUndo, closeNow);
   const setStyle = (updater) =>
     doc.set((d) => ({ ...d, style: typeof updater === 'function' ? updater(d.style) : updater }), 'sc:style');
   const setRefStyle = (updater) =>
@@ -167,7 +171,7 @@ export default function ScriptureEditor({ onClose, onSave }) {
       await window.cue.settings.set('scripture_ref_style_json', refToStore);
       await window.cue.settings.setGlobalBackground('scripture', background?.id ?? null);
       onSave?.();
-      onClose();
+      closeNow();
     } catch (err) {
       console.error('[ScriptureEditor] save failed:', err);
       setSaveError(`Save failed: ${err?.message || 'unknown error'}`);
@@ -197,7 +201,6 @@ export default function ScriptureEditor({ onClose, onSave }) {
           <span className="material-symbols-outlined text-primary text-[20px] shrink-0" style={{ fontVariationSettings: "'FILL' 1" }}>menu_book</span>
           <div className="min-w-0 flex-1">
             <h2 className="text-headline-md font-semibold text-on-surface leading-tight truncate">Scripture appearance</h2>
-            <p className="text-body-md text-on-surface-variant truncate">Applies to every verse you put on screen</p>
           </div>
           <div className="flex items-center gap-sm shrink-0">
             <UndoRedoButtons undo={doc.undo} redo={doc.redo} canUndo={doc.canUndo} canRedo={doc.canRedo} />
@@ -276,12 +279,9 @@ export default function ScriptureEditor({ onClose, onSave }) {
                 </button>
                 <div className="flex flex-col gap-xs min-w-0">
                   <button onClick={() => setShowBgPicker(true)} className="btn btn-sm btn-secondary">{background ? 'Change…' : 'Choose…'}</button>
-                  {background && <button onClick={() => setBackground(null)} className="btn btn-sm btn-ghost">Remove</button>}
+                  {background && <button onClick={() => setBackground(null)} className="btn btn-sm btn-ghost !text-danger">Remove</button>}
                 </div>
               </div>
-              <p className="text-body-md text-on-surface-variant">
-                Shown behind every verse unless a rundown item sets its own. Images and videos both work.
-              </p>
             </section>
 
             <section className="flex flex-col gap-sm">
@@ -293,9 +293,9 @@ export default function ScriptureEditor({ onClose, onSave }) {
                 className="h-9 px-md rounded-lg bg-surface-container-lowest border border-outline-variant/40 text-body-md text-on-surface placeholder:text-on-surface-variant/60 outline-none focus:border-primary"
               />
               <p className={`text-[12px] ${sampleMiss === 'ref' ? 'text-error' : 'text-on-surface-variant'}`}>
-                {sampleMiss === 'none' ? 'Install a Bible translation in the Scripture tab to preview your own verses.'
-                  : sampleMiss ? 'No passage found for that reference.'
-                  : 'Try a long passage to check the text still fits.'}
+                {sampleMiss === 'none' ? 'No Bible installed'
+                  : sampleMiss ? 'No passage found'
+                  : ''}
               </p>
             </section>
           </div>
@@ -309,6 +309,7 @@ export default function ScriptureEditor({ onClose, onSave }) {
               hasSelection={() => false}
               execCmd={() => {}}
               previewTemplate={previewTemplate}
+              autoSize={textFit === 'auto' && target !== 'reference' && previewTemplate !== 'lowerthird'}
               simple={target === 'reference'}
             />
 
@@ -348,6 +349,7 @@ export default function ScriptureEditor({ onClose, onSave }) {
           </div>
         </div>
 
+        {discardPrompt}
         {/* Footer */}
         <div className="flex items-center justify-between gap-md px-lg py-sm border-t border-outline-variant/30 bg-surface-container-high flex-shrink-0">
           <span className="flex items-center gap-xs text-body-md text-on-surface-variant min-w-0 truncate">

@@ -125,9 +125,7 @@ export default function FontSettings() {
             <span className="material-symbols-outlined text-primary" style={{ fontVariationSettings: "'FILL' 1" }}>font_download</span>
             Fonts
           </h2>
-          <p className="text-body-sm text-on-surface-variant/70 mt-[2px]">
-            Download from the font library or install your own (.woff2, .woff, .ttf, .otf). Every font appears in all text editors and renders on screen + NDI output.
-          </p>
+          <p className="text-body-sm text-on-surface-variant/70 mt-[2px]">WOFF2, WOFF, TTF or OTF</p>
         </div>
         <button
           onClick={handleImport}
@@ -193,7 +191,8 @@ export default function FontSettings() {
                   <span className="material-symbols-outlined text-[16px]" style={favs.has(f.family) ? { fontVariationSettings: "'FILL' 1" } : undefined}>star</span>
                 </button>
 
-                {/* Right affordance */}
+                {/* Right affordance: one width, so the stars line up from row to row */}
+                <div className="w-[104px] shrink-0 flex justify-end">
                 {f.state === 'builtin' ? (
                   <span className="shrink-0 text-[11px] font-label-sm text-on-surface-variant/60 border border-outline-variant/25 rounded px-sm py-[3px]">Built-in</span>
                 ) : f.state === 'downloaded' ? (
@@ -208,12 +207,13 @@ export default function FontSettings() {
                   </div>
                 ) : (
                   <button onClick={() => handleDownload(f.family)} disabled={isDownloading} title="Download font"
-                    className="shrink-0 w-9 h-9 flex items-center justify-center rounded-lg text-primary hover:bg-primary/15 transition-colors cursor-pointer disabled:cursor-default">
-                    <span className={`material-symbols-outlined text-[20px] ${isDownloading ? 'animate-spin' : ''}`}>
+                    className="btn-icon">
+                    <span className={`material-symbols-outlined text-[18px] ${isDownloading ? 'animate-spin' : ''}`}>
                       {isDownloading ? 'progress_activity' : 'download'}
                     </span>
                   </button>
                 )}
+                </div>
               </div>
             );
           })}

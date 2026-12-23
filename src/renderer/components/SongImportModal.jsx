@@ -3,14 +3,6 @@ import { createPortal } from 'react-dom';
 import { useModalGuard } from '../utils/modalGuard';
 import { useFocusTrap } from '../utils/useFocusTrap';
 
-const FORMAT_BADGE = {
-  OpenLyrics:   'text-primary border-primary/40 bg-primary/10',
-  ChordPro:     'text-tertiary border-tertiary/40 bg-tertiary/10',
-  EasyWorship:  'text-secondary border-secondary/40 bg-secondary/10',
-  GHS:          'text-primary border-primary/40 bg-primary/10',
-  Text:         'text-on-surface-variant border-outline-variant/40 bg-surface-container-high',
-};
-
 // Preview / confirm step for song import. `preview` is the parseSongFiles result
 // (one entry per file). The operator can deselect songs and edit titles before
 // committing. Failed files are shown but cannot be selected.
@@ -87,8 +79,8 @@ export default function SongImportModal({ preview, onCancel, onImported }) {
               </p>
             </div>
           </div>
-          <button onClick={onCancel} disabled={committing} className="text-on-surface-variant hover:text-on-surface cursor-pointer disabled:opacity-40">
-            <span className="material-symbols-outlined">close</span>
+          <button onClick={onCancel} disabled={committing} className="btn-icon">
+            <span className="material-symbols-outlined text-[18px]">close</span>
           </button>
         </div>
 
@@ -155,7 +147,7 @@ export default function SongImportModal({ preview, onCancel, onImported }) {
               </div>
 
               {r.ok && (
-                <span className={`text-label-sm font-label-sm px-sm py-[2px] rounded-full border flex-shrink-0 ${FORMAT_BADGE[r.format] || FORMAT_BADGE.Text}`}>
+                <span className="text-label-sm font-label-sm text-on-surface-variant flex-shrink-0">
                   {r.format}
                 </span>
               )}

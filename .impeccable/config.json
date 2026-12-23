@@ -1,0 +1,32 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "createdAt": "2026-12-23T09:09:07.144Z",
+        "reason": "Inter is only the slide-content fallback in previews; the operator UI uses Cue UI (CLAUDE.md)"
+      },
+      {
+        "rule": "overused-font",
+        "value": "montserrat",
+        "createdAt": "2026-12-23T09:58:37.500Z",
+        "reason": "Bundled slide-theme font that operators choose for their own content; the operator UI uses Cue UI (CLAUDE.md)"
+      },
+      {
+        "rule": "overused-font",
+        "value": "lato",
+        "createdAt": "2026-12-23T09:58:37.514Z",
+        "reason": "Bundled slide-theme font that operators choose for their own content; the operator UI uses Cue UI (CLAUDE.md)"
+      },
+      {
+        "rule": "overused-font",
+        "value": "roboto",
+        "createdAt": "2026-12-23T09:58:37.528Z",
+        "reason": "Bundled slide-theme font that operators choose for their own content; the operator UI uses Cue UI (CLAUDE.md)"
+      }
+    ]
+  }
+}

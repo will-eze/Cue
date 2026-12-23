@@ -55,7 +55,8 @@ export function ToastProvider({ children }) {
   const show = useCallback((opts) => {
     const o = typeof opts === 'string' ? { message: opts } : (opts || {});
     const id = ++_id;
-    const duration = o.duration ?? defaultDuration(o.kind);
+    // An Undo stays long enough to notice the slip and reach for it.
+    const duration = o.action?.label === 'Undo' ? Math.max(o.duration ?? 0, 10000) : (o.duration ?? defaultDuration(o.kind));
     setToasts((list) => [...list, { id, message: o.message, kind: o.kind || 'info', action: o.action || null }]);
     if (duration > 0) {
       durations.current.set(id, duration);
@@ -114,6 +115,14 @@ export function ToastProvider({ children }) {
     dismiss,
     update,
     promise,
+    // ⌘Z in the operator view: runs the newest notice's Undo. False when there is none.
+    undo: () => {
+      const t = toasts.findLast((x) => x.action?.label === 'Undo');
+      if (!t) return false;
+      dismiss(t.id);
+      t.action.onClick();
+      return true;
+    },
     success: (message, opts) => show({ ...opts, message, kind: 'success' }),
     error:   (message, opts) => show({ ...opts, message, kind: 'error' }),
     info:    (message, opts) => show({ ...opts, message, kind: 'info' }),

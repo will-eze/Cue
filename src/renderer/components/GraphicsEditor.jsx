@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useModalGuard, useEditorGuard } from '../utils/modalGuard';
+import useDiscardGuard from '../utils/useDiscardGuard';
 import { useFocusTrap } from '../utils/useFocusTrap';
 import { FormattingToolbar, DEFAULT_STYLE, styleIsDefault } from './SongEditor';
 import UndoRedoButtons from './UndoRedoButtons';
@@ -47,7 +48,7 @@ export function buildBarBg(bar) {
 export function flatTextCss(s, base = {}) {
   s = s || {};
   return {
-    fontFamily:       s.fontFamily || base.fontFamily || undefined,
+    fontFamily:       s.fontFamily || base.fontFamily || 'Inter',
     fontSize:         `${s.fontSize ?? base.fontSize ?? 48}px`,
     color:            s.color || base.color || '#ffffff',
     fontWeight:       s.bold ? 700 : 400,
@@ -609,11 +610,11 @@ export function GraphicsPresetModal({ onPick, onClose, lockKind = null }) {
             <input
               value={query} onChange={(e) => setQuery(e.target.value)} autoFocus
               placeholder="Search designs…"
-              className="w-full pl-[34px] pr-sm py-xs text-body-sm bg-surface-container rounded-lg border border-outline-variant/30 text-on-surface placeholder:text-on-surface-variant/60 focus:outline-none focus:border-primary/50"
+              className="w-full pl-[34px] pr-sm h-7 text-body-sm bg-surface-container rounded-lg border border-outline-variant/30 text-on-surface placeholder:text-on-surface-variant/60 focus:outline-none focus:border-primary/50"
             />
           </div>
-          <button title="Close" aria-label="Close" onClick={onClose} className="text-on-surface-variant hover:text-on-surface cursor-pointer flex items-center shrink-0">
-            <span className="material-symbols-outlined">close</span>
+          <button title="Close" aria-label="Close" onClick={onClose} className="btn-icon">
+            <span className="material-symbols-outlined text-[18px]">close</span>
           </button>
         </div>
 
@@ -670,7 +671,7 @@ export function presetToGraphic(preset) {
 
 // ── Editor ─────────────────────────────────────────────────────────────────────
 
-export default function GraphicsEditor({ graphic, onClose, onSaved }) {
+export default function GraphicsEditor({ graphic, onClose: closeNow, onSaved }) {
   useEditorGuard(); // a modal for bare keys; transport strip + ⌘G/⌘. stay live (E1)
   const trapRef = useRef(null);
   useFocusTrap(trapRef);
@@ -715,6 +716,7 @@ export default function GraphicsEditor({ graphic, onClose, onSaved }) {
     };
   }, [graphic]);
   const docH = useEditHistory(initialDraft);
+  const [onClose, discardPrompt] = useDiscardGuard(docH.canUndo, closeNow);
   const draft = docH.state;
   const setDraft = (updater) => docH.set(updater);
   useUndoRedoKeys(docH.undo, docH.redo);
@@ -860,8 +862,8 @@ export default function GraphicsEditor({ graphic, onClose, onSaved }) {
           </div>
           <div className="flex items-center gap-sm">
             <UndoRedoButtons undo={docH.undo} redo={docH.redo} canUndo={docH.canUndo} canRedo={docH.canRedo} />
-            <button title="Close" aria-label="Close" onClick={onClose} className="text-on-surface-variant hover:text-on-surface cursor-pointer">
-              <span className="material-symbols-outlined">close</span>
+            <button title="Close" aria-label="Close" onClick={onClose} className="btn-icon">
+              <span className="material-symbols-outlined text-[18px]">close</span>
             </button>
           </div>
         </div>
@@ -885,11 +887,6 @@ export default function GraphicsEditor({ graphic, onClose, onSaved }) {
                     );
                   })}
                 </div>
-                <span className="text-[11px] font-mono text-on-surface-variant/60">
-                  {isLT
-                    ? (target === 'name' ? 'Drag/resize the box in the preview · controls the bar + position' : 'Styling the title line')
-                    : (target === 'message' ? 'Styling the label line' : 'Drag/resize the box in the preview · controls the bar + position')}
-                </span>
               </div>
             )}
             <FormattingToolbar
@@ -939,7 +936,6 @@ export default function GraphicsEditor({ graphic, onClose, onSaved }) {
                       </div>
                     </div>
                   ))}
-                  <p className="text-[11px] text-on-surface-variant/60 leading-snug">“Theme” pulls the active rundown theme’s accent/font at air time — set once, stays cohesive. Applied on the next fire (never restyles live).</p>
                 </div>
               </Field>
             )}
@@ -1165,10 +1161,7 @@ export default function GraphicsEditor({ graphic, onClose, onSaved }) {
                   placeholder="Paste an HTML snippet with an inline <style>. Use .cue-in / .cue-out on the wrapper for enter/exit animations."
                   className="flex-1 min-h-[200px] bg-surface-container-lowest border border-outline-variant/40 rounded-lg px-sm py-sm text-[12px] font-mono leading-relaxed text-on-surface focus:outline-none focus:border-primary resize-none custom-scrollbar"
                 />
-                <p className="text-[11px] text-on-surface-variant leading-snug">
-                  Rendered in an isolated shadow root. Wrapped in <code className="text-primary">.cue-root</code> —
-                  gets <code className="text-primary">.cue-in</code> on take, <code className="text-primary">.cue-out</code> on clear. Scripts don't run (CSS only).
-                </p>
+                <p className="text-[11px] text-on-surface-variant leading-snug">CSS only, no scripts</p>
               </>
             )}
 
@@ -1183,9 +1176,7 @@ export default function GraphicsEditor({ graphic, onClose, onSaved }) {
                 ))}
               </div>
             </Field>
-            <p className="text-[11px] text-on-surface-variant/60 leading-snug -mt-xs">
-              In-Room = screen/monitor channels · Online = NDI channels. Can be overridden per-fire from the panel.
-            </p>
+            <p className="text-[11px] text-on-surface-variant/60 leading-snug -mt-xs">In-Room: screens · Online: NDI</p>
 
             {/* Auto-dismiss — countdowns have their own end behaviour, so skip them. */}
             {(isLT || isTK || isCustom) && (
@@ -1253,7 +1244,7 @@ export default function GraphicsEditor({ graphic, onClose, onSaved }) {
               <span className="text-label-sm font-label-sm text-outline">Preview</span>
               {isCustom && (
                 <button onClick={() => setReplayKey((k) => k + 1)} title="Replay animation"
-                  className="flex items-center gap-xs text-label-sm font-label-sm text-on-surface-variant hover:text-primary cursor-pointer">
+                  className="btn btn-xs btn-ghost">
                   <span className="material-symbols-outlined text-[14px]">replay</span> Replay
                 </button>
               )}
@@ -1291,6 +1282,7 @@ export default function GraphicsEditor({ graphic, onClose, onSaved }) {
       </div>
     </div>
 
+    {discardPrompt}
     {showGallery && (
       <GraphicsPresetModal lockKind={draft.kind} onPick={applyPresetStyle} onClose={() => setShowGallery(false)} />
     )}

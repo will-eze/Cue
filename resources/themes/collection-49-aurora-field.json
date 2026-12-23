@@ -18,7 +18,7 @@
       "vignette": 0.22,
       "grain": 0.05,
       "glass": {
-        "enabled": true,
+        "enabled": false,
         "blur": 24,
         "opacity": 0.26,
         "tint": "#04141c",

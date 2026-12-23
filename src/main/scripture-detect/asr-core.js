@@ -22,7 +22,6 @@ const SAMPLE_RATE = 16000;
 const FRAME_MS = 250;            // each pushed frame ≈ 4000 samples @ 16 kHz
 const MIN_SPEECH_MS = 350;       // ignore blips shorter than this (clicks, coughs)
 const MAX_UTTERANCE_MS = 18000;  // hard cap: force-flush a run-on so latency is bounded
-const PREROLL_FRAMES = 2;        // ~500 ms kept before onset (don't clip the first word)
 const ABS_FLOOR = 0.005;         // absolute RMS speech floor (normalized −1..1)
 const ONSET_RATIO = 3.0;         // onset threshold = max(ABS_FLOOR, noiseFloor*ratio)
 const RELEASE_RATIO = 0.55;      // hysteresis: stay "in speech" while above onset*this
@@ -34,6 +33,14 @@ const DEFAULTS = {
   interimEnabled: true,
   interimCadenceMs: 1000, // min gap between interim decodes while speech is active
   softPauseMs: 280,    // a short intra-phrase pause triggers an immediate interim
+  // Audio kept from BEFORE the detected onset. The energy VAD fires on the first LOUD
+  // frame, so a quiet opening syllable ("Se-cond", "I-saiah") sits before it: 500 ms
+  // clipped it often enough that Whisper misheard the book. Measured on 60 real
+  // recordings (2 speakers, fixed parser): small.en 80.0% → 83.3%, base.en 63.3% →
+  // 73.3% exact-verse at 1000 ms, with no change in decode time. 1500 ms gained
+  // nothing more on small.en. The ring only holds frames since the last utterance
+  // closed, so it never re-feeds the previous utterance's words.
+  prerollMs: 1000,
 };
 
 // Env-free debug: `process` is undefined in a Web Worker → silent there; in main it
@@ -71,6 +78,7 @@ export function createAsrCore({
   // pipe); the WebGPU worker reuses the single GPU model. Either way the core just needs
   // a function — model selection lives in the adapter.
   const canInterim = cfg.interimEnabled && typeof transcribeInterim === 'function';
+  const PREROLL_FRAMES = Math.max(1, Math.round(cfg.prerollMs / FRAME_MS));
 
   let running = false;
   let transcribing = false;

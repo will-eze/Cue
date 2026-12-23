@@ -6,12 +6,12 @@ Two files, split by purpose:
 - **`src/main/import/sermon-import.js`** — the **pure, offline** half: text extraction (txt/md/docx) + the structure heuristic (`buildSermonStructure`, `findScriptureRefs`). No DB, no Electron — unit-tested in plain Node (`sermon-import.test.mjs`, run `node --experimental-detect-module …`).
 - **`src/main/import/sermon-build.js`** — the **DB-aware** half: takes the structure plan, lays out each slide's elements on the 1920×1080 canvas, applies the theme, and `presentations.create`s the deck.
 
-**PDF text is extracted in the renderer** (`utils/pdfText.js`, pdfjs needs a DOM; reuses the PPTX reader's `convertPptx` just to get the bytes) and passed to `sermonGenerate` as `text`. txt/md/docx arrive as a `filePath` that main reads via `extractText` (the `.docx` reader is a hand-rolled minimal ZIP+inflate of `word/document.xml` — no new dependency).
+**PDF text is extracted in the renderer** (`utils/pdfText.js`, pdfjs needs a DOM; reuses the PPTX reader's `convertPptx` just to get the bytes) and passed to `sermonGenerate` as `text`. txt/md/docx arrive as a `filePath` that main reads via `extractText` (the `.docx` reader opens `word/document.xml` through `import/zip.js` and keeps heading styles and all-bold short lines as markdown marks, often the only sign that a line is a heading).
 
 ### Two parser paths
 `buildSermonStructure` picks a path up front:
 - **Hierarchical** (`buildHierarchical`) — the faithful three-tier outline builder, used when **≥2 parenthesised sub-point markers** (`(i)`/`(ii)`/`(a)`) appear, **counted by LINE** (not by blank-line paragraph — PDFs don't reliably emit blank lines, so a paragraph count under-detects the shape). This is the path for DCLM / Deeper-Life "Expository & Systematic Bible Study" outlines.
-- **Flat** (the rest of `buildSermonStructure`) — the generic heading-delimited heuristic for plain sermons / markdown. Unchanged; still emits `role:'scripture'` slides resolved to verse text. The hierarchical path emits **no** scripture slides.
+- **Flat** (the rest of `buildSermonStructure`) — the generic heading-delimited heuristic for plain sermons / markdown. `joinWrapped` first puts back together sentences the page width broke. A heading is a mark, a numbered or "Point 1:" line, or `plainHeading`: a short line with no full stop that opens a run of sentences. The file name is the last resort for a title. Emits `role:'scripture'` slides resolved to verse text. The hierarchical path emits **no** scripture slides.
 
 ### Hierarchical structure model (the important part)
 The source shape it parses:
@@ -52,6 +52,8 @@ The walker is a small state machine (`mode: mainhead | preamble | sub`). Each ma
 - `role:'point'` (divider, no bullets) — the **faithful ALL-CAPS** `N. HEADING` + anchor-ref subtitle.
 - `role:'heading'` (content slide) — four optional zones, top to bottom: **subtitle** (`N. Title-Cased parent point`, via `titleCaseFromCaps`) → **heading** (`(i)` marker + sub-heading) → **caption** (the reference line) → **bullets** (left-aligned content box). The intro reuses this role with `title:'Introduction'` and no subtitle; a point preamble uses it with a subtitle but no sub-heading.
 - `role:'scripture'` (flat path only) — verse text resolved from the Bible via `bible.resolvePassage`, chunked by length.
+
+Headings, bullets and passages are sized by `fitFont(text, box, {min, max})`: the largest type the box allows, never under the floor.
 
 ### Non-obvious constraints
 - **Segment by markers, not blank lines.** pdfjs extraction (`pdfText.js` reconstructs lines from text-item `hasEOL`/y-positions) does not emit reliable blank lines between sub-points, so any blank-line-based segmentation drops back to the flat path and fragments every wrapped row into its own bullet.

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { TEXT_FITS, useTextFit } from '../components/FittedText';
 import { CHANNEL_MODES, channelMode, modeToFlags } from '../utils/channelMode';
 
 export default function OutputChannels() {
@@ -10,6 +11,7 @@ export default function OutputChannels() {
   const [newChannel, setNewChannel] = useState({ name: '', type: 'screen', template: 'fullscreen', ndi_fps: 30, ndi_width: 1920, ndi_height: 1080, ndi_audio_muted: 1 });
   const [audioOutputs, setAudioOutputs] = useState([]);       // physical output devices
   const [audioDevice, setAudioDevice] = useState(null);       // {deviceId,label,groupId} | null (= system default)
+  const textFit = useTextFit();
   const [ndiErrors, setNdiErrors] = useState({});             // channelId → error string
 
   const load = useCallback(async () => {
@@ -161,9 +163,6 @@ export default function OutputChannels() {
             </span>
             Output Channels
           </h2>
-          <p className="text-body-sm text-on-surface-variant mt-xs">
-            Channels define what is displayed. Assign one or more screens to a channel — all update simultaneously on GO.
-          </p>
         </div>
         <button
           onClick={() => setCreatingChannel(true)}
@@ -178,7 +177,7 @@ export default function OutputChannels() {
         <div className="bg-error-container/20 border border-error/40 rounded-lg px-md py-sm flex items-start gap-sm">
           <span className="material-symbols-outlined text-[16px] text-error shrink-0 mt-[1px]">error</span>
           <p className="text-body-sm text-error flex-1">{error}</p>
-          <button title="Dismiss" aria-label="Dismiss" onClick={() => setError('')} className="text-error/70 hover:text-error cursor-pointer shrink-0">
+          <button title="Dismiss" aria-label="Dismiss" onClick={() => setError('')} className="text-error/70 hover:text-on-surface cursor-pointer shrink-0">
             <span className="material-symbols-outlined text-[15px]">close</span>
           </button>
         </div>
@@ -204,6 +203,19 @@ export default function OutputChannels() {
         </div>
       )}
 
+      <div className="flex items-center gap-sm">
+        <span className="text-label-sm font-label-sm text-on-surface-variant shrink-0 flex items-center gap-xs">
+          <span className="material-symbols-outlined text-[14px] text-outline">format_size</span>
+          Text size:
+        </span>
+        <div className="flex gap-[2px]">
+          {TEXT_FITS.map((f) => (
+            <button key={f.id} aria-pressed={textFit === f.id} onClick={() => window.cue.output.setTextFit(f.id)}
+              className={`btn btn-sm btn-toggle btn-toggle-outline ${textFit === f.id ? 'is-on' : ''}`}>{f.label}</button>
+          ))}
+        </div>
+      </div>
+
       {/* In-room program audio output device */}
       <div className="flex items-center gap-sm flex-wrap">
         <span className="text-label-sm font-label-sm text-on-surface-variant shrink-0 flex items-center gap-xs">
@@ -224,7 +236,7 @@ export default function OutputChannels() {
             </option>
           ))}
         </select>
-        <span className="text-[11px] text-on-surface-variant/60">In-room audio only · online / NDI audio is separate</span>
+        <span className="text-[11px] text-on-surface-variant/60">In-room only</span>
       </div>
 
       {/* New channel form */}
@@ -345,6 +357,7 @@ export default function OutputChannels() {
               onDelete={() => handleDeleteChannel(ch.id)}
               onAddMonitor={(display) => handleAddMonitor(ch.id, display)}
               onRemoveMonitor={handleRemoveMonitor}
+              fixedSize={textFit === 'fixed'}
               ndiError={ndiErrors[ch.id] || null}
             />
           ))}
@@ -356,7 +369,7 @@ export default function OutputChannels() {
 
 // ─── Channel Card ────────────────────────────────────────────────────────────
 
-function ChannelCard({ channel, monitors, screens, assignedBounds, onUpdate, onDelete, onAddMonitor, onRemoveMonitor, ndiError }) {
+function ChannelCard({ channel, monitors, screens, assignedBounds, onUpdate, onDelete, onAddMonitor, onRemoveMonitor, ndiError, fixedSize }) {
   const [editing, setEditing] = useState(false);
   const [editData, setEditData] = useState({});
   const [showScreenPicker, setShowScreenPicker] = useState(false);
@@ -424,9 +437,9 @@ function ChannelCard({ channel, monitors, screens, assignedBounds, onUpdate, onD
             </button>
             <button title="Close" aria-label="Close"
               onClick={() => setEditing(false)}
-              className="text-on-surface-variant hover:text-on-surface cursor-pointer shrink-0"
+              className="btn-icon"
             >
-              <span className="material-symbols-outlined text-[16px]">close</span>
+              <span className="material-symbols-outlined text-[18px]">close</span>
             </button>
           </div>
         ) : (
@@ -463,27 +476,27 @@ function ChannelCard({ channel, monitors, screens, assignedBounds, onUpdate, onD
 
             <button aria-label="Edit channel"
               onClick={startEdit}
-              className="text-on-surface-variant hover:text-on-surface cursor-pointer transition-colors p-xs rounded hover:bg-surface-container-highest"
+              className="btn-icon"
               title="Edit channel"
             >
               <span className="material-symbols-outlined text-[15px]">edit</span>
             </button>
             {confirmingDelete ? (
               <>
-                <span className="text-[11px] font-mono text-error shrink-0">Delete?</span>
+                <span className="text-[11px] font-mono text-danger shrink-0">Delete?</span>
                 <button
                   onClick={() => { setConfirmingDelete(false); onDelete(); }}
                   className="btn btn-xs btn-danger"
-                >Yes</button>
+                >Delete</button>
                 <button
                   onClick={() => setConfirmingDelete(false)}
-                  className="text-[11px] font-mono text-on-surface-variant hover:text-on-surface cursor-pointer transition-colors"
-                >No</button>
+                  className="btn btn-xs btn-ghost"
+                >Cancel</button>
               </>
             ) : (
               <button aria-label="Delete channel"
                 onClick={() => setConfirmingDelete(true)}
-                className="text-on-surface-variant hover:text-error cursor-pointer transition-colors p-xs rounded hover:bg-error/10"
+                className="btn-icon btn-icon-danger"
                 title="Delete channel"
               >
                 <span className="material-symbols-outlined text-[15px]">delete</span>
@@ -494,8 +507,8 @@ function ChannelCard({ channel, monitors, screens, assignedBounds, onUpdate, onD
       </div>
 
       {/* Content size — full-screen lyric/scripture output only (lower-third has its
-          own global scale). Per-channel font multiplier. Screen + NDI fullscreen channels. */}
-      {channel.template === 'fullscreen' && (
+          own global scale), and only while Text size is Fixed: otherwise Cue sets it. Screen + NDI fullscreen channels. */}
+      {fixedSize && channel.template === 'fullscreen' && (
         <ContentSizeControl
           value={channel.content_font_scale ?? 100}
           onCommit={(pct) => onUpdate({ content_font_scale: pct })}
@@ -514,16 +527,12 @@ function ChannelCard({ channel, monitors, screens, assignedBounds, onUpdate, onD
         <div className="px-md py-sm flex items-center justify-between gap-md border-t border-outline-variant/10">
           <div className="flex items-center gap-sm text-on-surface-variant text-label-sm font-label-sm">
             <span className="material-symbols-outlined text-[14px] text-tertiary">wifi_tethering</span>
-            Broadcasts as <span className="text-on-surface font-semibold">&quot;Cue - {channel.name}&quot;</span> on the local network — add as NDI Source in OBS.
+            NDI source <span className="text-on-surface font-semibold">Cue - {channel.name}</span>
           </div>
           <button
             onClick={() => onUpdate({ ndi_audio_muted: channel.ndi_audio_muted ? 0 : 1 })}
-            className={`shrink-0 flex items-center gap-xs px-sm py-[3px] rounded border text-[11px] font-label-sm transition-all cursor-pointer ${
-              channel.ndi_audio_muted
-                ? 'border-outline-variant/40 text-on-surface-variant hover:border-primary/40 hover:text-on-surface'
-                : 'border-tertiary/50 text-tertiary bg-tertiary/10 hover:border-secondary/50 hover:text-secondary hover:bg-secondary/10'
-            }`}
-            title={channel.ndi_audio_muted ? 'Audio muted — click to enable' : 'Audio enabled — click to mute'}
+            className={`btn btn-xs btn-toggle btn-toggle-outline shrink-0 ${channel.ndi_audio_muted ? '' : 'is-on-go'}`}
+            title={channel.ndi_audio_muted ? 'Turn audio on' : 'Mute audio'}
           >
             <span className="material-symbols-outlined text-[12px]" style={{ fontVariationSettings: "'FILL' 1" }}>
               {channel.ndi_audio_muted ? 'volume_off' : 'volume_up'}
@@ -679,7 +688,7 @@ function MonitorTile({ monitor, screens, onRemove }) {
       </div>
       <button aria-label="Remove screen"
         onClick={onRemove}
-        className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-surface-container-high border border-outline-variant/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer hover:bg-error hover:border-error hover:text-white"
+        className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-surface-container-high border border-outline-variant/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer text-danger hover:bg-secondary-container hover:border-secondary-container hover:text-white"
         title="Remove screen"
       >
         <span className="material-symbols-outlined text-[11px]">close</span>
@@ -697,15 +706,13 @@ function ScreenPicker({ screens, assignedBounds, onPick, onClose }) {
         <span className="text-label-sm font-label-sm text-on-surface-variant">
           Select a screen to assign
         </span>
-        <button title="Close" aria-label="Close" onClick={onClose} className="text-on-surface-variant hover:text-on-surface cursor-pointer">
-          <span className="material-symbols-outlined text-[16px]">close</span>
+        <button title="Close" aria-label="Close" onClick={onClose} className="btn-icon">
+          <span className="material-symbols-outlined text-[18px]">close</span>
         </button>
       </div>
 
       {screens.length === 0 ? (
-        <p className="text-body-sm text-on-surface-variant py-sm">
-          No displays detected. Connect a monitor and restart the app.
-        </p>
+        <p className="text-body-sm text-on-surface-variant py-sm">No displays found. Connect one, then restart Cue.</p>
       ) : (
         <div className="flex flex-wrap gap-sm">
           {screens.map((d) => {

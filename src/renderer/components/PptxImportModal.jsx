@@ -103,7 +103,7 @@ export default function PptxImportModal({ onClose, onDone }) {
           <span className="material-symbols-outlined text-primary">slideshow</span>
           <span className="text-label-sm font-label-sm text-on-surface">Import PowerPoint</span>
           {!busy && (
-            <button onClick={onClose} title="Close" aria-label="Close" className="ml-auto text-on-surface-variant hover:text-on-surface transition-colors">
+            <button onClick={onClose} title="Close" aria-label="Close" className="btn-icon ml-auto">
               <span className="material-symbols-outlined text-[18px]">close</span>
             </button>
           )}
@@ -117,13 +117,10 @@ export default function PptxImportModal({ onClose, onDone }) {
           {status === 'missing' && (
             <>
               <div className="flex gap-md">
-                <span className="material-symbols-outlined text-secondary text-[28px]">report</span>
+                <span className="material-symbols-outlined text-error text-[28px]">report</span>
                 <div className="flex flex-col gap-xs">
                   <p className="text-body-md text-on-surface font-bold">LibreOffice is required</p>
-                  <p className="text-body-md text-on-surface-variant">
-                    Cue renders PowerPoint slides at full fidelity using LibreOffice (free, open-source). Install it,
-                    then check again — nothing is imported until it's found, so the conversion can't crash.
-                  </p>
+                  <p className="text-body-md text-on-surface-variant">PowerPoint files need LibreOffice, which is free</p>
                 </div>
               </div>
               <div className="flex flex-wrap gap-sm">
@@ -141,9 +138,7 @@ export default function PptxImportModal({ onClose, onDone }) {
                 </button>
               </div>
               <div className="border-t border-outline-variant/30 pt-sm">
-                <p className="text-label-sm font-label-sm text-on-surface-variant tracking-normal normal-case mb-xs">
-                  No LibreOffice? Export your deck to PDF (PowerPoint / Keynote / Google Slides) and import that — pixel-perfect, no conversion.
-                </p>
+                <p className="text-label-sm font-label-sm text-on-surface-variant tracking-normal normal-case mb-xs">Or export the deck as a PDF and import that</p>
                 <button onClick={() => chooseFile(true)}
                   className="btn btn-sm btn-secondary">
                   <span className="material-symbols-outlined text-[14px]">picture_as_pdf</span> Import a PDF instead
@@ -165,16 +160,10 @@ export default function PptxImportModal({ onClose, onDone }) {
                   <span className="material-symbols-outlined text-[16px]">refresh</span>
                 </button>
               </div>
-              <p className="text-body-md text-on-surface-variant">
-                Choose a <span className="font-label-sm">.pptx</span> / <span className="font-label-sm">.ppt</span> / <span className="font-label-sm">.pdf</span> file.
-                Each slide is rendered to an image and added as a controllable slide.
-              </p>
+              <p className="text-body-md text-on-surface-variant">PPTX, PPT or PDF</p>
               <div className="flex gap-sm items-start bg-surface-container/60 border border-outline-variant/30 rounded-lg px-sm py-xs">
                 <span className="material-symbols-outlined text-[16px] text-on-surface-variant mt-[1px]">font_download</span>
-                <p className="text-label-sm font-label-sm text-on-surface-variant tracking-normal normal-case leading-snug">
-                  Best fidelity: export your deck to <span className="font-bold">PDF</span> and import that (fonts are embedded, nothing is substituted).
-                  Importing .pptx relies on LibreOffice + the fonts installed on this machine, so missing fonts can shift alignment or overflow text.
-                </p>
+                <p className="text-label-sm font-label-sm text-on-surface-variant tracking-normal normal-case leading-snug">A PDF keeps fonts and layout exact</p>
               </div>
               <button onClick={chooseFile}
                 className="btn btn-primary">

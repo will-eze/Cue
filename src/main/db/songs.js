@@ -5,7 +5,7 @@ import { getDb } from './schema.js';
 import { get as getSetting, set as setSetting } from './settings.js';
 import { parseGhsItems } from '../import/songs-import.js';
 import { cleanSectionText, singerNamesIn } from '../../shared/lyrics-parse.js';
-import { words as _words, distinctive as _distinctive, ftsQuery as _ftsQuery, rankByOverlap, matchSetList, aliasKey, titleKeys } from '../../shared/setlist-match.js';
+import { words as _words, distinctive as _distinctive, ftsQuery as _ftsQuery, rankByOverlap, readSetList as readList, buildIndex, firstLyricLine, aliasKey, titleKeys } from '../../shared/setlist-match.js';
 
 // Natural title order: "GHS 2" before "GHS 10", "10,000 Reasons" after "9…".
 const _titleCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
@@ -239,6 +239,9 @@ export function seedGhsHymnal() {
     } catch { /* no bundled hymnal present (e.g. dev checkout without resources) */ }
   }
   tagGhsSongs();
+  // Two misprinted hymn titles, in libraries that already have them.
+  getDb().prepare(`UPDATE songs SET title = REPLACE(REPLACE(title, 'I’Ve ', 'I’ve '), 'Greatestprice', 'Greatest Price')
+    WHERE title GLOB 'GHS [0-9]*' AND (instr(title, 'I’Ve ') OR instr(title, 'Greatestprice'))`).run();
   patchGhsPunctuation();
   patchGhs7Lyrics();
 }
@@ -439,7 +442,41 @@ export function setLock(songId, locked) {
 // Paste-a-set-list matcher. All segmentation + matching logic lives in
 // src/shared/setlist-match.js (pure, unit-tested); this just hands it the library:
 // a title/first-line index, FTS5 recall over title+lyrics, and lyric text per song.
-export function matchTitles(rawText) {
+// The library side of the matcher (titles, first lines, trigram index) costs two full
+// table reads to build, and Paste Song List re-matches as the operator types. Keep it
+// while the library is unchanged — total_changes() moves on every write through this
+// connection, data_version on writes from any other — and let it go after a minute
+// idle so it isn't held in memory all service.
+let _listLib = null;
+let _listLibTimer = null;
+function setListLibrary(db) {
+  const stamp = `${db.prepare('SELECT total_changes() AS n').get().n}:${db.pragma('data_version', { simple: true })}`;
+  clearTimeout(_listLibTimer);
+  _listLibTimer = setTimeout(() => { _listLib = null; }, 60000);
+  _listLibTimer.unref?.();
+  if (_listLib && _listLib.db === db && _listLib.stamp === stamp) return _listLib;
+  const firstLines = new Map();
+  // First sung line of every section ("As the deer panteth…", a chorus's opening line)
+  // — set lists name songs by these as often as by title.
+  for (const r of db.prepare('SELECT song_id, content FROM song_sections ORDER BY song_id, order_index').iterate()) {
+    const a = firstLines.get(r.song_id);
+    if (a && a.length >= 6) continue;
+    const line = firstLyricLine(r.content);
+    if (!line) continue;
+    if (a) a.push(line); else firstLines.set(r.song_id, [line]);
+  }
+  const songs = db.prepare('SELECT id, title, author FROM songs').all()
+    .map((s) => ({ ...s, firstLines: firstLines.get(s.id) || [] }));
+  const aliases = db.prepare('SELECT alias_norm, song_id FROM song_aliases').all();
+  _listLib = { db, stamp, songs, index: buildIndex(songs, aliases), text: new Map() };
+  return _listLib;
+}
+
+export function matchTitles(rawText) { return readSetList(rawText).rows; }
+
+// { rows, ignored } — `ignored` lists pasted lines left out on purpose (greetings, keys,
+// links), so the dialog can show them.
+export function readSetList(rawText) {
   const db = getDb();
   // bm25 column weights: title ≫ content ≫ author. Lower bm25 = better → ORDER BY asc.
   const ftsStmt = db.prepare(`
@@ -452,28 +489,15 @@ export function matchTitles(rawText) {
     LIMIT 60
   `);
   const sectionsStmt = db.prepare('SELECT content FROM song_sections WHERE song_id = ? ORDER BY order_index');
-  const textCache = new Map();
+  const library = setListLibrary(db);
+  const textCache = library.text;
   const textOf = (id) => {
     if (!textCache.has(id)) textCache.set(id, sectionsStmt.all(id).map((x) => x.content).join('\n'));
     return textCache.get(id);
   };
-  // First line of every section ("As the deer panteth…", a chorus's opening line) —
-  // set lists name songs by these as often as by title.
-  const firstLines = new Map();
-  for (const r of db.prepare('SELECT song_id, content FROM song_sections ORDER BY song_id, order_index').all()) {
-    const line = String(r.content || '').split('\n').find((l) => l.trim() && !/^\s*⁂\s*$/.test(l));
-    if (!line) continue;
-    const a = firstLines.get(r.song_id);
-    if (a) { if (a.length < 6) a.push(line); } else firstLines.set(r.song_id, [line]);
-  }
-  const songs = db.prepare('SELECT id, title, author FROM songs').all()
-    .map((s) => ({ ...s, firstLines: firstLines.get(s.id) || [] }));
-
-  const aliases = db.prepare('SELECT alias_norm, song_id FROM song_aliases').all();
-
-  return matchSetList(rawText, {
-    songs,
-    aliases,
+  return readList(rawText, {
+    songs: library.songs,
+    index: library.index,
     textOf,
     fts: (expr) => ftsStmt.all(expr),
   });

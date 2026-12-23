@@ -1,6 +1,6 @@
 // Unit tests for the library click model (audit L1 + E3). Run with:
 //   node src/renderer/utils/libraryClick.test.mjs
-import { libraryAction, LIBRARY_TABS, LIBRARY_HINT, nextSelection } from './libraryClick.js';
+import { libraryAction, LIBRARY_TABS, LIBRARY_HINT } from './libraryClick.js';
 let pass = 0, fail = 0;
 const ok = (l, c) => { if (c) pass++; else { fail++; console.error(`✗ ${l}`); } };
 
@@ -15,8 +15,5 @@ ok('scripture: Enter stays live (Decision Q2)', libraryAction('scripture', 'ente
 ok('songs: Enter adds', libraryAction('songs', 'enter') === 'add');
 ok('unknown tab → null', libraryAction('themes', 'click') === null);
 ok('unknown gesture → null', libraryAction('songs', 'tripleClick') === null);
-ok('select new', nextSelection(null, 3) === 3);
-ok('select other', nextSelection(2, 3) === 3);
-ok('click selected again deselects', nextSelection(3, 3) === null);
 console.log(`libraryClick: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

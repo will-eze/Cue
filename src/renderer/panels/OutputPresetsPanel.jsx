@@ -12,11 +12,11 @@ import { diffOutputPreset } from '../utils/outputPresetDiff';
 // Recall replays the snapshot through the same window.cue.* IPC the settings UI uses.
 
 const LAYERS = [
-  { id: 'channels',     label: 'Channels on/off',   icon: 'power_settings_new',  def: true,  hint: 'Which output channels are enabled' },
-  { id: 'displaysNdi',  label: 'Displays & NDI',    icon: 'desktop_windows',     def: true,  hint: 'Screen assignments, NDI size/fps/audio, output type' },
-  { id: 'stream',       label: 'Stream Studio',     icon: 'sensors',             def: false, hint: 'Stream Studio layout + RTMP config' },
-  { id: 'stageLayouts', label: 'Stage Layouts',     icon: 'dashboard_customize', def: true,  hint: 'Per-channel stage / confidence screen layout (the applied stage preset)' },
-  { id: 'backgrounds',  label: 'Backgrounds & Logo',icon: 'wallpaper',           def: false, hint: 'Global background / logo defaults' },
+  { id: 'channels',     label: 'Channels on/off',   icon: 'power_settings_new',  def: true },
+  { id: 'displaysNdi',  label: 'Displays & NDI',    icon: 'desktop_windows',     def: true },
+  { id: 'stream',       label: 'Stream Studio',     icon: 'sensors',             def: false },
+  { id: 'stageLayouts', label: 'Stage Layouts',     icon: 'dashboard_customize', def: true },
+  { id: 'backgrounds',  label: 'Backgrounds & Logo',icon: 'wallpaper',           def: false },
 ];
 const LAYER_LABEL = Object.fromEntries(LAYERS.map((l) => [l.id, l.label]));
 
@@ -179,10 +179,6 @@ export default function OutputPresetsPanel({ onBackgroundDefaultChanged }) {
           <div className="flex flex-col items-center justify-center py-xl gap-sm text-on-surface-variant/70">
             <span className="material-symbols-outlined text-4xl">tune</span>
             <span className="text-label-sm font-label-sm">No output presets yet</span>
-            <span className="text-body-md text-on-surface-variant/60 max-w-[440px] text-center">
-              Set your output channels the way you want (which are on, their screens, NDI, stream),
-              then capture them into a preset to re-rig your outputs in one tap.
-            </span>
             <button onClick={() => setEditor({})} className="text-label-sm font-label-sm text-primary hover:underline cursor-pointer">Create one</button>
           </div>
         ) : (
@@ -224,18 +220,18 @@ function PresetCard({ preset, applied, onTake, onEdit, onDelete }) {
         <div className="flex items-center gap-xs opacity-0 group-hover:opacity-100 transition-opacity">
           {confirmingDelete ? (
             <>
-              <span className="text-[11px] font-mono text-error shrink-0">Delete?</span>
+              <span className="text-[11px] font-mono text-danger shrink-0">Delete?</span>
               <button onClick={() => { setConfirmingDelete(false); onDelete(); }}
-                className="btn btn-xs btn-danger">Yes</button>
+                className="btn btn-xs btn-danger">Delete</button>
               <button onClick={() => setConfirmingDelete(false)}
-                className="text-[11px] font-mono text-on-surface-variant hover:text-on-surface cursor-pointer transition-colors">No</button>
+                className="btn btn-xs btn-ghost">Cancel</button>
             </>
           ) : (
             <>
               <button aria-label="Edit" onClick={onEdit} title="Edit" className="btn-icon btn-icon-sm">
                 <span className="material-symbols-outlined text-[15px]">edit</span>
               </button>
-              <button aria-label="Delete" onClick={() => setConfirmingDelete(true)} title="Delete" className="btn-icon btn-icon-sm btn-icon-danger">
+              <button aria-label="Delete" onClick={() => setConfirmingDelete(true)} title="Delete" className="btn-icon btn-icon-danger btn-icon-sm">
                 <span className="material-symbols-outlined text-[15px]">delete</span>
               </button>
             </>
@@ -261,10 +257,8 @@ function PresetCard({ preset, applied, onTake, onEdit, onDelete }) {
 
       <div className="px-md pb-md">
         <button onClick={onTake}
-          className={`w-full px-md py-1.5 rounded text-label-sm font-label-sm font-bold cursor-pointer transition-colors ${
-            applied ? 'bg-tertiary text-on-tertiary' : 'bg-tertiary-container text-on-tertiary hover:brightness-110'
-          }`}>
-          {applied ? 'Recalled ✓' : 'Recall'}
+          className="btn btn-go w-full">
+          {applied ? 'Recalled' : 'Recall'}
         </button>
       </div>
     </div>
@@ -357,7 +351,7 @@ function PresetEditor({ preset, onClose, onSaved }) {
         <div className="flex items-center gap-sm px-lg h-12 border-b border-outline-variant/30 shrink-0">
           <span className="material-symbols-outlined text-[18px] text-primary">tune</span>
           <span className="text-label-md font-label-sm text-on-surface">{preset ? 'Edit Output Preset' : 'New Output Preset'}</span>
-          <button onClick={onClose} title="Close" aria-label="Close" className="ml-auto text-on-surface-variant/60 hover:text-on-surface cursor-pointer">
+          <button onClick={onClose} title="Close" aria-label="Close" className="btn-icon ml-auto">
             <span className="material-symbols-outlined text-[18px]">close</span>
           </button>
         </div>
@@ -371,7 +365,7 @@ function PresetEditor({ preset, onClose, onSaved }) {
               <span className="text-label-sm font-label-sm font-bold">{captured ? 'Re-capture current output' : 'Capture current output'}</span>
             </button>
             <div className="text-[11px] font-mono text-on-surface-variant/60">
-              {captured ? <span className="text-tertiary">Snapshotted the current output rig.</span> : 'Snapshot which channels are on, their displays/NDI, stream and background settings.'}
+              {captured ? <span className="text-tertiary">Captured</span> : 'Snapshot which channels are on, their displays/NDI, stream and background settings.'}
             </div>
           </div>
 
@@ -386,7 +380,7 @@ function PresetEditor({ preset, onClose, onSaved }) {
           <div className="flex flex-col gap-sm">
             <div className="flex items-center">
               <span className="text-label-sm font-label-sm text-on-surface-variant">Include layers</span>
-              <button onClick={toggleAll} className="ml-auto text-[11px] font-mono text-primary hover:underline cursor-pointer">
+              <button onClick={toggleAll} className="btn btn-xs btn-ghost ml-auto">
                 {allOn ? 'Clear all' : 'Select all'}
               </button>
             </div>
@@ -398,7 +392,6 @@ function PresetEditor({ preset, onClose, onSaved }) {
                   <span className="material-symbols-outlined text-[16px] text-on-surface-variant mt-[1px]">{l.icon}</span>
                   <span className="flex flex-col">
                     <span className="text-body-md text-on-surface">{l.label}</span>
-                    <span className="text-[11px] font-mono text-on-surface-variant/60">{l.hint}</span>
                   </span>
                 </label>
               ))}
@@ -450,9 +443,9 @@ function ConfirmDisruptive({ reasons, onCancel, onConfirm }) {
   }, []);
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-background/70 p-lg" onMouseDown={onCancel}>
-      <div ref={trapRef} role="alertdialog" aria-modal="true" className="w-full max-w-[420px] bg-surface-container-high rounded-xl border border-secondary/40 flex flex-col overflow-hidden" onMouseDown={(e) => e.stopPropagation()}>
+      <div ref={trapRef} role="alertdialog" aria-modal="true" className="w-full max-w-[420px] bg-surface-container-high rounded-xl border border-error/40 flex flex-col overflow-hidden" onMouseDown={(e) => e.stopPropagation()}>
         <div className="flex items-center gap-sm px-lg h-12 border-b border-outline-variant/30 shrink-0">
-          <span className="material-symbols-outlined text-[18px] text-secondary">warning</span>
+          <span className="material-symbols-outlined text-[18px] text-error">warning</span>
           <span className="text-label-md font-label-sm text-on-surface">Reconfigure live output?</span>
         </div>
         <div className="p-lg flex flex-col gap-sm">
@@ -460,7 +453,7 @@ function ConfirmDisruptive({ reasons, onCancel, onConfirm }) {
           <ul className="flex flex-col gap-xs">
             {reasons.map((r, i) => (
               <li key={i} className="flex items-center gap-sm text-body-md text-on-surface">
-                <span className="material-symbols-outlined text-[14px] text-secondary">arrow_right</span>{r}
+                <span className="material-symbols-outlined text-[14px] text-error">arrow_right</span>{r}
               </li>
             ))}
           </ul>
@@ -468,7 +461,7 @@ function ConfirmDisruptive({ reasons, onCancel, onConfirm }) {
         <div className="flex items-center gap-sm px-lg h-14 border-t border-outline-variant/30 shrink-0">
           <button onClick={onCancel} className="btn btn-ghost ml-auto">Cancel</button>
           <button onClick={onConfirm}
-            className="px-lg py-1.5 rounded text-label-sm font-label-sm font-bold bg-secondary text-on-secondary hover:brightness-110 cursor-pointer">Reconfigure</button>
+            className="btn btn-primary">Reconfigure</button>
         </div>
       </div>
     </div>

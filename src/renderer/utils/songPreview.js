@@ -1,7 +1,5 @@
-// Inline song preview in the library (operator audit E2). Clicking a song used to open
-// a modal that took the modal guard, so Space / GO / Esc did nothing until it closed.
-// The preview is now a pane under the song list; these are its pure text rules
-// (songPreview.test.mjs).
+// Pure text rules for the song preview pop-up (songPreview.test.mjs). The pop-up takes no
+// modal guard, so GO and the other live keys keep working while it is open.
 import { sectionLabels } from './sectionLabels.js';
 
 const TYPE_LABELS = { verse: 'Verse', chorus: 'Chorus', bridge: 'Bridge', 'pre-chorus': 'Pre-Chorus', tag: 'Tag', intro: 'Intro', outro: 'Outro' };
@@ -18,10 +16,4 @@ export function previewSections(sections = []) {
     out.push({ key: i, type: s.type, label: labels[i] || TYPE_LABELS[s.type] || s.type || 'Section', text });
   });
   return out;
-}
-
-// Clicking the song already in the pane closes it; any other song replaces it.
-export function nextPreviewSong(current, clicked) {
-  if (!clicked) return null;
-  return current && current.id === clicked.id ? null : clicked;
 }

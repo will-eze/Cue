@@ -16,7 +16,7 @@ ok('no item: nothing', !Object.values(itemSettingsFor(null)).some(Boolean));
 ok('bg: from theme', backgroundSummary({}) === 'From theme');
 ok('bg: override filename', backgroundSummary({ background_override: { filename: 'sky.jpg' } }) === 'sky.jpg');
 ok('bg: locked song wins', backgroundSummary({ song: { background_locked: 1 }, background_override: { filename: 'x' } }) === 'Locked');
-ok('theme: inherit', themeSummary({}) === 'Rundown theme');
+ok('theme: inherit', themeSummary({}) === 'Same as rundown');
 ok('theme: named', themeSummary({ theme_override_id: 3 }, [{ id: 3, name: 'Night' }]) === 'Night');
 ok('theme: unknown id', themeSummary({ theme_override_id: 9 }, []) === 'Custom');
 ok('advance: off', advanceSummary({}) === 'Off' && advanceSummary({ advance_seconds: 0 }) === 'Off');

@@ -54,6 +54,10 @@ export const NUMBER_WORDS = new Set([
 export function wordsToNumbers(text) {
   const tokens = String(text || '')
     .toLowerCase()
+    // ASR writes book ordinals as "1st"/"2nd"/"3rd": read them as the bare digit so
+    // "2nd timothy" stays 2 Timothy (left alone, the suffix hid the ordinal and the
+    // book fell through to fuzzy "timothy" → 1 Timothy).
+    .replace(/\b(\d+)(?:st|nd|rd|th)\b/g, '$1')
     .replace(/(?<!\d)[-–](?!\d)/g, ' ') // split hyphenated compounds, but keep numeric ranges ("16-18")
     .replace(/[^\p{L}\p{N}\s:-]/gu, ' ')  // keep letters/digits/colon/range-hyphen
     .split(/\s+/)
@@ -67,7 +71,10 @@ export function wordsToNumbers(text) {
     total = 0; current = 0; saw = false;
   };
 
-  for (const tok of tokens) {
+  for (const [i, tok] of tokens.entries()) {
+    // "40 thousand", "2 hundred": ASR mixes digits and words. Take the digits into the
+    // running number, or the multiplier stands alone as a verse 1000.
+    if (/^\d{1,3}$/.test(tok) && /^(?:hundred|thousand)$/.test(tokens[i + 1])) { emit(); current = +tok; saw = true; continue; }
     if (tok === 'hundred') {
       current = (current || 1) * 100; saw = true; continue;
     }
@@ -88,7 +95,7 @@ export function wordsToNumbers(text) {
       // unit/teen combines onto a hundreds base, or a unit onto a bare tens word.
       const canCombine = current !== 0 && (
         current % 100 === 0 ||
-        (c.cat === 'unit' && current >= 20 && current <= 90 && current % 10 === 0)
+        (c.cat === 'unit' && current % 100 >= 20 && current % 10 === 0)
       );
       if (canCombine) current += c.v;
       else { emit(); current = c.v; saw = true; }

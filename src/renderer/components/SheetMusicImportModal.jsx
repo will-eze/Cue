@@ -3,17 +3,16 @@ import { createPortal } from 'react-dom';
 import { useModalGuard } from '../utils/modalGuard';
 import { useFocusTrap } from '../utils/useFocusTrap';
 import { rasterizePdf } from '../utils/pdfRaster';
-import { structureSheet } from '../ocr/sheetParse';
-import { sheetModelPresent, downloadSheetModel, SHEET_MODEL } from '../ocr/sheetOcrStore';
-import SheetOcrWorker from '../ocr/sheet-ocr-worker.web.js?worker';
+import { extractPdfPieces } from '../utils/pdfText';
+import { structureSheets, keepWords } from '../ocr/sheetParse';
+import CutWorker from '../ocr/cut-worker.web.js?worker';
 
-// Sheet Music → Song. Drop / paste / choose an image or PDF of sheet music; a LOCAL
-// offline OCR model (Florence-2, opt-in download) reads the page, and sheetParse.js
-// structures it into title / verses / chorus. The result autopopulates a fresh Song
-// Editor for review (onDone) — nothing is saved until the operator hits Save there.
+// Sheet Music → Song. Drop, paste or choose a picture, photo or PDF. A PDF's own words are used
+// when it has them. Otherwise a worker cuts the page into lines, main reads them (read-lines.js)
+// and sheetParse.js puts the verses in order. Opens in the Song Editor: nothing is saved here.
 //
 // All decoding stays in the renderer: File objects (drop/paste/<input>) expose
-// arrayBuffer(); PDFs rasterise via pdfRaster.js; the worker owns transformers.js.
+// arrayBuffer(); PDFs rasterise via pdfRaster.js.
 const IMG_RE = /^image\/(png|jpe?g|webp|gif|bmp|tiff?)$/i;
 const NAME_RE = /\.(png|jpe?g|webp|gif|bmp|tiff?|pdf)$/i;
 const MAX_PAGES = 8; // guard a huge multi-page PDF from spinning forever
@@ -26,12 +25,12 @@ export default function SheetMusicImportModal({ onClose, onDone }) {
   useModalGuard();
   const trapRef = useRef(null);
   useFocusTrap(trapRef);
-  const [modelReady, setModelReady]   = useState(null); // null = checking
-  const [dlPct, setDlPct]             = useState(0);
-  const [status, setStatus]           = useState('idle'); // idle|need-model|downloading|rendering|ocr|done|error
+  const [status, setStatus]           = useState('idle'); // idle|rendering|ocr|done|error
   const [progress, setProgress]       = useState(null);   // { i, n }
   const [fileName, setFileName]       = useState('');
-  const [result, setResult]           = useState(null);   // { title, author, copyright, sections }
+  const [songs, setSongs]             = useState([]);     // a page can hold more than one hymn
+  const [picked, setPicked]           = useState(0);
+  const result = songs[picked];                           // { title, author, copyright, sections }
   const [rawText, setRawText]         = useState('');
   const [showRaw, setShowRaw]         = useState(false);
   const [error, setError]             = useState('');
@@ -40,49 +39,43 @@ export default function SheetMusicImportModal({ onClose, onDone }) {
   const inputRef  = useRef(null);
 
   useEffect(() => {
-    sheetModelPresent().then((ok) => { setModelReady(ok); setStatus(ok ? 'idle' : 'need-model'); }).catch(() => { setModelReady(false); setStatus('need-model'); });
     return () => { try { workerRef.current?.terminate(); } catch {} };
   }, []);
 
-  const busy = status === 'rendering' || status === 'ocr' || status === 'downloading';
+  const busy = status === 'rendering' || status === 'ocr';
 
-  // ── Model download ────────────────────────────────────────────────────────
-  const download = useCallback(async () => {
-    setError(''); setStatus('downloading'); setDlPct(0);
-    try {
-      await downloadSheetModel((pct) => setDlPct(pct));
-      setModelReady(true); setStatus('idle');
-    } catch (e) {
-      setError(e?.message || 'Download failed.'); setStatus('need-model');
-    }
+  // ── One picture → lines of text with their place on the page ───────────────
+  const readPicture = useCallback(async (bytes, mime) => {
+    const w = workerRef.current ||= new CutWorker();
+    const cut = await new Promise((resolve, reject) => {
+      w.onmessage = ({ data }) => (data.error ? reject(new Error(data.error)) : resolve(data.lines));
+      w.onerror = () => { w.terminate(); workerRef.current = null; reject(new Error('Could not read that picture.')); };
+      w.postMessage({ bytes, mime }, [bytes]);
+    });
+    const read = await window.cue.songs.readLines(cut.map((l) => ({ w: l.w, h: l.height, pixels: l.pixels })));
+    return keepWords(cut.map(({ pixels, ...l }, i) => ({ ...l, ...read[i] })));
   }, []);
-
-  // ── OCR one page in the resident worker ────────────────────────────────────
-  const ocrPage = useCallback((bytes, mime, page) => new Promise((resolve, reject) => {
-    if (!workerRef.current) workerRef.current = new SheetOcrWorker();
-    const w = workerRef.current;
-    const onMsg = (e) => {
-      const m = e.data || {};
-      if (m.type === 'result') { w.removeEventListener('message', onMsg); resolve(m.lines || []); }
-      else if (m.type === 'error') { w.removeEventListener('message', onMsg); reject(new Error(m.error || 'OCR failed')); }
-    };
-    w.addEventListener('message', onMsg);
-    // Transfer the buffer to avoid a copy.
-    w.postMessage({ type: 'ocr', bytes, mime, page }, [bytes]);
-  }), []);
 
   // ── Full pipeline for a chosen file ────────────────────────────────────────
   const process = useCallback(async (file) => {
     if (!isAccepted(file)) { setError('Please choose an image (PNG/JPG…) or a PDF.'); return; }
-    if (!modelReady) { setStatus('need-model'); return; }
-    setError(''); setResult(null); setRawText(''); setFileName(file.name || 'pasted image');
+    setError(''); setSongs([]); setPicked(0); setRawText(''); setFileName(file.name || 'pasted image');
     try {
       // 1. Rasterise to one PNG/JPEG buffer per page.
       let pages; // [{ bytes:ArrayBuffer, mime }]
       const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '');
-      if (isPdf) {
+      const buf = isPdf ? new Uint8Array(await file.arrayBuffer()) : null;
+      if (isPdf) { // most PDFs carry their words: exact, at once, and no model
         setStatus('rendering'); setProgress(null);
-        const buf = new Uint8Array(await file.arrayBuffer());
+        const pieces = await extractPdfPieces(buf, MAX_PAGES);
+        const found = structureSheets(pieces).filter((s) => s.sections.length);
+        if (found.flatMap((s) => s.sections).reduce((n, s) => n + s.content.length, 0) > 60) {
+          setRawText(pieces.map((l) => l.text).join(' '));
+          setSongs(found); setStatus('done');
+          return;
+        }
+      }
+      if (isPdf) {
         const imgs = await rasterizePdf(buf, 1600, (i, n) => setProgress({ i, n }));
         pages = imgs.slice(0, MAX_PAGES).map((u8) => ({ bytes: u8.buffer, mime: 'image/png' }));
       } else {
@@ -95,23 +88,21 @@ export default function SheetMusicImportModal({ onClose, onDone }) {
       const allLines = [];
       for (let p = 0; p < pages.length; p++) {
         setProgress({ i: p + 1, n: pages.length });
-        const lines = await ocrPage(pages[p].bytes, pages[p].mime, p);
-        allLines.push(...lines);
+        const lines = await readPicture(pages[p].bytes, pages[p].mime), from = (allLines.at(-1)?.page ?? -1) + 1;
+        allLines.push(...lines.map((l) => ({ ...l, page: from + l.page }))); // a photo can show two facing pages
       }
       if (!allLines.length) { setError('No text was detected on the page.'); setStatus('error'); return; }
 
       // 3. Structure into a song.
-      const structured = structureSheet(allLines);
-      setRawText(allLines.map((l) => (typeof l === 'string' ? l : l.text)).join('\n'));
-      if (!structured.sections.length && !structured.title) {
-        setError('Could not make out any lyrics — try a clearer or higher-resolution scan.'); setStatus('error'); return;
-      }
-      setResult(structured);
+      const found = structureSheets(allLines).filter((s) => s.sections.length);
+      setRawText(allLines.map((l) => l.text).join('\n'));
+      if (!found.length) { setError('No lyrics found. Try a closer, sharper picture.'); setStatus('error'); return; }
+      setSongs(found);
       setStatus('done');
     } catch (e) {
       setError(e?.message || 'Something went wrong reading the sheet.'); setStatus('error');
     }
-  }, [modelReady, ocrPage]);
+  }, [readPicture]);
 
   // ── Input sources: drop, paste, file picker ────────────────────────────────
   const onDrop = useCallback((e) => {
@@ -141,7 +132,7 @@ export default function SheetMusicImportModal({ onClose, onDone }) {
     });
   }, [result, onDone]);
 
-  const reset = () => { setResult(null); setRawText(''); setError(''); setFileName(''); setStatus(modelReady ? 'idle' : 'need-model'); };
+  const reset = () => { setSongs([]); setPicked(0); setRawText(''); setError(''); setFileName(''); setStatus('idle'); };
 
   // Own the keyboard while open (operator transport keys stand down), trap Tab,
   // and let Esc close — except mid-operation, where closing would lose work.
@@ -166,38 +157,13 @@ export default function SheetMusicImportModal({ onClose, onDone }) {
           <span className="material-symbols-outlined text-primary">music_note</span>
           <span className="text-label-sm font-label-sm text-on-surface">Sheet Music to Song</span>
           {!busy && (
-            <button onClick={onClose} title="Close" aria-label="Close" className="ml-auto text-on-surface-variant hover:text-on-surface transition-colors">
+            <button onClick={onClose} title="Close" aria-label="Close" className="btn-icon ml-auto">
               <span className="material-symbols-outlined text-[18px]">close</span>
             </button>
           )}
         </div>
 
         <div className="p-lg flex flex-col gap-md">
-          {/* Model gate */}
-          {status === 'need-model' && (
-            <div className="flex flex-col gap-md">
-              <p className="text-body-md text-on-surface-variant leading-snug">
-                Reading sheet music uses a local, offline OCR model (Florence-2, ~{SHEET_MODEL.approxMB} MB).
-                It downloads once and stays on this machine — nothing is sent to the cloud.
-              </p>
-              {error && <p className="text-label-sm font-label-sm text-error">{error}</p>}
-              <button onClick={download}
-                className="btn btn-primary">
-                <span className="material-symbols-outlined text-[16px]">download</span> Download OCR model
-              </button>
-            </div>
-          )}
-
-          {status === 'downloading' && (
-            <div className="flex flex-col items-center gap-sm py-md text-on-surface-variant">
-              <span className="material-symbols-outlined text-[32px] text-primary animate-spin">progress_activity</span>
-              <p className="text-label-sm font-label-sm">Downloading model · {dlPct}%</p>
-              <div className="w-full h-1.5 rounded-full bg-surface-container-highest overflow-hidden">
-                <div className="h-full bg-primary transition-[width] duration-200" style={{ width: `${dlPct}%` }} />
-              </div>
-            </div>
-          )}
-
           {/* Drop zone (idle) */}
           {status === 'idle' && (
             <>
@@ -214,10 +180,7 @@ export default function SheetMusicImportModal({ onClose, onDone }) {
               </div>
               <input ref={inputRef} type="file" accept="image/*,application/pdf,.pdf" className="hidden"
                 onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) process(f); }} />
-              <p className="text-label-sm font-label-sm text-on-surface-variant tracking-normal normal-case leading-snug">
-                The model reads the lyrics printed under the staves and splits them into verses and a chorus.
-                Sheet music is tricky to read — you’ll review and fix everything in the editor before saving.
-              </p>
+              <p className="text-label-sm font-label-sm text-on-surface-variant tracking-normal normal-case leading-snug">Check the words before saving</p>
               {error && <p className="text-label-sm font-label-sm text-error">{error}</p>}
             </>
           )}
@@ -238,6 +201,16 @@ export default function SheetMusicImportModal({ onClose, onDone }) {
           {/* Result preview */}
           {status === 'done' && result && (
             <div className="flex flex-col gap-md">
+              {songs.length > 1 && (
+                <div role="group" aria-label="Songs on this page" className="flex gap-xs">
+                  {songs.map((s, i) => (
+                    <button key={i} onClick={() => setPicked(i)} aria-pressed={i === picked} title={s.title}
+                      className={`btn btn-toggle btn-toggle-outline min-w-0 flex-1 ${i === picked ? 'is-on' : ''}`}>
+                      <span className="truncate">{s.title || `Song ${i + 1}`}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
               <div className="flex flex-col gap-[2px]">
                 <span className="text-label-sm font-label-sm text-on-surface-variant">Detected</span>
                 <span className="text-body-lg text-on-surface font-medium truncate">{result.title || '(no title found)'}</span>
@@ -263,8 +236,8 @@ export default function SheetMusicImportModal({ onClose, onDone }) {
               </div>
 
               <button onClick={() => setShowRaw((v) => !v)}
-                className="self-start text-label-sm font-label-sm text-on-surface-variant hover:text-on-surface tracking-normal normal-case underline decoration-dotted">
-                {showRaw ? 'Hide' : 'Show'} raw OCR text
+                className="btn btn-xs btn-ghost self-start">
+                {showRaw ? 'Hide' : 'Show'} the text as read
               </button>
               {showRaw && (
                 <pre className="max-h-32 overflow-y-auto rounded-lg border border-outline-variant/30 bg-surface-container-lowest p-sm text-label-sm text-on-surface-variant whitespace-pre-wrap">{rawText}</pre>

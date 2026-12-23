@@ -130,7 +130,7 @@ export default function StreamLayoutEditor({ initial, presetId, presetName, onAp
         <div className="flex items-center gap-sm px-lg h-12 border-b border-outline-variant/30 shrink-0">
           <span className="material-symbols-outlined text-[18px] text-primary">dashboard_customize</span>
           <span className="text-label-md font-label-md font-bold">{presetId ? 'Edit Layout' : 'New Layout'}</span>
-          <button onClick={onClose} className="ml-auto text-on-surface-variant hover:text-on-surface cursor-pointer"><span className="material-symbols-outlined text-[18px]">close</span></button>
+          <button onClick={onClose} className="btn-icon ml-auto"><span className="material-symbols-outlined text-[18px]">close</span></button>
         </div>
 
         <div className="flex-1 min-h-0 flex overflow-hidden">

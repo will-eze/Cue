@@ -101,7 +101,7 @@ const INLINE_CHORD_RE = new RegExp(`\\[${CHORD_TOKEN}\\]`, 'g');
 // Metadata lines that ride along with pasted lyrics (SongSelect / CCLI footers,
 // musician charts). Captured into song metadata, never kept as lyric.
 const META_LINE_RES = [
-  /^(?:key|original key|song key|capo|tempo|bpm|time\s+signature|meter|time sig)\s*[:\-–]\s*\S.{0,30}$/i,
+  /^(?:key|original key|song key|capo|tempo|bpm|time(?=\s*[:\-–]\s*\d+\/\d)|time\s+signature|meter|time sig)\s*[:\-–]\s*\S.{0,30}$/i,
   /^(?:original\s+)?key\s+(?:of\s+)?[A-G](?:#|b|♯|♭)?m?(?:\s*(?:major|minor))?\s*$/i,
   /^(?:capo\s+\d{1,2}|tempo\s+\d{2,3})\b.{0,20}$/i,
   /^\d{2,3}\s*bpm$/i,
@@ -115,6 +115,44 @@ const COPYRIGHT_RE = /^(?:©|\(c\)|copyright\b)/i;
 
 function stripInvisible(s) {
   return String(s ?? '').replace(ZW_RE, '').replace(/ /g, ' ');
+}
+
+// Wrappers a chat app, a lyrics site or a karaoke file puts around each line. All
+// delete-only. Shared with the set-list matcher.
+//   "[12/10/2025, 14:03:22] Mary: Way maker"   WhatsApp (iOS)
+//   "12/10/2025, 14:03 - Mary: Way maker"      WhatsApp (Android)
+//   "[00:12.30]You are here"                   LRC timestamp
+const CHAT_PREFIX_RE = /^\s*\[?\d{1,4}[/.\-]\d{1,2}[/.\-]\d{2,4},?\s+\d{1,2}[:.]\d{2}(?:[:.]\d{2})?\s*(?:[ap]\.?\s?m\.?)?\s*(?:\]|\s[-–]\s)\s*(?:~\s*)?[^:\n]{1,40}:\s*/i;
+const LRC_RE = /^\s*(?:\[\d{1,2}:\d{2}(?:[.:]\d{1,3})?\]\s*)+/;
+export function stripLineWrapper(line) {
+  return String(line ?? '').replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(CHAT_PREFIX_RE, '').replace(LRC_RE, '');
+}
+// Lines that are never lyric whatever surrounds them: chat-app system text and the
+// furniture lyrics sites leave in a copied page.
+const NOISE_LINE_RE = /^(?:<?(?:media|image|video|audio|sticker|gif|document) omitted>?|<this message was edited>|this message was deleted\.?|\d*\s*embed|\d+\s+contributors?.*|you might also like|see .{1,40} live|get tickets as low as.*|translations|slide\s*\d{1,3}\s*:?)$/i;
+export function isNoiseLine(line) { return NOISE_LINE_RE.test(stripInvisible(line).trim()); }
+
+// "V1 C V2 C B C x2" / "Verse 1, Chorus, Bridge" — a sung-order line. Returns
+// [{ type, num }] or null. Needs three or more labels and nothing else.
+export function parseRoadmap(line) {
+  let t = stripInvisible(line).trim().replace(/^(?:order|structure|road\s?map|arrangement|flow|sequence|form)\s*[:\-–]\s*/i, '');
+  if (!t || t.length > 160) return null;
+  const parts = /[,>→|/+]|\s[-–]\s|-/.test(t) ? t.split(/\s*(?:[,>→|/+]|->|[-–])\s*/) : t.split(/\s+/);
+  const out = [];
+  let labels = 0; // written labels: "Chorus x4" is a repeated header, not an order
+  for (const raw of parts) {
+    if (!raw) continue;
+    const rm = /^(.*?)\s*\(?\s*(?:x\s*(\d)|(\d)\s*x)\s*\)?$/i.exec(raw);
+    const body = rm ? rm[1].trim() : raw.trim();
+    const times = rm ? Math.min(8, Number(rm[2] || rm[3])) : 1;
+    if (!body) { if (!out.length) return null; for (let i = 1; i < times; i++) out.push(out[out.length - 1]); continue; }
+    const m = /^([a-z][a-z\s]*?)\s*(\d{1,2})?$/i.exec(body);
+    const hit = m && KW_LOOKUP.get(m[1].toLowerCase().replace(/[-\s]/g, ''));
+    if (!hit) return null;
+    labels++;
+    for (let i = 0; i < times; i++) out.push({ type: hit[1], num: m[2] ? Number(m[2]) : null });
+  }
+  return labels >= 3 ? out : null;
 }
 
 // Peel formatting wrappers a header is often typed in: WhatsApp/markdown
@@ -175,6 +213,7 @@ function classifyRest(rest, { hasNum, ambiguous, sep }) {
   if (REPEAT_SUFFIX_RE.test(r)) { repeat = true; r = r.replace(REPEAT_SUFFIX_RE, '').trim(); }
   if (REPEAT_RE.test(r)) return { kind: 'annotation', names: [], repeat: true };
   // Unwrap a parenthesised annotation: "(Mary)", "(Men) x2".
+  const wrappedRest = /^[(\[]/.test(r);
   r = r.replace(/^[(\[]\s*|\s*[)\]]$/g, '').trim();
   r = r.replace(/^[-–—:|/,]\s*/, '').trim();
   if (!r) return { kind: 'annotation', names: [], repeat };
@@ -190,16 +229,25 @@ function classifyRest(rest, { hasNum, ambiguous, sep }) {
     if (isCapWord(w) && w.length <= 20) { names.push(w.replace(/[.:!?,]+$/, '')); continue; }
     lyricish++;
   }
+  // Capitalised like names, but sung: hymnals set every word in capitals ("Verse 1: Jesus,
+  // All-Atoning Lamb,"). A credit doesn't end in a comma, nor run to four words unjoined.
+  if (sep && names.length >= 2 && !wrappedRest && (/[,;!?:]$/.test(r) || (names.length >= 4 && !/[,&+\/]|\band\b/i.test(r)))) {
+    return { kind: 'lyric', text: rest.trim().replace(/^[-–—:|]\s*/, ''), repeat: false };
+  }
   // Pure annotation: names / roles / repeat counts only, short.
   if (lyricish === 0 && words.length <= 8) {
     // An ambiguous keyword with a bare name and no number or separator ("Bridge
     // Street") is too risky to call a header.
     if (ambiguous && !hasNum && !sep && names.length && words.length === names.length) return null;
+    // Same when the first word after it is a capitalised word, not a credit: "Lift Up
+    // Jesus by Faith", "Lift Their Voice To Make His Glory Known" are lyrics. "Bridge
+    // by Mary" / "Bridge (Mary)" are still headers.
+    if (ambiguous && !hasNum && !sep && names.length && isCapWord(words[0]) && !ROLE_TOKENS.has(words[0].toLowerCase())) return null;
     return { kind: 'annotation', names, repeat };
   }
   // Explicit "Header: lyric text" — the rest is the first line of the section.
   if (sep === ':' || sep === '-' || sep === '–' || sep === '—' || sep === '|') {
-    if (words.length >= 3 || lyricish >= 2) return { kind: 'lyric', text: rest.trim().replace(/^[-–—:|]\s*/, ''), repeat: false };
+    if (words.length >= 3 || lyricish >= 2 || (sep === ':' && !ambiguous)) return { kind: 'lyric', text: rest.trim().replace(/^[-–—:|]\s*/, ''), repeat: false };
   }
   return null;
 }
@@ -306,6 +354,8 @@ export function roleWithNames(line) {
   if (!t || t.length > 48) return null;
   const parts = t.split(/\s*[-–—:|([\]]\s*/).map((x) => x.replace(/[)\]]/g, '').trim()).filter(Boolean);
   if (parts.length < 2 || parts.length > 3) return null;
+  // "Call: Imela" / "Response: Eze" — what follows is what they SING, not who sings.
+  if (/^(?:call|response|caller|resp)\s*[:]/i.test(t)) return null;
   let role = false;
   const names = [];
   for (const part of parts) {
@@ -355,6 +405,8 @@ export function isDirectiveLine(line, names = new Set()) {
   // words + colon), unless the words are worship words ("Lord:", "Hallelujah:").
   if (/:\s*$/.test(raw)) {
     const words = t.split(/\s+|\s*&\s*/).filter(Boolean);
+    // In an all-capitals paste every word looks like a name: "SATAN LEADING ON:" is sung.
+    if (words.length > 2 && !/[a-z]/.test(t) && !/&|,|\bAND\b/.test(t)) return false;
     if (words.length <= 3 && words.every((w) => (isCapWord(w) && !WORSHIP_WORDS.has(w.toLowerCase().replace(/[^a-z]/g, ''))) || ANNOTATION_GLUE.has(w.toLowerCase()))
       && words.some((w) => isCapWord(w))) return true;
   }
@@ -365,10 +417,11 @@ export function isDirectiveLine(line, names = new Set()) {
 // "Leader: Way maker", "(Men) Miracle worker") and trailing "(Mary)". Only known
 // roles or names learned from this paste's headers — never an arbitrary capitalised
 // word, since "Lord: …" style lyric lines exist.
+const SPEAKER_CUES = new Set(['call', 'response', 'caller', 'resp']);
 function stripSpeaker(line, names) {
   const known = (s) => s.split(/\s*(?:&|and|\+|,|\/)\s*/).filter(Boolean).every((w) => {
     const lw = w.toLowerCase().trim();
-    return STRONG_CUES.has(lw) || (names.has(lw) && !WORSHIP_WORDS.has(lw));
+    return STRONG_CUES.has(lw) || SPEAKER_CUES.has(lw) || (names.has(lw) && !WORSHIP_WORDS.has(lw));
   });
   let out = line;
   let m = /^\s*([\p{L}'’]+(?:\s*(?:&|and|\+|,|\/)\s*[\p{L}'’]+){0,3})\s*:\s+(?=\S)/u.exec(out);
@@ -376,7 +429,7 @@ function stripSpeaker(line, names) {
   m = /^\s*[(\[]([^()\[\]]{1,30})[)\]]\s+(?=\S)/.exec(out);
   if (m && known(m[1])) out = out.slice(m[0].length);
   m = /\s+[(\[]([^()\[\]]{1,30})[)\]]\s*$/.exec(out);
-  if (m && known(m[1])) out = out.slice(0, m.index);
+  if (m && known(m[1]) && !SPEAKER_CUES.has(m[1].toLowerCase().trim())) out = out.slice(0, m.index);
   return out;
 }
 
@@ -453,6 +506,7 @@ const TRAILING_TAG_RE = new RegExp(`\\s*\\[(?:${KW_ALT})\\s*\\d*\\]\\s*$`, 'i');
 function cleanLyricLine(line, names) {
   let t = stripInvisible(line).replace(INLINE_CHORD_RE, '').replace(/[ \t]+$/g, '');
   t = stripEmphasis(t).trim();
+  t = t.replace(/^[•▪►➤◆●○◦·▶⁃]\s*/, '');
   t = t.replace(TRAILING_TAG_RE, '');
   t = stripSpeaker(t, names);
   t = t.replace(/^\s*[\[\(]?\d+[\]\)\.:]?\s+/, '');
@@ -461,6 +515,32 @@ function cleanLyricLine(line, names) {
 
 function normKey(s) {
   return String(s || '').toLowerCase().replace(/['’‘ʼ´`]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+
+// Text copied from Word / Google Docs / some sites arrives with a blank line between
+// EVERY line, which would make each lyric line its own section. When nearly every
+// block is one line long, single blank lines are spacing (dropped) and wider gaps are
+// the real stanza breaks.
+function closeDoubleSpacing(lines) {
+  const blocks = [];
+  let run = 0;
+  for (const l of lines) {
+    if (!stripInvisible(l).trim()) { run = 0; continue; }
+    if (parseHeaderLine(l)) { run = 0; continue; }
+    if (run === 0) blocks.push(1); else blocks[blocks.length - 1]++;
+    run++;
+  }
+  if (blocks.length < 6 || blocks.filter((n) => n === 1).length / blocks.length < 0.9) return lines;
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const blank = !stripInvisible(lines[i]).trim();
+    if (!blank) { out.push(lines[i]); continue; }
+    let j = i;
+    while (j < lines.length && !stripInvisible(lines[j]).trim()) j++;
+    if (j - i >= 2) out.push('');
+    i = j - 1;
+  }
+  return out;
 }
 
 // Parse lyric text into sections.
@@ -475,7 +555,12 @@ export function parseLyrics(rawText, opts = {}) {
   const empty = { sections: [], arrangement: null, title: null, author: null, copyright: null, ccli: null, names: [] };
   const src = String(rawText ?? '').replace(/\r\n?/g, '\n');
   if (!src.trim()) return empty;
-  let lines = src.split('\n');
+  let lines = src.split('\n').map(stripLineWrapper);
+  if (opts.detectTitle) lines = closeDoubleSpacing(lines);
+  // Bare "C" / "B" / "V" lines double as chord names, so they only count as section
+  // labels when the paste clearly labels that way ("V1" … "C" … "V2" … "B").
+  const shorthand = lines.filter((l) => /^\s*[VCB]\s*\d\s*[:.]?\s*$/i.test(l)).length > 0;
+  let roadmap = null;
 
   // ── Pass 1: metadata footer + learn singer names from annotated headers. ──
   let copyright = null, ccli = null, author = null;
@@ -483,12 +568,20 @@ export function parseLyrics(rawText, opts = {}) {
   const keep = [];
   for (let i = 0; i < lines.length; i++) {
     const t = stripInvisible(lines[i]).trim();
+    if (isNoiseLine(t)) { keep.push(''); continue; }
+    const rm = parseRoadmap(t);
+    if (rm) { roadmap = roadmap || rm; continue; }
+    const am = /^[*_]*(?:artist|author|writer|songwriter|written by|composer)s?[*_]*\s*:\s*[*_]*\s*(\S.{0,80})$/i.exec(t);
+    if (am) { author = author || am[1].replace(/[*_]+$/, '').trim(); continue; }
+    if (shorthand && /^[VCB]$/i.test(t)) { keep.push(`[${t}]`); continue; }
     const cm = CCLI_SONG_RE.exec(t);
     if (cm) {
       ccli = cm[1];
       // SongSelect: "CCLI Song # 123" is followed by the writers line, then ©.
       const nxt = stripInvisible(lines[i + 1] || '').trim();
       if (nxt && !COPYRIGHT_RE.test(nxt) && nxt.length < 120 && !/ccli/i.test(nxt)) { author = nxt; i++; }
+      // Newer files put the writers alone on the line above it.
+      else if (!author && keep.length > 2 && keep.at(-1).trim() && !keep.at(-2).trim()) author = stripInvisible(keep.pop()).trim();
       continue;
     }
     if (COPYRIGHT_RE.test(t) && t.length < 200) { copyright = copyright || t; continue; }
@@ -500,6 +593,21 @@ export function parseLyrics(rawText, opts = {}) {
     keep.push(lines[i]);
   }
   lines = keep;
+  // A "name" that the song also sings is a lyric word, not a singer ("Imela").
+  if (names.size) {
+    const sung = new Set();
+    const once = new Set(); // seen in one lyric line so far
+    for (const l of lines) {
+      if (parseHeaderLine(l) || roleWithNames(l)) continue;
+      const body = stripInvisible(l).trim().replace(/^[^:]{1,40}:\s+/, '');
+      const ws = body.toLowerCase().split(/[^\p{L}'’]+/u).filter(Boolean);
+      for (const w of new Set(ws)) {
+        if (once.has(w) || ws.indexOf(w) !== ws.lastIndexOf(w)) sung.add(w);
+        once.add(w);
+      }
+    }
+    for (const n of [...names]) if (sung.has(n)) names.delete(n);
+  }
 
   // ── Pass 2: walk lines into sections. ──
   const raw = []; // { type, num, lines[], explicit, repeatOf? }
@@ -508,6 +616,7 @@ export function parseLyrics(rawText, opts = {}) {
   let prevBlank = true;
   let preamble = [];       // lines before the first header (possible title)
   let sawHeader = false;
+  let stanzaNo = 0;        // last hymn-style stanza number seen
   const start = (type, num, explicit) => {
     cur = { type, num, lines: [], explicit, repeatFlag: false };
     raw.push(cur);
@@ -524,13 +633,27 @@ export function parseLyrics(rawText, opts = {}) {
       continue;
     }
     if (!isBlank && isDirectiveLine(line, names)) continue;
+    // A number alone on its line labels a verse when it counts up from 1 ("1" … "2" …);
+    // any other lone number is a page/slide number.
+    const lone = /^\s*(\d{1,2})[.):]?\s*$/.exec(line);
+    if (lone && Number(lone[1]) === stanzaNo + 1) {
+      stanzaNo++;
+      hasHeaders = true; sawHeader = true;
+      start('verse', stanzaNo, true);
+      cur.fromNumber = true;
+      prevBlank = false;
+      continue;
+    }
     if (/^\s*\d+[.):]?\s*$/.test(line)) { prevBlank = true; continue; }
-    if (prevBlank && !isBlank) {
+    // "2. Twas grace…" straight under the previous stanza, no blank line between.
+    const nextStanza = !prevBlank && !isBlank && stanzaNo > 0 && new RegExp(`^\\s*${stanzaNo + 1}[.)]\\s+\\S`).test(stripInvisible(line));
+    if ((prevBlank || nextStanza) && !isBlank) {
       // Hymn-style numbered stanza: "1. Amazing grace…" starts verse N.
       const m = stripInvisible(line).match(/^\s*(\d{1,2})[.)]?\s+(.+)$/);
       if (m) {
         hasHeaders = true; sawHeader = true;
-        start('verse', Number(m[1]), true);
+        stanzaNo = Number(m[1]);
+        start('verse', stanzaNo, true);
         const c = cleanLyricLine(m[2], names);
         if (c) cur.lines.push(c);
         prevBlank = false;
@@ -562,9 +685,9 @@ export function parseLyrics(rawText, opts = {}) {
     if (!preBlocks[0].length) preBlocks.shift();
   } else if (opts.detectTitle && preBlocks.length && preBlocks[0].length === 1
       && (preBlocks.length > 1 || raw.length > 0)) {
-    const t = preBlocks[0][0];
+    const t = unwrap(preBlocks[0][0]).text.replace(/^(?:title|song(?:\s+title)?)\s*:\s*/i, '').replace(/\s+lyrics$/i, '');
     if (t.length <= 70 && !/[,;]$/.test(t)) {
-      const parts = unwrap(t).text.split(/\s+[-–—|]\s+|\s+by\s+/i);
+      const parts = unwrap(t).text.split(/\s+[-–—|]\s+|\s+by\s+(?!(?:and|the|his|thy|my|your|me|one|faith|grace|day)\b)/i); // not "Sweet By And By"
       title = parts[0].trim() || null;
       // "Title – Ada" where Ada sings a verse is the leader, not the songwriter.
       const who = (parts[1] || '').trim();
@@ -599,7 +722,7 @@ export function parseLyrics(rawText, opts = {}) {
     const content = r.lines.reduce((acc, l) => (l === '' && acc[acc.length - 1] === '' ? acc : [...acc, l]), []).join('\n').trim();
     if (!content) {
       // Header with no lyrics ("Chorus", "Repeat Chorus x2") = sing that section again.
-      if (!r.explicit) continue;
+      if (!r.explicit || r.fromNumber) continue;
       let target = -1;
       for (let i = sections.length - 1; i >= 0; i--) {
         const s = sections[i];
@@ -617,9 +740,25 @@ export function parseLyrics(rawText, opts = {}) {
     sections.push({ type: r.type, content, _num: r.num });
   }
 
+  // A sung-order line beats the implied order, but only when every label in it resolves
+  // to a section we have — a half-understood order would drop part of the song.
+  let arranged = implied && sections.length ? order : null;
+  if (roadmap && sections.length) {
+    const typed = {};
+    sections.forEach((s, i) => { (typed[s.type] ||= []).push(i); });
+    const pos = roadmap.map(({ type, num }) => {
+      const list = typed[type] || (type === 'chorus' ? typed.refrain : type === 'refrain' ? typed.chorus : null);
+      if (!list) return -1;
+      if (num == null) return list[0];
+      const labelled = list.find((i) => sections[i]._num === num);
+      return labelled ?? list[num - 1] ?? -1;
+    });
+    if (pos.every((i) => i >= 0) && new Set(pos).size === sections.length) arranged = pos;
+  }
+
   return {
     sections: sections.map(({ type, content }) => ({ type, content })),
-    arrangement: implied && sections.length ? order : null,
+    arrangement: arranged,
     title,
     author,
     copyright: copyright ? (ccli ? `${copyright} · CCLI ${ccli}` : copyright) : (ccli ? `CCLI ${ccli}` : null),

@@ -12,6 +12,11 @@ export function registerOutputIpc() {
   ipcMain.handle('output:setLive', (_e, enabled) => outputManager.setOutputsEnabled(enabled));
   ipcMain.on('output:problem', (e, msg) => outputManager.handleOutputProblem(e.sender, msg));
   ipcMain.handle('output:getState', () => outputManager.getState());
+  // Where the operator was, held in main so it outlives an operator-window crash or
+  // reload (shared/operator-session.js). Memory only: a fresh launch starts clean.
+  let operatorSession = null;
+  ipcMain.on('operator:session:save', (_e, session) => { operatorSession = session; });
+  ipcMain.handle('operator:session:get', () => operatorSession);
   ipcMain.handle('output:media:control', (_e, action) => outputManager.mediaControl(action));
   ipcMain.handle('output:media:seek', (_e, pos) => outputManager.mediaSeek(pos));
   ipcMain.handle('output:media:set-muted', (_e, muted) => outputManager.mediaSetMuted(muted));
@@ -153,6 +158,8 @@ export function registerOutputIpc() {
 
   // ── Lower-third appearance ─────────────────────────────────────────────────
   ipcMain.handle('output:lowerthird:set-font-scale', (_e, pct) => outputManager.setLowerthirdFontScale(pct));
+
+  ipcMain.handle('output:set-text-fit', (_e, fit) => outputManager.setTextFit(fit));
 
   // ── Broadcast graphics overlay (independent of the program bus) ────────────
   ipcMain.handle('output:graphic:show', (_e, data) => outputManager.graphicShow(data));

@@ -21,7 +21,7 @@ export function elementInner(el) {
         justifyContent: s.verticalAlign === 'top' ? 'flex-start' : s.verticalAlign === 'bottom' ? 'flex-end' : 'center',
         ...buildBoxFillCss(s.boxFill) }}>
         <div style={{ width: '100%', whiteSpace: 'pre-wrap', wordBreak: 'break-word',
-          fontFamily: s.fontFamily || undefined,
+          fontFamily: s.fontFamily || 'Inter',
           fontSize: (s.fontSize ?? 48) + 'px',
           textAlign: s.align || 'center',
           fontWeight: s.bold ? 700 : 400,

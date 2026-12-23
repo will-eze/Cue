@@ -2,7 +2,7 @@
 
 ```
 ┌─── Titlebar (38px, draggable) ───────────────────────────────────┐
-│ Cue │ [Operator] [Multiview] [Stream] [Stage layout] [Settings]    │  ← titlebar tabs
+│ ◯▷  │ [Operator] [Multiview] [Stream] [Stage layout] [Settings]    │  ← titlebar tabs
 │ ● Live 10:42:07  [Streaming 1:12:04] [Graphics · 2 on ✕]  GO Clear Logo │ Outputs  Stage 04:12 ● │  ← transport bar (40px)
 ├───────────────────────────────────────────────────────────────────┤
 │                                                                   │
@@ -18,6 +18,12 @@
 │  └───────────────────────────────────────────────────────────────┘ │
 └───────────────────────────────────────────────────────────────────┘
 ```
+
+**Title bar mark:** `logo/cue-logo.svg` at 24px.
+
+**Row under the monitors:** the output buttons (`OutputStrip`, one per channel, one line, scrolling sideways with no visible scrollbar) sit level with **Fit** (`TextFitButton`), **Hotkeys**, **Jump** and `?`. Fit is a menu with the three text sizes (§13); its label hides on narrow windows and it is disabled while the selected output isn't full screen.
+
+**Monitors** fill the width of their column with no black bars and carry no "Preview" or "Live" text: the blue or red frame and the rundown badge say it.
 
 **"Stage layout" vs "Stage"** (audit V4): the titlebar tab is the stage-display LAYOUT designer (`StageView`, View menu "Stage Layout"); the transport-bar **Stage** button is the live timer + messages popover. They used to share the name "Stage".
 

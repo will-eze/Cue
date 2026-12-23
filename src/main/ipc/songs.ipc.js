@@ -1,4 +1,6 @@
-import { ipcMain } from 'electron';
+import path from 'path';
+import { app, ipcMain } from 'electron';
+import { readLines } from '../import/read-lines.js';
 import * as songs from '../db/songs.js';
 import { parseSongFiles } from '../import/songs-import.js';
 import { searchSongs, fetchLyrics } from '../songs/song-scrape.js';
@@ -22,11 +24,13 @@ export function registerSongsIpc() {
     catch (err) { return { ok: false, error: err.message }; }
   });
   ipcMain.handle('songs:matchTitles', h((_e, rawText) => songs.matchTitles(rawText)));
+  ipcMain.handle('songs:readSetList', h((_e, rawText) => songs.readSetList(rawText)));
   ipcMain.handle('songs:scanSingerNotes', h(() => songs.scanSingerNotes()));
   ipcMain.handle('songs:applySingerNotes', h((_e, ids) => songs.applySingerNotes(ids)));
   ipcMain.handle('songs:rememberAliases', h((_e, pairs) => songs.rememberAliases(pairs)));
   ipcMain.handle('songs:listAliases', h((_e, songId) => songs.listAliases(songId)));
   ipcMain.handle('songs:forgetAlias', h((_e, songId, alias) => songs.forgetAlias(songId, alias)));
+  ipcMain.handle('songs:readLines', h((_e, lines) => readLines(lines, path.join(app.isPackaged ? process.resourcesPath : path.join(app.getAppPath(), 'resources'), 'line-reader'))));
   ipcMain.handle('songs:importParse', h((_e, filePaths) => parseSongFiles(filePaths)));
   ipcMain.handle('songs:importGhs', h(() => songs.readBundledGhsRows()));
   ipcMain.handle('songs:importCommit', h((_e, parsedSongs) => songs.importSongs(parsedSongs)));

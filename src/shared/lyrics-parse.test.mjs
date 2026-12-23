@@ -266,5 +266,49 @@ ok('not directive: Hallelujah', !isDirectiveLine('Hallelujah'));
   ok('subsequence invariant', r.sections.every((s) => isSubseq(s.content, src)), r.sections);
 }
 
+// ── Lyrics that used to be deleted as labels or singer names ────────────────
+{
+  const r = parseLyrics('Verse 1\nLift Their Voice To Make His Glory Known, Singing\nLift Up Jesus by faith\nBuild Your Kingdom Here');
+  ok('capitalised lyric after "Lift" / "Build" survives', r.sections.length === 1 && r.sections[0].content.split('\n').length === 3, r.sections);
+  for (const [l, t] of [['Bridge by Mary', 'bridge'], ['Bridge (Mary)', 'bridge'], ['Bridge led by Mary', 'bridge']]) ok(`still a header: ${l}`, parseHeaderLine(l)?.type === t, parseHeaderLine(l));
+}
+{
+  const r = parseLyrics('Verse 1\nImela, Imela\nOkaka, Onyekeruwa\n\nCall: Imela\nResponse: Eze mo');
+  ok('call and response keeps the sung words', /Imela, Imela/.test(allText(r)) && /Eze mo/.test(allText(r)) && !/Call|Response/.test(allText(r)), r.sections);
+}
+// ── More input styles ───────────────────────────────────────────────────────
+{
+  const r = parseLyrics('V1\nLine one\n\nC\nSing it out\n\nV2\nMore words\n\nB\nBridge words');
+  ok('V1 / C / V2 / B shorthand', types(r) === 'verse,chorus,verse,bridge', types(r));
+  ok('a bare C is still a chord without V1-style labels', types(parseLyrics('Verse 1\nLine one\nC\nLine two')) === 'verse');
+}
+{
+  const r = parseLyrics('Way Maker\nV1 C V2 C B C\n\nVerse 1\nYou are here\n\nChorus\nWay maker\n\nVerse 2\nTouching\n\nBridge\nEven when', { detectTitle: true });
+  ok('sung-order line becomes the arrangement', JSON.stringify(r.arrangement) === '[0,1,2,1,3,1]' && r.title === 'Way Maker' && !/V1 C/.test(allText(r)), r);
+  ok('an order naming a missing section is not applied', parseLyrics('V1 C B\n\nVerse 1\nOne\n\nChorus\nTwo').arrangement === null);
+  ok('"Chorus x4" is a header, not an order', types(parseLyrics('Verse 1\nOne\n\nChorus x4\nTwo')) === 'verse,chorus');
+}
+{
+  const r = parseLyrics('## Way Maker\n**Artist:** Sinach\n\n### Verse 1\nYou are here\n\n### Chorus\nWay maker', { detectTitle: true });
+  ok('markdown title and artist', r.title === 'Way Maker' && r.author === 'Sinach' && types(r) === 'verse,chorus', r);
+}
+ok('numbers alone label verses', parseLyrics('1\nLine one\n\n2\nLine two').sections.length === 2);
+ok('stanzas without a blank line', types(parseLyrics('1. Amazing grace\nHow sweet\nChorus: My chains are gone\n2. Twas grace\nThat taught')) === 'verse,chorus,verse');
+ok('chat and karaoke prefixes', allText(parseLyrics('[12/10/2025, 14:03:22] Mary: Verse 1\n[00:12.30]You are here')) === 'You are here');
+ok('site furniture and bullets', allText(parseLyrics('Verse 1\n• You are here\n\nYou might also like\n12Embed')) === 'You are here');
+{
+  const dbl = 'Line one is here\n\nLine two is here\n\nLine three here\n\nLine four here\n\n\n\nLine five here\n\nLine six is here';
+  ok('double-spaced paste keeps its stanzas', parseLyrics(dbl, { detectTitle: true }).sections.length === 2, parseLyrics(dbl, { detectTitle: true }).sections);
+  ok('file import never closes up spacing', parseLyrics(dbl).sections.length === 6);
+}
+
+// ── Sung words that look like singer names are never dropped ────────────────
+for (const [text, line] of [['Verse 1: Jesus, All-Atoning Lamb,\nThine, and only Thine, I am;', 'Jesus, All-Atoning Lamb,'],
+  ['Verse 1: Give Me Lord A Double Portion\nLong ago in days of old', 'Give Me Lord A Double Portion'],
+  ['Chorus: Redeemed, redeemed,\nRedeemed by the blood of the Lamb', 'Redeemed, redeemed,'],
+  ['VERSE 3\nSEE THE MIGHTY HOST ADVANCING,\nSATAN LEADING ON:\nMIGHTY MEN AROUND US FALLING', 'SATAN LEADING ON:']]) ok(`kept: ${line}`, allText(parseLyrics(text)).includes(line), parseLyrics(text).sections);
+ok('singers after a label still dropped', allText(parseLyrics('Verse 1: Mary, John & Peter\nLine one here')) === 'Line one here');
+ok('all-capitals singer cue still dropped', !allText(parseLyrics('VERSE 1\nSIS ADA:\nLINE ONE HERE\nLINE TWO HERE')).includes('ADA'));
+
 console.log(`lyrics-parse: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

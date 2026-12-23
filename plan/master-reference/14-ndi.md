@@ -15,10 +15,11 @@
 `ndi.sendAudio(channelId, planar, sampleRate, noChannels, noSamples)` sends a `sender.audio()` frame (`fourCC: FLTp`, `channelStrideBytes = noSamples*4`). `planar` is a Buffer of per-channel Float32 blocks. Audio is small and never dropped (gaps are audible) — unlike video it does not gate on the `inflight` flag. The offscreen NDI window is **always locally muted** (`mute:'1'`); its audio is the program-audio tap (§13 *Program-audio tap*) forwarded by `ingestAudioPcm`, gated per channel by `ndi_audio_muted` via `updateAudioTapState`. NDI audio therefore requires a screen (audible) output to exist as the tap source.
 
 ### Frame capture strategy
-Offscreen rendering (`offscreen: true` BrowserWindow) + `paint` event + `setInterval(invalidate, frameMs)`:
-- `invalidate()` forces Chromium's offscreen compositor to render a new frame at the target rate (without it, the compositor throttles repaints for hidden windows)
-- `paint` event delivers the CPU BGRA bitmap directly — no async GPU→CPU readback overhead
-- A timestamp gate in `onPaint` prevents burst over-firing if invalidate and content changes coincide
+Offscreen rendering (`offscreen: true` BrowserWindow) + the `paint` event:
+- Moving content (fades, video, tickers) paints itself at the frame rate. `invalidate()` only repeats a still picture: 5 fps while a receiver is connected, 1 fps with none (`ndi.viewers(channelId)`), enough for a receiver to find and join. The NDI SDK compresses every frame on the CPU, so repeating a still picture at full rate costs ~45% of a core per output.
+- `paint` delivers the CPU BGRA bitmap directly — no async GPU→CPU readback overhead
+- A timestamp gate in `onPaint` prevents burst over-firing; a paint that came too soon is repeated on the next tick (`missed`)
+- Every paint image is read (`toBitmap()`) even when it isn't sent. Unread frames are invisible to the garbage collector and pile up
 - An `inflight` boolean per sender drops frames when the NDI SDK hasn't completed the previous `sender.video()` call — prevents 8MB buffer queue buildup and crashes
 
 ### OBS workflow

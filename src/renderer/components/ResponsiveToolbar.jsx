@@ -38,7 +38,7 @@ function DefaultButton({ item, compact }) {
     (item.active
       ? 'bg-surface-variant text-on-surface'
       : item.danger
-      ? 'text-error hover:bg-error/10'
+      ? 'text-danger hover:bg-danger/10'
       : 'text-on-surface-variant hover:bg-surface-variant hover:text-on-surface') +
     ' disabled:opacity-40 disabled:cursor-not-allowed';
   return (
@@ -67,7 +67,7 @@ function MenuRow({ item, onClose }) {
         item.disabled
           ? 'opacity-40 cursor-not-allowed text-on-surface-variant'
           : item.danger
-          ? 'cursor-pointer text-error hover:bg-error/10'
+          ? 'cursor-pointer text-danger hover:bg-danger/10'
           : 'cursor-pointer text-on-surface-variant hover:bg-surface-variant hover:text-on-surface'
       } ${item.active ? 'text-on-surface bg-surface-variant/50' : ''}`}
     >

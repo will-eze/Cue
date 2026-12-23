@@ -8,7 +8,7 @@
 | ~~Scheduled / timed stage messages~~ | ~~Medium~~ | Implemented — queue a message to appear after a countdown or at a wall-clock time, with optional auto-clear; collisions surfaced (later-start wins). In-memory state, anchors resolved once in main, template ticks locally. `src/shared/stage-schedule.js`. |
 | ~~Tag CRUD UI~~ | ~~Medium~~ | Implemented — `TagSettings.jsx` (Settings → Tags) for create/rename/recolour/delete; plus inline tag creation in `SongEditor`. |
 | ~~Song background picker in Song Editor~~ | ~~Medium~~ | Implemented. Media picker in `SlidePreview` calls `songs:setBackground`. |
-| ~~Song import~~ | ~~Medium~~ | Implemented — OpenLyrics / ChordPro / text / EasyWorship + bundled GHS hymnal. See §16. |
+| ~~Song import~~ | ~~Medium~~ | Implemented — EasyWorship, OpenLyrics, OpenSong, ProPresenter 5/6, SongSelect, ChordPro, OnSong, text, Word, RTF, PowerPoint, sheet music + bundled GHS hymnal. See §16. |
 | ~~Network control API~~ | ~~Medium~~ | Implemented — localhost/LAN HTTP + SSE server, token-gated. Phone control page + Companion HTTP verbs. See §7 `window.cue.remote`, `src/main/remote/`. |
 | Disk space warning | Low | Warn when < 2GB free on import. Not implemented. |
 | ~~Media unused-asset cleanup~~ | ~~Low~~ | Implemented — `MediaCleanup.jsx` (Settings → Media) scans via `media.findUnused` (songs/service_items/channels/themes/settings) and bulk-deletes. |
@@ -19,5 +19,7 @@
 | Presentation user-saved templates | Low | `presentation_templates` table + IPC exist; only built-in layouts wired into the editor so far. |
 | Drag asset from Library onto rundown item | Medium | Background override currently only via context menu. |
 | `operator_preview_layout` setting | Low | Side-by-side monitor layout toggle. Setting key exists, no UI toggle. |
+| Text size per output | Low | `text_fit` is one setting for every full-screen output. |
+| Stray digits in bundled GHS words | Low | Some hymns carry a leftover "1" from the source (e.g. GHS 120). |
 
 ---

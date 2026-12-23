@@ -93,10 +93,8 @@ export default function LogoSettings() {
         {/* Logo info and controls */}
         <div className="flex-1 space-y-md">
           <div>
-            <h4 className="text-headline-md font-semibold text-on-surface">Global Brand Mark</h4>
-            <p className="text-body-md text-on-surface-variant mt-xs">
-              Image (PNG/SVG) or video (MP4/WebM/MOV). Transparent background recommended for images. Shown on all channels when Logo is pressed.
-            </p>
+            <h4 className="text-headline-md font-semibold text-on-surface">Main logo</h4>
+            <p className="text-body-md text-on-surface-variant mt-xs">PNG, SVG, MP4, WebM or MOV</p>
           </div>
           <div className="flex gap-sm">
             <button
@@ -120,10 +118,7 @@ export default function LogoSettings() {
       {/* Scale mode */}
       <div className="bg-surface-container border border-outline-variant/30 rounded-xl p-md space-y-sm">
         <div>
-          <h4 className="text-label-sm font-label-sm text-on-surface-variant">Logo Scale</h4>
-          <p className="text-body-sm text-on-surface-variant/70 mt-xs">
-            How the logo image is sized on the output screen.
-          </p>
+          <h4 className="text-label-sm font-label-sm text-on-surface-variant">Logo size</h4>
         </div>
         <div className="grid grid-cols-2 gap-sm">
           <ScaleOption
@@ -131,14 +126,14 @@ export default function LogoSettings() {
             onClick={() => handleScaleMode('contain')}
             icon="fit_screen"
             label="Fit"
-            description="Full image visible. Black bars if aspect ratio differs."
+            description="Whole logo"
           />
           <ScaleOption
             active={scaleMode === 'cover'}
             onClick={() => handleScaleMode('cover')}
             icon="fullscreen"
             label="Fill"
-            description="Fills screen completely. Edges may be cropped."
+            description="Edges may be cropped"
           />
         </div>
       </div>
@@ -146,9 +141,6 @@ export default function LogoSettings() {
       {channels.length > 0 && (
         <div className="bg-surface-container border border-outline-variant/30 rounded-xl p-md">
           <h3 className="text-label-sm font-label-sm text-on-surface-variant">Logo per output</h3>
-          <p className="text-body-sm text-on-surface-variant/70 mt-xs mb-sm">
-            Every output shows the logo above. Give one its own logo to override it here — useful when, say, a stage display needs a different mark than the auditorium screen.
-          </p>
           <div className="divide-y divide-outline-variant/10">
             {channels.map((ch) => (
               <div key={ch.id} className="flex items-center gap-sm py-xs">
@@ -158,12 +150,12 @@ export default function LogoSettings() {
                   {ch.logo_override_id ? 'Custom logo' : 'Global logo'}
                 </span>
                 <button onClick={() => handleSetChannelLogo(ch)}
-                  className="shrink-0 text-[11px] font-mono text-on-surface-variant hover:text-primary cursor-pointer">
+                  className="btn btn-xs btn-ghost shrink-0">
                   Set…
                 </button>
                 {ch.logo_override_id && (
                   <button onClick={() => handleClearChannelLogo(ch)}
-                    className="shrink-0 text-[11px] font-mono text-on-surface-variant/60 hover:text-error cursor-pointer">
+                    className="btn btn-xs btn-ghost shrink-0">
                     Reset
                   </button>
                 )}

@@ -87,24 +87,15 @@ export default function OnlineBibleModal({ onClose, onImported }) {
         </div>
 
         {/* Licence warning */}
-        <div className="flex items-start gap-sm px-lg py-sm border-b border-outline-variant/20 bg-secondary-container/10 flex-shrink-0">
-          <span className="material-symbols-outlined text-secondary text-[18px] mt-[1px]">gpp_maybe</span>
-          <p className="text-body-sm text-on-surface-variant leading-snug">
-            Some translations are <span className="text-secondary">copyrighted</span> and require a licence to use or
-            redistribute. Downloading does not grant any rights — <span className="text-on-surface">you are responsible</span> for
-            ensuring you have permission to use each translation. Public-domain versions are free to use.
-          </p>
+        <div className="flex items-start gap-sm px-lg py-sm border-b border-outline-variant/20 bg-error-container/10 flex-shrink-0">
+          <span className="material-symbols-outlined text-error text-[18px] mt-[1px]">gpp_maybe</span>
+          <p className="text-body-sm text-on-surface-variant leading-snug">Some translations are copyrighted. You need permission to use them.</p>
         </div>
 
         {/* What's available here */}
         <div className="flex items-start gap-sm px-lg py-sm border-b border-outline-variant/20 flex-shrink-0">
           <span className="material-symbols-outlined text-on-surface-variant/60 text-[18px] mt-[1px]">info</span>
-          <p className="text-body-sm text-on-surface-variant/80 leading-snug">
-            This catalog only carries public-domain &amp; freely-licensed translations. Heavily licensed
-            versions such as <span className="text-on-surface">ESV, NIV, NKJV, NLT and NASB</span> are not
-            distributed here. If you hold a licence for one, add it with
-            <span className="text-on-surface"> Import&nbsp;from&nbsp;File</span> (JSON or Zefania XML).
-          </p>
+          <p className="text-body-sm text-on-surface-variant/80 leading-snug">ESV, NIV, NKJV, NLT and NASB aren’t here. Import a licensed copy from a file.</p>
         </div>
 
         {/* Search */}
@@ -152,14 +143,14 @@ export default function OnlineBibleModal({ onClose, onImported }) {
                     <div className="flex items-center gap-xs mt-[1px]">
                       <span className="text-[11px] text-on-surface-variant/60">{v.language}</span>
                       <span className="text-on-surface-variant/60 text-[11px]">·</span>
-                      <span className={`text-[11px] ${v.restricted ? 'text-secondary' : 'text-tertiary/80'}`}>{v.license}</span>
+                      <span className={`text-[11px] ${v.restricted ? 'text-error' : 'text-tertiary/80'}`}>{v.license}</span>
                     </div>
                   </div>
                   {v.installed && (
                     <span className="text-[11px] font-mono text-tertiary shrink-0">Installed</span>
                   )}
                   {!v.installed && v.restricted && (
-                    <span className="text-[11px] font-mono text-secondary border border-secondary/40 rounded px-1.5 py-[1px] shrink-0">Licence req.</span>
+                    <span className="text-[11px] font-mono text-error border border-error/40 rounded px-1.5 py-[1px] shrink-0">Licence req.</span>
                   )}
                 </button>
               );

@@ -3,7 +3,7 @@
 // Bible, lay out every slide's elements on the 1920×1080 canvas, apply the chosen
 // theme (text style + background), and create a native presentation.
 
-import { buildSermonStructure, extractText } from './sermon-import.js';
+import { buildSermonStructure, extractText, fitFont } from './sermon-import.js';
 import * as bible from '../db/bible.js';
 import { paginateVerses, groupLabel } from '../../shared/scripture-ref.js';
 import * as themes from '../db/themes.js';
@@ -50,8 +50,8 @@ function scriptureSlides(slide, versionId, baseStyle) {
     const body = g.map((v) => v.piece).join('  ');
     const ref = (multi ? groupLabel(passage.bookName, g) : passage.reference)
       + (passage.versionAbbrev ? ` (${passage.versionAbbrev})` : '');
-    // Verse text shrinks a touch for longer readings.
-    const fs = body.length > 220 ? 38 : 46;
+    // As large as the passage allows, so the back row can read it.
+    const fs = fitFont(body, { w: 84, h: 64 }, { min: 38, max: 72 });
     return {
       role: 'scripture',
       elements: [
@@ -129,13 +129,13 @@ function contentSlide(slide, baseStyle) {
   if (hasHeading) {
     els.push(textEl(slide.title,
       { x: 8, y: 9, w: 84, h: 16 },
-      { ...baseStyle, align: 'left', verticalAlign: 'center', fontSize: 60, bold: true }));
+      { ...baseStyle, align: 'left', verticalAlign: 'center', fontSize: fitFont(slide.title, { w: 80, h: 16 }, { min: 60, max: 76 }), bold: true }));
   }
   const bullets = (slide.bullets || []).join('\n');
   if (bullets) {
-    els.push(textEl(bullets,
-      hasHeading ? { x: 10, y: 28, w: 80, h: 64 } : { x: 10, y: 14, w: 80, h: 72 },
-      { ...baseStyle, align: 'left', verticalAlign: 'top', fontSize: 40, uppercase: false, lineSpacing: baseStyle.lineSpacing || 1.3, listStyle: 'disc', bulletSpacing: 0.15 }));
+    const box = hasHeading ? { x: 10, y: 28, w: 80, h: 64 } : { x: 10, y: 14, w: 80, h: 72 };
+    els.push(textEl(bullets, box,
+      { ...baseStyle, align: 'left', verticalAlign: 'top', fontSize: fitFont(bullets, { w: 76, h: box.h }, { min: 40, max: 58, lineHeight: (baseStyle.lineSpacing || 1.3) + 0.15 }), uppercase: false, lineSpacing: baseStyle.lineSpacing || 1.3, listStyle: 'disc', bulletSpacing: 0.15 }));
   }
   return els;
 }
@@ -150,7 +150,7 @@ export async function generateSermonPresentation(opts = {}) {
     : (opts.filePath ? extractText(opts.filePath) : '');
   if (!text || !String(text).trim()) throw new Error('No readable text was found in the document.');
 
-  const structure = buildSermonStructure(text, { title: opts.title });
+  const structure = buildSermonStructure(text, { title: opts.title, fileName: opts.fileName });
 
   // Resolve the theme (download a media-backed theme's asset if it's lazy).
   let theme = null;

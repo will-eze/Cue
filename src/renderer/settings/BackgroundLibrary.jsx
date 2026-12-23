@@ -65,7 +65,7 @@ function Tile({ item, busy, onApply, onAdd, onPick }) {
             </div>
             {item.mediaId == null && (
               <button onClick={() => onAdd(item)}
-                className="mt-[2px] text-[11px] font-label-sm text-on-surface-variant hover:text-on-surface cursor-pointer flex items-center gap-[2px]">
+                className="btn btn-xs btn-ghost mt-[2px]">
                 <span className="material-symbols-outlined text-[14px]">download</span>add to library
               </button>
             )}
@@ -176,8 +176,8 @@ function BrowserModal({ items, tagCounts, onClose, onChange, onPick, title = 'Ba
                 {k}
               </button>
             ))}
-            <button onClick={onClose} className="ml-xs text-on-surface-variant hover:text-on-surface cursor-pointer flex items-center">
-              <span className="material-symbols-outlined">close</span>
+            <button onClick={onClose} className="btn-icon ml-xs">
+              <span className="material-symbols-outlined text-[18px]">close</span>
             </button>
           </div>
         </div>
@@ -281,10 +281,6 @@ export default function BackgroundLibrary() {
       <div className="flex items-start justify-between mb-md gap-md">
         <div>
           <h3 className="text-label-sm font-label-sm text-on-surface-variant">Background Library</h3>
-          <p className="text-body-sm text-on-surface-variant/70 mt-xs">
-            Curated 16:9 worship backgrounds (video &amp; photo). Pick one to download it into your
-            media library and set it as a default background.
-          </p>
         </div>
         <button
           onClick={() => setOpen(true)}

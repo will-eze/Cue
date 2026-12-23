@@ -15,7 +15,7 @@
       "scrimStrength": 0.14,
       "vignette": 0.24,
       "grain": 0.05,
-      "glass": { "enabled": true, "blur": 24, "opacity": 0.26, "tint": "#04141c", "radius": 30, "pad": 64 }
+      "glass": { "enabled": false, "blur": 24, "opacity": 0.26, "tint": "#04141c", "radius": 30, "pad": 64 }
     },
     "accent": { "enabled": true, "color": "#43e0b0" },
     "ltBar": { "css": "linear-gradient(to top, rgba(4,20,28,0.94) 0%, rgba(4,20,28,0.8) 70%, rgba(4,20,28,0) 100%)" },

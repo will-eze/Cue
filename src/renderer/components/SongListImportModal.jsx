@@ -193,7 +193,7 @@ function ResultRow({ row, index, dupOf, onChange, onPreview, onCreate, onSplit, 
             <span className="text-body-md text-on-surface-variant shrink-0">Not in library</span>
             <button
               onClick={create}
-              title={row.parsed ? 'Open the song editor with the pasted lyrics already split into sections' : 'Create a new song with this title'}
+              title={row.parsed ? 'Create from the pasted lyrics' : 'Create with this title'}
               className="btn btn-xs btn-go ml-sm shrink-0"
             >
               <span className="material-symbols-outlined text-[16px]">add</span>
@@ -243,8 +243,8 @@ function ResultRow({ row, index, dupOf, onChange, onPreview, onCreate, onSplit, 
                   className="flex-1 bg-transparent py-sm text-body-md text-on-surface focus:outline-none placeholder:text-on-surface-variant/60"
                 />
                 {q && (
-                  <button title="Close" aria-label="Close" onClick={() => setQ('')} className="text-on-surface-variant hover:text-on-surface cursor-pointer">
-                    <span className="material-symbols-outlined text-[16px]">close</span>
+                  <button title="Close" aria-label="Close" onClick={() => setQ('')} className="btn-icon">
+                    <span className="material-symbols-outlined text-[18px]">close</span>
                   </button>
                 )}
               </div>
@@ -318,6 +318,22 @@ function ResultRow({ row, index, dupOf, onChange, onPreview, onCreate, onSplit, 
   );
 }
 
+// Pasted lines that were read as notes (a greeting, a key, a link), not songs. Shown so
+// the operator can tell "left out on purpose" from "missed".
+function IgnoredLines({ lines }) {
+  const [open, setOpen] = useState(false);
+  if (!lines?.length) return null;
+  return (
+    <div className="px-lg py-sm text-label-sm text-on-surface-variant">
+      <button onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex items-center gap-xs hover:text-on-surface cursor-pointer">
+        {lines.length} line{lines.length === 1 ? '' : 's'} skipped (not songs)
+        <span className={`material-symbols-outlined text-[16px] transition-transform ${open ? 'rotate-180' : ''}`}>expand_more</span>
+      </button>
+      {open && <ul className="pt-xs space-y-[2px]">{lines.map((l, i) => <li key={i} className="truncate" title={l}>{l}</li>)}</ul>}
+    </div>
+  );
+}
+
 // Input-step side pane: what the matcher sees in the paste, updated as you type.
 function DetectedPane({ live, text }) {
   const rows = live.text === text ? live.rows : null;
@@ -336,7 +352,7 @@ function DetectedPane({ live, text }) {
       <div className="flex-1 overflow-y-auto custom-scrollbar py-xs">
         {!rows || rows.length === 0 ? (
           <p className="px-lg py-md text-body-md text-on-surface-variant/70">
-            {text.trim() ? (live.busy ? 'Reading the list…' : 'No songs found in this text yet.') : 'Each song you paste will appear here as it’s recognised.'}
+            {text.trim() ? (live.busy ? 'Reading the list…' : 'No songs found in this text yet.') : 'None yet'}
           </p>
         ) : rows.map((r, i) => {
           const meta = CONFIDENCE_META[r.confidence] || CONFIDENCE_META.none;
@@ -353,6 +369,7 @@ function DetectedPane({ live, text }) {
             </div>
           );
         })}
+        {rows && <IgnoredLines lines={live.ignored} />}
       </div>
     </div>
   );
@@ -367,9 +384,6 @@ function PreviewPane({ song, loading }) {
       {!song ? (
         <div className="flex-1 flex flex-col items-center justify-center gap-sm p-lg text-center">
           <span className="material-symbols-outlined text-on-surface-variant/70 text-4xl">lyrics</span>
-          <p className="text-label-sm font-label-sm text-on-surface-variant/70">
-            Click a match to preview its lyrics
-          </p>
         </div>
       ) : (
         <>
@@ -470,18 +484,19 @@ export default function SongListImportModal({ onCancel, onAddManyToRundown }) {
 
   // Live detection while typing/pasting: the operator sees how the list was split
   // and what matched BEFORE committing, so a bad split is obvious immediately.
-  const [live, setLive] = useState({ text: '', rows: null, busy: false });
+  const [live, setLive] = useState({ text: '', rows: null, ignored: [], busy: false });
+  const [ignored, setIgnored] = useState([]); // pasted lines the matcher left out on purpose
   useEffect(() => {
     if (step !== 'input') return;
     const t = text;
-    if (!t.trim()) { setLive({ text: '', rows: null, busy: false }); return; }
+    if (!t.trim()) { setLive({ text: '', rows: null, ignored: [], busy: false }); return; }
     setLive((l) => ({ ...l, busy: true }));
     let alive = true;
     const timer = setTimeout(async () => {
       try {
-        const raw = await window.cue.songs.matchTitles(t);
-        if (alive) setLive({ text: t, rows: Array.isArray(raw) ? raw : null, busy: false });
-      } catch { if (alive) setLive({ text: t, rows: null, busy: false }); }
+        const res = await window.cue.songs.readSetList(t);
+        if (alive) setLive({ text: t, rows: Array.isArray(res?.rows) ? res.rows : null, ignored: res?.ignored || [], busy: false });
+      } catch { if (alive) setLive({ text: t, rows: null, ignored: [], busy: false }); }
     }, 350);
     return () => { alive = false; clearTimeout(timer); };
   }, [text, step]);
@@ -492,8 +507,10 @@ export default function SongListImportModal({ onCancel, onAddManyToRundown }) {
     setStep('matching');
     try {
       // Reuse the live result when it's for exactly this text.
-      const raw = live.text === text && live.rows ? live.rows : await window.cue.songs.matchTitles(text);
+      const res = live.text === text && live.rows ? live : await window.cue.songs.readSetList(text);
+      const raw = res?.rows;
       if (!Array.isArray(raw)) throw new Error('No response from the matcher.');
+      setIgnored(res.ignored || []);
       // Pre-tick only confident hits. Fuzzy/ambiguous matches still show their best
       // guess + alternates, but the operator opts in so a wrong guess isn't added silently.
       const mapped = toRows(raw);
@@ -579,7 +596,7 @@ export default function SongListImportModal({ onCancel, onAddManyToRundown }) {
               <h2 className="text-headline-md font-bold text-on-surface tracking-tight">Paste song list</h2>
               <p className="text-label-sm font-label-sm text-on-surface-variant">
                 {step === 'input'
-                  ? 'Paste a set list, titles or lyrics, however messy, to match against your library'
+                  ? 'Titles or lyrics'
                   : step === 'matching'
                     ? 'Matching…'
                     : step === 'adding'
@@ -592,9 +609,9 @@ export default function SongListImportModal({ onCancel, onAddManyToRundown }) {
           <button title="Close" aria-label="Close"
             onClick={onCancel}
             disabled={step === 'matching' || step === 'adding'}
-            className="text-on-surface-variant hover:text-on-surface cursor-pointer disabled:opacity-40"
+            className="btn-icon"
           >
-            <span className="material-symbols-outlined">close</span>
+            <span className="material-symbols-outlined text-[18px]">close</span>
           </button>
         </div>
 
@@ -603,11 +620,7 @@ export default function SongListImportModal({ onCancel, onAddManyToRundown }) {
           {(step === 'input' || step === 'matching') && (
             <>
               <div className="p-lg flex flex-col gap-md h-full flex-1 min-w-0 overflow-y-auto custom-scrollbar">
-                <p className="text-body-md text-on-surface-variant">
-                  Paste the set list exactly as you received it — titles, first lines or full
-                  lyrics, numbered or not, grouped under headings like “Praise” / “Worship”.
-                  Singer names, keys and “x2” notes are ignored.
-                </p>
+                <p className="text-body-md text-on-surface-variant">Singer names, keys and “x2” are ignored</p>
                 <textarea
                   ref={textareaRef}
                   value={text}
@@ -635,7 +648,7 @@ export default function SongListImportModal({ onCancel, onAddManyToRundown }) {
               <div className="flex-1 min-w-0 overflow-y-auto custom-scrollbar px-lg py-sm space-y-xs">
                 {rows.length === 0 && (
                   <div className="py-xl text-center text-body-md text-on-surface-variant">
-                    No songs found in that text — go back and check the paste.
+                    No songs found
                   </div>
                 )}
                 {rows.length > 0 && (
@@ -664,6 +677,7 @@ export default function SongListImportModal({ onCancel, onAddManyToRundown }) {
                     onChange={(updated) => setRows((prev) => prev.map((r, j) => (j === i ? updated : r)))}
                   />
                 ))}
+                <IgnoredLines lines={ignored} />
               </div>
               <PreviewPane song={previewData} loading={previewLoading} />
             </>
@@ -687,7 +701,7 @@ export default function SongListImportModal({ onCancel, onAddManyToRundown }) {
             {step === 'results' && (
               <button
                 onClick={() => { setStep('input'); setRows([]); setPreview(null); }}
-                className="text-label-sm font-label-sm text-on-surface-variant hover:text-on-surface transition-colors cursor-pointer flex items-center gap-xs"
+                className="btn btn-xs btn-ghost"
               >
                 <span className="material-symbols-outlined text-[14px]">arrow_back</span>
                 Edit

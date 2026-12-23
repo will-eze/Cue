@@ -158,7 +158,7 @@ export default function CommandPalette({ onClose, onAddSong, onAddScripture, onA
                     </div>
                   ))}
                 </div>
-                <p className="text-[11px] text-on-surface-variant/60 mt-sm">Type to search songs, scripture (e.g. "John 3:16"), scenes, presentations, and media.</p>
+                <p className="text-[11px] text-on-surface-variant/60 mt-sm">Songs, scripture, scenes, presentations and media</p>
               </div>
             )
           ) : (

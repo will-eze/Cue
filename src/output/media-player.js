@@ -24,6 +24,8 @@
   const NUDGE_K   = 0.5;   // playbackRate gain
   const MAX_RATE  = 1.06;  // ±6 % is inaudible with preservesPitch
   const MIN_RATE  = 0.94;
+  const SETTLED   = 0.02;  // stop correcting within half a frame…
+  const DRIFTED   = 0.06;  // …and start again only past about two frames
 
   let activePlayer    = null; // only one foreground media element at a time
   let latestTransport = null; // last transport broadcast, for late attaches
@@ -138,6 +140,7 @@
       if (el.muted !== m) el.muted = m;
     };
 
+    let converging = true;
     const tick = () => {
       if (destroyed || failed || !transport || !transport.active) return;
       applyMuted();
@@ -164,7 +167,11 @@
       if (Math.abs(drift) > HARD_SEEK) {
         try { el.currentTime = expected; } catch {}
         el.playbackRate = base;
+      } else if (Math.abs(drift) < (converging ? SETTLED : DRIFTED)) {
+        converging = false; // in step: run at true speed, or the captured sound (stream, NDI) wanders
+        if (el.playbackRate !== base) el.playbackRate = base;
       } else {
+        converging = true;
         let rate = base * (1 - drift * NUDGE_K);
         if (rate > base * MAX_RATE) rate = base * MAX_RATE;
         if (rate < base * MIN_RATE) rate = base * MIN_RATE;

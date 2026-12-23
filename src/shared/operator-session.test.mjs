@@ -1,0 +1,20 @@
+//   node --experimental-detect-module src/shared/operator-session.test.mjs
+import { makeSession, resumePlan } from './operator-session.js';
+let pass = 0, fail = 0;
+const ok = (label, cond, extra) => { if (cond) pass++; else { fail++; console.error(`✗ ${label}`, extra !== undefined ? JSON.stringify(extra) : ''); } };
+const items = [{ id: 1, item_type: 'song' }, { id: 2, item_type: 'header' }, { id: 3, item_type: 'presentation' }];
+const air = { livePayload: { text: 'x' }, displayMode: 'content' };
+const s = makeSession({ serviceId: 9, previewItemId: 3, previewSlideIdx: 1, liveItemId: 1, liveSlideIdx: 2, liveLtPage: 1 });
+let p = resumePlan(s, air, items, () => 5);
+ok('live and preview come back', p.live?.itemId === 1 && p.live.slideIdx === 2 && p.live.ltPage === 1 && p.preview?.itemId === 3 && p.preview.slideIdx === 1, p);
+ok('logo or clear on screen still counts as live', !!resumePlan(s, { ...air, displayMode: 'logo' }, items).live && !!resumePlan(s, { ...air, displayMode: 'cleared' }, items).live);
+ok('idle output: nothing is live', resumePlan(s, { livePayload: null, displayMode: 'idle' }, items).live === null);
+ok('deleted item is not restored', resumePlan(s, air, [items[2]]).live === null);
+ok('header is never live', resumePlan(makeSession({ liveItemId: 2 }), air, items).live === null);
+p = resumePlan(s, air, items, () => 2);
+ok('slide past the end is clamped, page reset', p.live.slideIdx === 1 && p.live.ltPage === 0, p);
+const v = resumePlan(makeSession({ liveItemId: 1, liveScripture: { item: { id: 'live' } } }), air, items);
+ok('scripture on air wins over a rundown item', v.live === null && v.liveScripture?.item.id === 'live', v);
+ok('no session', resumePlan(null, air, items).live === null);
+console.log(`operator-session: ${pass} passed, ${fail} failed`);
+if (fail) process.exit(1);

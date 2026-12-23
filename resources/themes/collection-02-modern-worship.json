@@ -17,7 +17,7 @@
       "vignette": 0.22,
       "grain": 0.05,
       "tint": { "color": "#1fb6c9", "amount": 0.1, "blend": "soft-light" },
-      "glass": { "enabled": true, "blur": 26, "opacity": 0.3, "tint": "#05121e", "radius": 28, "pad": 64 }
+      "glass": { "enabled": false, "blur": 26, "opacity": 0.3, "tint": "#05121e", "radius": 28, "pad": 64 }
     },
     "accent": { "enabled": true, "color": "#34d3c6" },
     "ltBar": { "css": "linear-gradient(to top, rgba(6,20,30,0.94) 0%, rgba(6,20,30,0.8) 70%, rgba(6,20,30,0) 100%)" },

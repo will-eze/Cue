@@ -129,6 +129,8 @@ export function seedBundledBibles() {
   }
   const existing = new Set(listVersions().map((v) => String(v.abbrev).toUpperCase()));
   for (const file of files) {
+    // Files are named by abbreviation: skip installed ones unread (12 MB of JSON on every launch).
+    if (existing.has(path.basename(file, path.extname(file)).toUpperCase())) continue;
     try {
       const payload = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'));
       if (!payload?.abbrev || !Array.isArray(payload.verses)) continue;

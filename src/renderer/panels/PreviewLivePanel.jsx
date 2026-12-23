@@ -5,7 +5,10 @@ import { combo } from '../utils/shortcuts';
 
 const MOD_GO = combo('mod', 'G');
 const MOD_CLEAR = combo('mod', '.');
-import { renderWithRuns, copyrightCss, buildDecorationCss, buildBoxFillCss, resolveLtStyle, accentRuleStyle, BgVideo } from '../components/SongEditor';
+import { renderWithRuns, renderTextContent, copyrightCss, buildDecorationCss, buildBoxFillCss, resolveLtStyle, accentRuleStyle, BgVideo } from '../components/SongEditor';
+import FittedText, { TEXT_FITS, AUTO_MAX } from '../components/FittedText';
+import AnchoredMenu from '../components/AnchoredMenu';
+import { Icon } from '../ui/kit';
 import TreatmentOverlays, { glassBoxStyle } from '../components/TreatmentOverlays';
 import { flatTextCss, buildBarBg as buildGraphicBarBg, fmtDuration as fmtGfxDuration, fmtClock as fmtGfxClock, CD_DEFAULT_BOX, TIME_BASE as GFX_TIME_BASE, MSG_BASE as GFX_MSG_BASE } from '../components/GraphicsEditor';
 import { mediaUrl } from '../utils/mediaUrl';
@@ -417,7 +420,7 @@ function StageElement({ el, live }) {
 // Presentation slide — a multi-element canvas, rendered at native 1920×1080 inside
 // MonitorFrame's already-scaled box. JSX mirror of fullscreen.js renderElements (the
 // React monitor and plain-DOM output template intentionally keep parallel renderers).
-function PresentationCanvas({ elements, backgroundPath, hideText }) {
+function PresentationCanvas({ elements, backgroundPath, hideText, contentScale = 1 }) {
   const sorted = [...(elements || [])].sort((a, b) => (a.z || 0) - (b.z || 0));
   return (
     <>
@@ -449,9 +452,8 @@ function PresentationCanvas({ elements, backgroundPath, hideText }) {
             <div key={el.id || i} style={{ ...box, display: 'flex', flexDirection: 'column',
               justifyContent: s.verticalAlign === 'top' ? 'flex-start' : s.verticalAlign === 'bottom' ? 'flex-end' : 'center',
               ...buildBoxFillCss(s.boxFill) }}>
-              <div style={{ width: '100%', whiteSpace: 'pre-wrap', wordBreak: 'break-word',
-                fontFamily: s.fontFamily || undefined,
-                fontSize: (s.fontSize ?? 48) + 'px',
+              <FittedText fit={contentScale > 1 ? 'shrink' : 'fixed'} basePx={Number(s.fontSize) || 48} scale={contentScale} minPx={Number(s.fontSize) || 48} style={{ width: '100%', whiteSpace: 'pre-wrap', wordBreak: 'break-word',
+                fontFamily: s.fontFamily || 'Inter',
                 textAlign: s.align || 'center',
                 fontWeight: s.bold ? 700 : 400,
                 fontStyle: s.italic ? 'italic' : 'normal',
@@ -462,7 +464,7 @@ function PresentationCanvas({ elements, backgroundPath, hideText }) {
                 letterSpacing: s.letterSpacing ? `${s.letterSpacing}em` : undefined,
                 textShadow: shadowCss,
                 WebkitTextStroke: (s.textStroke?.enabled) ? `${s.textStroke.width ?? 2}px ${s.textStroke.color ?? '#000'}` : undefined,
-              }} dangerouslySetInnerHTML={{ __html: renderWithRuns(el.text || '', s.runs) }} />
+              }} html={renderTextContent(el.text || '', s.runs, s, 1, Number(s.fontSize) || 48)} />
             </div>
           );
         }
@@ -500,7 +502,7 @@ function PresentationCanvas({ elements, backgroundPath, hideText }) {
 // Split-verse (compare) block — mirrors fullscreen.js / lowerthird.js: the two stacked
 // translations are auto-fit to the largest font (≤ maxFontPx) that fits maxHeightPx, so
 // short verses fill the area and long readings shrink. A thin rule separates them.
-function SplitVerses({ verses, baseStyle, maxFontPx, maxHeightPx, runs, scale = 1, attrColor }) {
+function SplitVerses({ verses, baseStyle, maxFontPx, maxHeightPx, runs, scale = 1, emBase = 0, attrColor }) {
   const ref = useRef(null);
   const [fontPx, setFontPx] = useState(maxFontPx);
   useLayoutEffect(() => {
@@ -524,7 +526,7 @@ function SplitVerses({ verses, baseStyle, maxFontPx, maxHeightPx, runs, scale = 
     <div ref={ref} style={{ ...baseStyle, fontSize: fontPx + 'px', maxHeight: maxHeightPx ? maxHeightPx + 'px' : undefined, overflow: 'hidden' }}>
       {verses.map((b, i) => (
         <div key={i} style={i ? { marginTop: '0.5em', paddingTop: '0.55em', borderTop: '2px solid rgba(255,255,255,0.22)' } : undefined}>
-          <div dangerouslySetInnerHTML={{ __html: renderWithRuns(b.text || '', runs, scale) }} />
+          <div dangerouslySetInnerHTML={{ __html: renderWithRuns(b.text || '', runs, scale, emBase) }} />
           <div style={{ fontSize: '0.42em', opacity: 0.78, fontWeight: 600, letterSpacing: '0.03em', marginTop: '0.18em', color: attrColor || undefined }}>
             {b.attribution}
           </div>
@@ -599,20 +601,12 @@ function LogoMonitor({ logo, isLT }) {
           {isLT ? (
             <div className="space-y-xs">
               <p className="text-[14px] font-semibold text-on-surface">Logo is on.</p>
-              <p className="text-[13px] text-on-surface-variant">
-                This lower third has no logo of its own, so it shows nothing. By default,
-                lower thirds stay blank while the logo is on.
-              </p>
-              <p className="text-[13px] text-on-surface-variant">
-                To show a logo here, give this channel its own logo in Settings › Logo.
-              </p>
+              <p className="text-[13px] text-on-surface-variant">This lower third has no logo</p>
             </div>
           ) : (
             <div className="space-y-xs">
               <p className="text-[14px] font-semibold text-on-surface">Logo is on.</p>
-              <p className="text-[13px] text-on-surface-variant">
-                No logo has been set, so the screens show black. Add one in Settings › Logo.
-              </p>
+              <p className="text-[13px] text-on-surface-variant">No logo set, so screens are black</p>
             </div>
           )}
         </div>
@@ -621,8 +615,9 @@ function LogoMonitor({ logo, isLT }) {
   );
 }
 
-function MonitorFrame({ item, slideIdx, getSlides, emptyLabel, isLive, backgroundPath, themeStyle = null, displayMode, channelTemplate, stageChannelId, ltFontScale = 1, transport, overlay, hideProgram, logo = null, ltPage = 0, ltPageDefaults = null }) {
+function MonitorFrame({ item, slideIdx, getSlides, emptyLabel, isLive, contentScale = 1, textFit = 'auto', backgroundPath, themeStyle = null, displayMode, channelTemplate, stageChannelId, ltFontScale = 1, transport, overlay, hideProgram, logo = null, ltPage = 0, ltPageDefaults = null }) {
   const wrapRef = useRef(null);
+  const footerRef = useRef(null);
   const [scale, setScale] = useState(0.5);
 
   useEffect(() => {
@@ -690,7 +685,7 @@ function MonitorFrame({ item, slideIdx, getSlides, emptyLabel, isLive, backgroun
   const ltShrink = (ltMax > 0 && !slide?.splitVerses && ltLineCount > ltMax) ? (ltMax / ltLineCount) : 1;
   const baseFontPx = (isLT ? (Number(s?.fontSize) || 72) * ltScale : (s?.fontSize ?? 72)) * ltShrink;
   const textStyle = {
-    fontFamily:       s?.fontFamily || undefined,
+    fontFamily:       s?.fontFamily || 'Inter',
     fontSize:         baseFontPx + 'px',
     textAlign:        s?.align || 'center',
     fontWeight:       s?.bold ? 700 : 400,
@@ -710,8 +705,10 @@ function MonitorFrame({ item, slideIdx, getSlides, emptyLabel, isLive, backgroun
   return (
     <div
       ref={wrapRef}
-      className={`w-full aspect-video relative overflow-hidden rounded-lg shrink-0 bg-black ${
-        isLive ? 'monitor-live' : item ? 'monitor-preview' : 'monitor-idle'
+      role="group"
+      aria-label={isLive ? 'Live' : 'Preview'}
+      className={`w-full aspect-video relative overflow-hidden shrink-0 bg-black ${
+        !item ? 'monitor-idle' : isLive ? 'monitor-live' : 'monitor-preview'
       }`}
     >
       {/* Scaled 1920×1080 canvas — pixel-accurate match of the output template */}
@@ -727,6 +724,7 @@ function MonitorFrame({ item, slideIdx, getSlides, emptyLabel, isLive, backgroun
                     elements={slide.elements}
                     backgroundPath={slide.background_path || backgroundPath}
                     hideText={hideText}
+                    contentScale={contentScale}
                   />
                 ) : isStage ? (
                   <StageMonitor
@@ -819,9 +817,14 @@ function MonitorFrame({ item, slideIdx, getSlides, emptyLabel, isLive, backgroun
                       ...(glassBoxStyle(style, 1) || buildBoxFillCss(style?.boxFill)),
                     }}>
                       {slide.splitVerses ? (
-                        <SplitVerses verses={slide.splitVerses} baseStyle={textStyle} maxFontPx={baseFontPx} maxHeightPx={Math.round((tb.h / 100) * NATIVE_H)} runs={style?.runs} scale={1} attrColor={copyrightStyle?.color} />
+                        <SplitVerses verses={slide.splitVerses} baseStyle={textStyle} maxFontPx={textFit === 'auto' ? AUTO_MAX : Math.round(baseFontPx * contentScale)} maxHeightPx={Math.round((tb.h / 100) * NATIVE_H)} runs={style?.runs} emBase={baseFontPx} scale={1} attrColor={copyrightStyle?.color} />
                       ) : (
-                        <p style={textStyle} dangerouslySetInnerHTML={{ __html: renderWithRuns(slide.content, style?.runs) }} />
+                        <FittedText
+                          html={renderTextContent(slide.content, style?.runs, style, 1, baseFontPx)}
+                          style={{ ...textStyle, fontSize: undefined }}
+                          basePx={baseFontPx} scale={contentScale} fit={textFit}
+                          footerRef={copyrightStyle?.pos ? null : footerRef} verticalAlign={style?.verticalAlign}
+                        />
                       )}
                     </div>
                   );
@@ -829,7 +832,7 @@ function MonitorFrame({ item, slideIdx, getSlides, emptyLabel, isLive, backgroun
 
                 {/* Attribution / copyright — matches fullscreen.css #copyright */}
                 {!hideText && !isLT && copyrightText && !slide.splitVerses && (
-                  <div style={{
+                  <div ref={footerRef} style={{
                     position: 'absolute', bottom: 40, left: 0, right: 0,
                     color: 'rgba(255,255,255,0.7)', fontSize: 20,
                     textShadow: '0 1px 6px rgba(0,0,0,0.8)', zIndex: 2,
@@ -845,7 +848,7 @@ function MonitorFrame({ item, slideIdx, getSlides, emptyLabel, isLive, backgroun
       ) : (
         // No content selected
         <div className="absolute inset-0 flex items-center justify-center">
-          <span className="text-label-sm font-label-sm text-on-surface-variant/70">
+          <span className="text-label-sm font-label-sm text-on-surface-variant/80">
             {emptyLabel}
           </span>
         </div>
@@ -861,33 +864,79 @@ function MonitorFrame({ item, slideIdx, getSlides, emptyLabel, isLive, backgroun
         </div>
       )}
 
-      {/* State badge */}
-      <div className="absolute top-2 left-2 z-10 flex items-center gap-xs">
-        <span className={`px-sm py-[2px] text-label-sm font-label-sm rounded font-bold ${
-          isLive ? 'bg-secondary text-on-secondary' : 'bg-primary text-on-primary'
-        }`}>
-          {isLive ? 'LIVE' : 'PREVIEW'}
+      {/* Lower-third page of a presentation slide ("2/3") — Next steps through these first. */}
+      {presLt && presLt.count > 1 && (
+        <span className="absolute top-xs left-xs z-10 px-sm py-[2px] text-label-sm font-label-sm rounded bg-surface-container-high text-on-surface tabular-nums"
+          title="Lower-third page">
+          {presLt.page + 1}/{presLt.count}
         </span>
-        {/* Lower-third page of a presentation slide ("2/3") — Next steps through these first. */}
-        {presLt && presLt.count > 1 && (
-          <span className="px-sm py-[2px] text-label-sm font-label-sm rounded bg-surface-container-high text-on-surface tabular-nums"
-            title="Lower-third page. Next steps through the pages before the next slide.">
-            {presLt.page + 1}/{presLt.count}
-          </span>
-        )}
-      </div>
-
-      {/* ON AIR badge */}
-      {isLive && item && (
-        <div className="absolute top-2 right-2 flex items-center gap-xs z-20 bg-secondary-container/80 border border-secondary/40 px-sm py-[2px] rounded">
-          <span className="w-[5px] h-[5px] rounded-full bg-secondary dot-pulse block" />
-          <span className="text-label-sm font-label-sm text-on-secondary-container">ON AIR</span>
-        </div>
       )}
     </div>
   );
 }
 
+
+// One button that names how the words are sized now; the other two ways are in its menu.
+function TextFitButton({ fit, disabled }) {
+  const ref = useRef(null);
+  const [open, setOpen] = useState(false);
+  const now = TEXT_FITS.find((f) => f.id === fit) || TEXT_FITS[0];
+  return (
+    <>
+      <button ref={ref} disabled={disabled} onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open}
+        aria-label={`Text size: ${now.label}`}
+        title={disabled ? 'Full-screen outputs only' : `${now.label} on every full-screen output`}
+        className="btn btn-xs btn-toggle btn-toggle-outline">
+        <Icon name={now.icon} size={14} /><span className="max-[1240px]:hidden">{now.label}</span><Icon name="arrow_drop_down" size={16} />
+      </button>
+      <AnchoredMenu open={open} anchorRef={ref} onClose={() => setOpen(false)} align="right"
+        className="w-44 py-xs rounded-lg bg-surface-container-high border border-outline-variant/40">
+        {TEXT_FITS.map((f) => (
+          <button key={f.id} role="menuitemradio" aria-checked={f.id === now.id}
+            onClick={() => { setOpen(false); window.cue.output.setTextFit(f.id); }}
+            className={`w-full h-8 px-md flex items-center gap-sm text-[13px] text-left cursor-pointer hover:bg-surface-variant ${f.id === now.id ? 'text-on-surface font-semibold' : 'text-on-surface-variant'}`}>
+            <Icon name={f.icon} size={16} />{f.label}
+            {f.id === now.id && <span className="ml-auto text-primary"><Icon name="check" size={16} /></span>}
+          </button>
+        ))}
+      </AnchoredMenu>
+    </>
+  );
+}
+
+// The output buttons. However many outputs there are, they stay on one line and scroll
+// sideways; a faded edge shows there are more that way.
+function OutputStrip({ selected, children }) {
+  const ref = useRef(null);
+  const [more, setMore] = useState({ left: false, right: false });
+  const measure = () => {
+    const el = ref.current;
+    if (!el) return;
+    const left = el.scrollLeft > 1, right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+    setMore((m) => (m.left === left && m.right === right ? m : { left, right }));
+  };
+  useEffect(() => {
+    const ro = new ResizeObserver(measure);
+    ro.observe(ref.current);
+    return () => ro.disconnect();
+  }, []);
+  useEffect(() => {
+    ref.current.children[selected]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    measure();
+  }, [selected, children.length]);
+  return (
+    <div
+      ref={ref}
+      onScroll={measure}
+      onWheel={(e) => { if (!e.deltaX) ref.current.scrollLeft += e.deltaY; }} // a plain mouse wheel
+      className="no-scrollbar flex items-center gap-xs flex-1 min-w-0 h-full overflow-x-auto scroll-px-6"
+      style={{ maskImage: more.left || more.right
+        ? `linear-gradient(to right, ${more.left ? 'transparent, #000 24px' : '#000'}, ${more.right ? '#000 calc(100% - 24px), transparent' : '#000'})` : undefined }}
+    >
+      {children}
+    </div>
+  );
+}
 
 export default function PreviewLivePanel({
   previewItem, liveItem, previewSlideIdx, liveSlideIdx, liveLtPage = 0, ltPageDefaults = null,
@@ -898,7 +947,7 @@ export default function PreviewLivePanel({
   previewThemeStyle = null, liveThemeStyle = null,
   onSelectPreviewSlide, onGoAtPreviewSlide, onSelectLiveSlide,
   channelTemplate,
-  ltFontScale = 1,
+  ltFontScale = 1, textFit = 'auto',
   allChannels = [], liveChannelIdx = 0, onSetLiveChannelIdx,
   onToggleLoop,
   jumpKeys = null,
@@ -938,6 +987,8 @@ export default function PreviewLivePanel({
   }, [displayMode, selectedChannel?.id, selectedChannel?.logo_override_id]);
   const selectedTemplate = selectedChannel?.template ?? channelTemplate;
   const multiChannel = allChannels.length > 1;
+  // The monitors show the words at the size the viewed screen shows them.
+  const contentScale = textFit === 'fixed' ? (selectedChannel?.content_font_scale ?? 100) / 100 : 1;
 
   // Foreground media transport — shown when a video/audio clip is live. A YouTube
   // cue becomes an ordinary local video once downloaded, so it shares these controls.
@@ -1049,6 +1100,8 @@ export default function PreviewLivePanel({
             channelTemplate={channelTemplate}
             stageChannelId={selectedChannel?.id}
             ltFontScale={ltFontScale}
+            contentScale={contentScale}
+            textFit={textFit}
             ltPage={0}
             ltPageDefaults={ltPageDefaults}
           />
@@ -1057,19 +1110,18 @@ export default function PreviewLivePanel({
               keeps its fixed height so both slide lists still start level. Only for
               multi-slide items: on a single slide the arrows just move preview on. */}
           {previewFollowsLive && previewSlides.length > 1 ? (
-            <div className={`${ROW} px-xs rounded border border-secondary/50 bg-secondary-container/30`}
-              title="Preview is showing the item that's on air, so ↓ and ↑ change the screen as well as the preview. Stage a different item to step preview on its own.">
-              <span aria-hidden="true" className="w-[6px] h-[6px] rounded-full bg-secondary shrink-0" />
-              <span className="text-[12px] font-semibold text-secondary truncate min-w-0">Following live · ↓↑ change the screen</span>
-              <span className="ml-auto shrink-0 text-[12px] text-on-surface-variant/70 tabular-nums">
+            <div className={`${ROW} px-sm rounded bg-[#611a1f]`}>
+              <span aria-hidden="true" className="w-[6px] h-[6px] rounded-full bg-white shrink-0" />
+              <span className="text-[12px] font-semibold text-white truncate min-w-0">Following live · ↓↑ change the screen</span>
+              <span className="ml-auto shrink-0 text-[12px] text-on-surface-variant tabular-nums">
                 {previewSlideIdx + 1} / {previewSlides.length}
               </span>
             </div>
           ) : (
           <div className={ROW}>
-            <span className="text-[12px] text-on-surface-variant truncate min-w-0" title={itemName(previewItem)}>{itemName(previewItem)}</span>
+            <span className="text-[13px] font-semibold text-on-surface truncate min-w-0" title={itemName(previewItem)}>{itemName(previewItem)}</span>
             {previewSlides.length > 1 && (
-              <span className="ml-auto shrink-0 text-[12px] text-on-surface-variant/70 tabular-nums" title="Double-click a slide to send it live">
+              <span className="ml-auto shrink-0 text-[12px] text-on-surface-variant tabular-nums" title="Double-click a slide to send it live">
                 {previewSlideIdx + 1} / {previewSlides.length}
               </span>
             )}
@@ -1084,11 +1136,7 @@ export default function PreviewLivePanel({
                 onDoubleClick={onGoAtPreviewSlide}
                 variant="preview"
               />
-            ) : (
-              <div className="flex items-center justify-center h-full text-label-sm font-label-sm text-on-surface-variant/70">
-                Nothing in preview
-              </div>
-            )}
+            ) : null}
           </div>
           {/* Settings for the item in preview (audit H1), at the foot of the column so
               both slide lists still start level. */}
@@ -1110,6 +1158,8 @@ export default function PreviewLivePanel({
             channelTemplate={selectedTemplate}
             stageChannelId={selectedChannel?.id}
             ltFontScale={ltFontScale}
+            contentScale={contentScale}
+            textFit={textFit}
             transport={transport}
             overlay={monitorOverlay}
             hideProgram={hideProgram}
@@ -1148,7 +1198,7 @@ export default function PreviewLivePanel({
                 <button
                   onClick={handleMute}
                   title={isMuted ? 'Unmute program audio' : 'Mute program audio'}
-                  className={`btn-icon btn-icon-sm btn-icon-outline w-7 ${isMuted ? '!border-secondary/50 !text-secondary' : ''}`}
+                  className={`btn-icon btn-icon-sm btn-icon-outline w-7 ${isMuted ? '!text-error' : ''}`}
                 >
                   <span className="material-symbols-outlined text-[14px]">{isMuted ? 'volume_off' : 'volume_up'}</span>
                 </button>
@@ -1195,10 +1245,10 @@ export default function PreviewLivePanel({
           {(
             <div className={ROW}>
               {!multiChannel && (
-                <span className="text-[12px] text-on-surface-variant truncate min-w-0" title={itemName(liveItem)}>{itemName(liveItem)}</span>
+                <span className="text-[13px] font-semibold text-on-surface truncate min-w-0" title={itemName(liveItem)}>{itemName(liveItem)}</span>
               )}
               {multiChannel && (
-                <div className="flex items-center gap-xs flex-1 min-w-0 overflow-x-auto custom-scrollbar pb-[2px]">
+                <OutputStrip selected={liveChannelIdx}>
                   {allChannels.map((ch, idx) => {
                     const isSelected = idx === liveChannelIdx;
                     const isNdi = ch.type === 'ndi';
@@ -1219,20 +1269,19 @@ export default function PreviewLivePanel({
                         )}
                         <span className="truncate max-w-[80px]">{ch.name}</span>
                         {isNdi && (
-                          <span className={`text-[11px] ${isSelected ? 'text-primary/60' : 'text-on-surface-variant/70'}`}>NDI</span>
+                          <span className={`text-[11px] ${isSelected ? 'text-white/85' : 'text-on-surface-variant'}`}>NDI</span>
                         )}
                       </button>
                     );
                   })}
-                </div>
+                </OutputStrip>
               )}
               <div className="flex items-center gap-xs shrink-0 ml-auto">
+                <TextFitButton fit={textFit} disabled={selectedTemplate !== 'fullscreen'} />
                 {onToggleBareArmed && (
                   <button
                     onClick={onToggleBareArmed}
-                    title={bareArmed
-                      ? `The bare GO and Clear (Esc) keys are on. ${MOD_GO} and ${MOD_CLEAR} work either way. Click to turn the bare keys off.`
-                      : `The bare GO and Clear (Esc) keys are off, so a stray keystroke can't send or clear. Use ${MOD_GO} (GO) and ${MOD_CLEAR} (Clear), or the buttons. Space, the arrows and Logo still work. Click to turn them on.`}
+                    title={bareArmed ? 'G sends, Esc clears' : `Use ${MOD_GO} to send, ${MOD_CLEAR} to clear`}
                     className={`btn btn-xs btn-toggle btn-toggle-outline ${bareArmed ? 'is-on-go' : ''}`}
                   >
                     <span className="material-symbols-outlined text-[14px]">bolt</span>
@@ -1242,9 +1291,7 @@ export default function PreviewLivePanel({
                 {onToggleJumpArmed && (
                   <button
                     onClick={onToggleJumpArmed}
-                    title={liveSlides.length > 1
-                      ? 'Q, W, E… jump straight to a slide of the live item. Click to turn on or off.'
-                      : 'Q, W, E… jump straight to a slide of the live item. Works once a song with several slides is live. Click to turn on or off.'}
+                    title={'Q, W, E… jump to a live slide'}
                     className={`btn btn-xs btn-toggle btn-toggle-outline ${jumpArmed ? 'is-on-go' : ''}`}
                   >
                     <span className="material-symbols-outlined text-[14px]">keyboard</span>
@@ -1273,11 +1320,7 @@ export default function PreviewLivePanel({
                 variant="live"
                 jumpKeys={jumpKeys}
               />
-            ) : (
-              <div className="flex items-center justify-center h-full text-label-sm font-label-sm text-on-surface-variant/70">
-                Nothing live
-              </div>
-            )}
+            ) : null}
           </div>
           {/* What the next Space does from the last slide (audit S3). A stop (video,
               YouTube, live input) reads in the GO colour: that item needs GO. */}

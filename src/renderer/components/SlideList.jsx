@@ -9,17 +9,17 @@ export default function SlideList({ slides, activeIdx, onSelect, onDoubleClick, 
 
   const containerRef = useRef(null);
 
-  // Scroll the active slide into view whenever activeIdx changes.
-  // block:'nearest' is unobtrusive — no-op when the slide is already visible.
+  // Scroll the active slide into view whenever activeIdx changes. 'nearest' is a no-op when it
+  // is already visible; a slide taller than the list shows its first lines, not its last.
   useEffect(() => {
     if (activeIdx == null || activeIdx < 0) return;
-    containerRef.current
-      ?.querySelector(`[data-idx="${activeIdx}"]`)
-      ?.scrollIntoView({ block: 'nearest' });
+    const el = containerRef.current?.querySelector(`[data-idx="${activeIdx}"]`);
+    const room = containerRef.current?.parentElement?.clientHeight ?? 0;
+    el?.scrollIntoView({ block: el.offsetHeight > room ? 'start' : 'nearest' });
   }, [activeIdx]);
 
   return (
-    <div ref={containerRef} className="flex flex-col gap-sm p-sm">
+    <div ref={containerRef} className="flex flex-col gap-xs">
       {slides.map((slide, idx) => {
         const label = slide._labelAbbr ?? computed[idx];
         const isActive = idx === activeIdx;
@@ -32,36 +32,22 @@ export default function SlideList({ slides, activeIdx, onSelect, onDoubleClick, 
             data-idx={idx}
             onClick={() => onSelect(idx)}
             onDoubleClick={onDoubleClick ? () => onDoubleClick(idx) : undefined}
-            className={`shrink-0 px-md py-sm rounded-lg text-left w-full cursor-pointer transition-colors border ${
-              isActive
-                ? isPreview
-                  ? 'bg-primary-container/25 border-primary/70'
-                  : 'bg-secondary-container/25 border-secondary/70'
-                : 'bg-surface-container border-outline-variant/20 hover:border-outline-variant/60'
-            }`}
+            className={`slide-card ${isActive ? (isPreview ? 'slide-card-preview' : 'slide-card-live') : ''}`}
           >
-            <p className={`text-[11px] font-label-sm mb-xs flex items-center gap-1 ${
-              isActive ? (isPreview ? 'text-primary' : 'text-secondary') : 'text-on-surface-variant'
-            }`}>
+            <p className={`text-[11px] font-semibold mb-[2px] flex items-center gap-1 ${isActive ? 'text-white' : 'text-on-surface-variant'}`}>
               <span>{label}</span>
               {slide._partCount > 1 && (
-                <span className="text-on-surface-variant/60 tabular-nums normal-case tracking-normal">
+                <span className="opacity-70 tabular-nums">
                   {slide._partIndex + 1}/{slide._partCount}
                 </span>
               )}
               {jumpKey && (
-                <span className={`ml-auto inline-flex items-center justify-center min-w-[14px] h-[14px] px-[3px] rounded-sm text-[11px] font-mono font-bold leading-none border ${
-                  isActive
-                    ? (isPreview
-                        ? 'border-primary/50 text-primary bg-primary-container/20'
-                        : 'border-secondary/50 text-secondary bg-secondary-container/20')
-                    : 'border-outline-variant/40 text-on-surface-variant/70'
-                }`}>
+                <span className="ml-auto inline-flex items-center justify-center min-w-[18px] h-[18px] px-[3px] rounded text-[11px] font-semibold leading-none bg-black/35 text-white">
                   {jumpKey.toUpperCase()}
                 </span>
               )}
             </p>
-            <p className={`text-[14px] leading-snug whitespace-pre-wrap ${isActive ? 'text-on-surface' : 'text-on-surface-variant'}`}>
+            <p className={`text-[12px] leading-snug whitespace-pre-wrap ${isActive ? 'text-white' : 'text-on-surface'}`}>
               {slide.content}
             </p>
           </button>

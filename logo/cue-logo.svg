@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="80 88 848 848" role="img" aria-label="Cue">
+  <linearGradient id="cue" gradientUnits="userSpaceOnUse" x1="0" y1="86" x2="0" y2="938">
+    <stop stop-color="#3fb4ff"/>
+    <stop offset="1" stop-color="#1560ea"/>
+  </linearGradient>
+  <g fill="none" stroke="url(#cue)">
+    <path stroke-width="96" d="M828 296A361 378 0 1 0 828 728"/>
+    <path stroke-width="81" stroke-linejoin="round" d="M480 293L847 512L480 731Z"/>
+  </g>
+</svg>

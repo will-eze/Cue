@@ -11,10 +11,10 @@ import { useFocusTrap } from '../utils/useFocusTrap';
 // not hand-building: set the live output up the way you want, then snapshot it.
 
 const PROGRAM_OPTS = [
-  { id: 'none',    label: 'Leave',   icon: 'remove',        hint: 'Program layer untouched' },
-  { id: 'content', label: 'Content', icon: 'subtitles',     hint: 'Show the live slide (logo off)' },
-  { id: 'clear',   label: 'Clear',   icon: 'block',         hint: 'Blank the text, keep background' },
-  { id: 'logo',    label: 'Logo',    icon: 'image',         hint: 'Show the logo bug' },
+  { id: 'none',    label: 'Leave',   icon: 'remove' },
+  { id: 'content', label: 'Content', icon: 'subtitles' },
+  { id: 'clear',   label: 'Clear',   icon: 'block' },
+  { id: 'logo',    label: 'Logo',    icon: 'image' },
 ];
 const AUDIO_OPTS = [
   { id: 'leave',  label: 'Leave',  icon: 'remove' },
@@ -78,7 +78,7 @@ export default function ScenesPanel() {
       <div className="flex items-center gap-sm px-md h-11 border-b border-outline-variant/30 shrink-0">
         <span className="material-symbols-outlined text-[18px] text-primary shrink-0">bolt</span>
         <span className="text-label-sm font-label-sm text-on-surface-variant shrink-0">Scenes</span>
-        <span className="text-[11px] font-mono text-on-surface-variant/60 normal-case tracking-normal ml-xs min-w-0 truncate">one-press output state recall</span>
+        <span className="text-[11px] font-mono text-on-surface-variant/80 normal-case tracking-normal ml-xs min-w-0 truncate">one-press output state recall</span>
         <button onClick={() => setEditor({})}
           className="btn btn-sm btn-primary ml-auto shrink-0">
           <span className="material-symbols-outlined text-[14px]">add</span> New Scene
@@ -87,13 +87,9 @@ export default function ScenesPanel() {
 
       <div className="flex-1 overflow-y-auto custom-scrollbar p-md min-h-0">
         {scenes.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-xl gap-sm text-on-surface-variant/70">
+          <div className="flex flex-col items-center justify-center py-xl gap-sm text-on-surface-variant/80">
             <span className="material-symbols-outlined text-4xl">bolt</span>
             <span className="text-label-sm font-label-sm">No scenes yet</span>
-            <span className="text-body-md text-on-surface-variant/60 max-w-[420px] text-center">
-              Set the live output the way you want (lower-third, ticker, logo, mute), then capture it
-              into a scene and bind a number key for instant recall.
-            </span>
             <button onClick={() => setEditor({})} className="text-label-sm font-label-sm text-primary hover:underline cursor-pointer">Create one</button>
           </div>
         ) : (
@@ -129,22 +125,22 @@ function SceneCard({ scene, onTake, onEdit, onDelete }) {
         <div className="flex items-center gap-xs opacity-0 group-hover:opacity-100 transition-opacity">
           {confirmingDelete ? (
             <>
-              <span className="text-[11px] font-mono text-error shrink-0">Delete?</span>
+              <span className="text-[11px] font-mono text-danger shrink-0">Delete?</span>
               <button
                 onClick={() => { setConfirmingDelete(false); onDelete(); }}
                 className="btn btn-xs btn-danger"
-              >Yes</button>
+              >Delete</button>
               <button
                 onClick={() => setConfirmingDelete(false)}
-                className="text-[11px] font-mono text-on-surface-variant hover:text-on-surface cursor-pointer transition-colors"
-              >No</button>
+                className="btn btn-xs btn-ghost"
+              >Cancel</button>
             </>
           ) : (
             <>
               <button aria-label="Edit" onClick={onEdit} title="Edit" className="btn-icon btn-icon-sm">
                 <span className="material-symbols-outlined text-[15px]">edit</span>
               </button>
-              <button aria-label="Delete" onClick={() => setConfirmingDelete(true)} title="Delete" className="btn-icon btn-icon-sm btn-icon-danger">
+              <button aria-label="Delete" onClick={() => setConfirmingDelete(true)} title="Delete" className="btn-icon btn-icon-danger btn-icon-sm">
                 <span className="material-symbols-outlined text-[15px]">delete</span>
               </button>
             </>
@@ -165,7 +161,7 @@ function SceneCard({ scene, onTake, onEdit, onDelete }) {
           </span>
         )}
         {chips && chips.length === 0 && (
-          <span className="px-sm py-[2px] rounded bg-surface-container-high text-on-surface-variant/70 text-[11px] font-label-sm">Hide all graphics</span>
+          <span className="px-sm py-[2px] rounded bg-surface-container-high text-on-surface-variant/80 text-[11px] font-label-sm">Hide all graphics</span>
         )}
         {chips && chips.map((c) => (
           <span key={c.key} className="flex items-center gap-xs px-sm py-[2px] rounded bg-tertiary/10 border border-tertiary/30 text-tertiary text-[11px] font-label-sm max-w-full">
@@ -174,7 +170,7 @@ function SceneCard({ scene, onTake, onEdit, onDelete }) {
           </span>
         ))}
         {!chips && program.id === 'none' && audio === 'leave' && (
-          <span className="px-sm py-[2px] rounded text-on-surface-variant/60 text-[11px] font-label-sm">Empty scene</span>
+          <span className="px-sm py-[2px] rounded text-on-surface-variant/80 text-[11px] font-label-sm">Empty scene</span>
         )}
       </div>
 
@@ -261,7 +257,7 @@ function SceneEditor({ scene, onClose, onSaved }) {
         <div className="flex items-center gap-sm px-lg h-12 border-b border-outline-variant/30 shrink-0">
           <span className="material-symbols-outlined text-[18px] text-primary">bolt</span>
           <span className="text-label-md font-label-sm text-on-surface">{scene ? 'Edit Scene' : 'New Scene'}</span>
-          <button onClick={onClose} title="Close" aria-label="Close" className="ml-auto text-on-surface-variant/60 hover:text-on-surface cursor-pointer">
+          <button onClick={onClose} title="Close" aria-label="Close" className="btn-icon ml-auto">
             <span className="material-symbols-outlined text-[18px]">close</span>
           </button>
         </div>
@@ -274,8 +270,8 @@ function SceneEditor({ scene, onClose, onSaved }) {
               <span className="material-symbols-outlined text-[18px]">photo_camera</span>
               <span className="text-label-sm font-label-sm font-bold">Capture current output</span>
             </button>
-            <div className="text-[12px] font-mono text-on-surface-variant/60">
-              {captured ? <span className="text-tertiary">Snapshotted the live output state.</span> : 'Replaces this scene with a snapshot of the current live overlay, program layer, and audio state.'}
+            <div className="text-[12px] font-mono text-on-surface-variant/80">
+              {captured ? <span className="text-tertiary">Captured</span> : 'Replaces this scene with a snapshot of the current live overlay, program layer, and audio state.'}
             </div>
           </div>
 
@@ -313,7 +309,7 @@ function SceneEditor({ scene, onClose, onSaved }) {
                   {hotkey && (
                     <span
                       onClick={(e) => { e.stopPropagation(); setHotkey(''); }}
-                      className="ml-xs text-[12px] text-on-surface-variant/60 hover:text-error cursor-pointer"
+                      className="ml-xs text-[12px] text-on-surface-variant/80 hover:text-on-surface cursor-pointer"
                       title="Clear hotkey"
                     >✕</span>
                   )}
@@ -326,7 +322,6 @@ function SceneEditor({ scene, onClose, onSaved }) {
           <div className="flex flex-col gap-xs">
             <span className="text-label-sm font-label-sm text-on-surface-variant">Program layer</span>
             <Segmented opts={PROGRAM_OPTS} value={program} onChange={setProgram} />
-            <span className="text-[12px] font-mono text-on-surface-variant/60">{PROGRAM_OPTS.find((p) => p.id === program)?.hint}</span>
           </div>
 
           {/* Audio */}
@@ -345,9 +340,9 @@ function SceneEditor({ scene, onClose, onSaved }) {
             {manageOverlay && (
               <div className="rounded-lg border border-outline-variant/30 bg-surface-container p-md flex flex-wrap gap-xs min-h-[2.6rem] items-center">
                 {!chips ? (
-                  <span className="text-[12px] font-mono text-on-surface-variant/60">Capture the live output to snapshot graphics, or save now to recall an empty overlay (hide all).</span>
+                  <span className="text-[12px] font-mono text-on-surface-variant/80">Hides all graphics until you capture</span>
                 ) : chips.length === 0 ? (
-                  <span className="px-sm py-[2px] rounded bg-surface-container-high text-on-surface-variant/70 text-[11px] font-label-sm">Hide all graphics</span>
+                  <span className="px-sm py-[2px] rounded bg-surface-container-high text-on-surface-variant/80 text-[11px] font-label-sm">Hide all graphics</span>
                 ) : chips.map((c) => (
                   <span key={c.key} className="flex items-center gap-xs px-sm py-[2px] rounded bg-tertiary/10 border border-tertiary/30 text-tertiary text-[11px] font-label-sm max-w-full">
                     <span className="truncate">{KIND_LABEL[c.kind]}</span><span className="opacity-60">· {TARGET_LABEL[c.dest]}</span>
@@ -365,7 +360,7 @@ function SceneEditor({ scene, onClose, onSaved }) {
               className="btn btn-sm btn-secondary">
               <span className="material-symbols-outlined text-[14px]">play_arrow</span> Test
             </button>
-            <span className="text-[11px] font-mono text-on-surface-variant/60 px-xs">Updates live output</span>
+            <span className="text-[11px] font-mono text-on-surface-variant/80 px-xs">Updates live output</span>
           </div>
           <button onClick={onClose} className="btn btn-ghost ml-auto">Cancel</button>
           <button onClick={save} disabled={!name.trim()}

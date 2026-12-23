@@ -49,5 +49,10 @@ const ok = (label, cond) => { if (cond) pass++; else { fail++; console.error(`âœ
   ok('verse content preserved', res.sections.some((s) => /Line one/.test(s.content)));
 }
 
+{
+  const t = extractGeneric('<html><body><div class="post-content"><p>This hymn has been loved by churches for many years, and in this post we share the full words so that your choir can learn it before Sunday morning.</p><p>Verse 1<br>Line one here<br>Line two here</p><p>Chorus<br>Sing it out<br>Sing it loud</p></div></body></html>');
+  ok('blog introduction is not lyrics', !/churches/.test(t) && /^Verse 1/.test(t));
+}
+
 console.log(`\nsong-scrape: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

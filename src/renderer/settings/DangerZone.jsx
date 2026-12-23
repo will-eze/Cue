@@ -15,10 +15,10 @@ function ConfirmButton({ label, confirmLabel = 'Yes, delete', disabled = false, 
   if (confirming) {
     return (
       <div className="flex items-center gap-sm flex-wrap">
-        <span className="text-label-sm font-label-sm text-error whitespace-nowrap">Are you sure?</span>
+        <span className="text-label-sm font-label-sm text-secondary whitespace-nowrap">Are you sure?</span>
         <button
           onClick={handleConfirm}
-          className="btn btn-sm btn-danger-solid"
+          className="btn btn-sm btn-air"
         >
           {confirmLabel}
         </button>
@@ -75,10 +75,7 @@ export default function DangerZone({ activeServiceId, onRundownCleared, onRundow
     const name = services.find((s) => s.id === serviceId)?.title || 'Rundown';
     if (!items.length) { toast.info(`"${name}" is already empty`); return; }
     // Snapshot (in order) so the clear can be undone by re-adding every item.
-    const snapshot = items.map((it) => ({
-      item_type: it.item_type, ref_id: it.ref_id ?? null,
-      content: it.content ?? null, background_override_id: it.background_override_id ?? null,
-    }));
+    const snapshot = items;
     for (const item of items) await window.cue.services.removeItem(item.id);
     onRundownCleared?.(serviceId);
     toast.show({
@@ -98,10 +95,7 @@ export default function DangerZone({ activeServiceId, onRundownCleared, onRundow
     const name = svc?.title || 'Rundown';
     // Snapshot items before deletion so we can undo.
     const full = await window.cue.services.get(deletedId);
-    const snapshot = (full?.items || []).map((it) => ({
-      item_type: it.item_type, ref_id: it.ref_id ?? null,
-      content: it.content ?? null, background_override_id: it.background_override_id ?? null,
-    }));
+    const snapshot = full?.items || [];
     await window.cue.services.delete(deletedId);
     onRundownDeleted?.(deletedId);
     loadServices();
@@ -111,7 +105,7 @@ export default function DangerZone({ activeServiceId, onRundownCleared, onRundow
       action: {
         label: 'Undo',
         onClick: async () => {
-          const newId = await window.cue.services.create({ title: name, date: svc?.date || new Date().toISOString().split('T')[0] });
+          const newId = await window.cue.services.create({ title: name, date: svc?.date || new Date().toISOString().split('T')[0], notes: svc?.notes, theme_id: svc?.theme_id });
           if (snapshot.length) await window.cue.services.addItems(newId, snapshot);
           onRundownRestored?.(newId);
           loadServices();
@@ -143,9 +137,9 @@ export default function DangerZone({ activeServiceId, onRundownCleared, onRundow
 
   return (
     <section className="space-y-md">
-      <h2 className="text-headline-md font-semibold text-error flex items-center gap-sm">
+      <h2 className="text-headline-md font-semibold text-secondary flex items-center gap-sm">
         <span
-          className="material-symbols-outlined text-error"
+          className="material-symbols-outlined text-secondary"
           style={{ fontVariationSettings: "'FILL' 1" }}
         >
           warning
@@ -153,15 +147,13 @@ export default function DangerZone({ activeServiceId, onRundownCleared, onRundow
         Danger Zone
       </h2>
 
-      <div className="bg-surface-container rounded-xl border border-error/30">
+      <div className="bg-surface-container rounded-xl border border-secondary/30">
 
         {/* Clear rundown items */}
         <div className="flex items-center gap-md px-lg py-md border-b border-outline-variant/20">
           <div className="flex-1 min-w-0">
             <p className="text-body-sm font-semibold text-on-surface">Clear rundown</p>
-            <p className="text-body-sm text-on-surface-variant/70 mt-[2px]">
-              Remove all items from a rundown. The rundown itself is kept; songs remain in the library.
-            </p>
+            <p className="text-body-sm text-on-surface-variant/70 mt-[2px]">Songs stay in the library</p>
             {noRundowns ? (
               <span className="text-label-sm font-label-sm text-on-surface-variant italic mt-xs block">No rundowns</span>
             ) : (
@@ -182,9 +174,7 @@ export default function DangerZone({ activeServiceId, onRundownCleared, onRundow
         <div className="flex items-center gap-md px-lg py-md border-b border-outline-variant/20">
           <div className="flex-1 min-w-0">
             <p className="text-body-sm font-semibold text-on-surface">Delete rundown</p>
-            <p className="text-body-sm text-on-surface-variant/70 mt-[2px]">
-              Permanently delete a rundown and all its items. Songs remain in the library.
-            </p>
+            <p className="text-body-sm text-on-surface-variant/70 mt-[2px]">Songs stay in the library</p>
             {noRundowns ? (
               <span className="text-label-sm font-label-sm text-on-surface-variant italic mt-xs block">No rundowns</span>
             ) : (
@@ -205,9 +195,7 @@ export default function DangerZone({ activeServiceId, onRundownCleared, onRundow
         <div className="flex items-center gap-md px-lg py-md border-b border-outline-variant/20">
           <div className="flex-1 min-w-0">
             <p className="text-body-sm font-semibold text-on-surface">Clear song library</p>
-            <p className="text-body-sm text-on-surface-variant/70 mt-[2px]">
-              Permanently delete every song and all their sections. Also removes songs from all rundowns. Cannot be undone.
-            </p>
+            <p className="text-body-sm text-on-surface-variant/70 mt-[2px]">Every song, including those in rundowns. Can’t be undone.</p>
           </div>
           <ConfirmButton
             label="Clear library"
@@ -220,9 +208,7 @@ export default function DangerZone({ activeServiceId, onRundownCleared, onRundow
         <div className="flex items-center gap-md px-lg py-md">
           <div className="flex-1 min-w-0">
             <p className="text-body-sm font-semibold text-on-surface">Clear media library</p>
-            <p className="text-body-sm text-on-surface-variant/70 mt-[2px]">
-              Permanently delete every imported image, video and audio file. Backgrounds and logos that used them are reset to none. Cannot be undone.
-            </p>
+            <p className="text-body-sm text-on-surface-variant/70 mt-[2px]">Every image, video and audio file. Can’t be undone.</p>
           </div>
           <ConfirmButton
             label="Clear media"
@@ -234,14 +220,11 @@ export default function DangerZone({ activeServiceId, onRundownCleared, onRundow
       </div>
 
       {/* Reset to defaults — most destructive, in its own emphasised card. */}
-      <div className="bg-error-container/20 rounded-xl border border-error/50">
+      <div className="bg-secondary-container/20 rounded-xl border border-secondary/50">
         <div className="flex items-center gap-md px-lg py-md">
           <div className="flex-1 min-w-0">
-            <p className="text-body-sm font-bold text-error">Reset app to defaults</p>
-            <p className="text-body-sm text-on-surface-variant/70 mt-[2px]">
-              Erase <span className="font-semibold text-on-surface">everything</span> — songs, rundowns, media, themes, graphics,
-              channels, bibles and all settings — and restart Cue as a fresh install. This cannot be undone.
-            </p>
+            <p className="text-body-sm font-bold text-secondary">Reset app to defaults</p>
+            <p className="text-body-sm text-on-surface-variant/70 mt-[2px]">Songs, rundowns, media, themes, graphics, channels, Bibles and settings. Can’t be undone.</p>
           </div>
           <ConfirmButton
             label="Reset app"

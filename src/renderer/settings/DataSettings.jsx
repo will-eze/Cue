@@ -58,10 +58,6 @@ export default function DataSettings() {
           <span className="material-symbols-outlined text-primary" style={{ fontVariationSettings: "'FILL' 1" }}>database</span>
           Data
         </h2>
-        <p className="text-body-sm text-on-surface-variant mt-xs">
-          Back up everything — songs, rundowns, themes, settings and all media — to a single
-          <span className="font-label-sm"> .cuebackup</span> file, and restore it on any machine.
-        </p>
       </div>
 
       <div className="bg-surface-container rounded-xl border border-outline-variant/30">
@@ -69,9 +65,7 @@ export default function DataSettings() {
         <div className="flex items-center gap-md px-lg py-md border-b border-outline-variant/20">
           <div className="flex-1 min-w-0">
             <p className="text-body-sm font-semibold text-on-surface">Export backup</p>
-            <p className="text-body-sm text-on-surface-variant/70 mt-[2px]">
-              Save a complete snapshot of the database and media ({formatBytes(diskUsage)} of media).
-            </p>
+            <p className="text-body-sm text-on-surface-variant/70 mt-[2px]">Everything, including {formatBytes(diskUsage)} of media</p>
           </div>
           <button
             onClick={handleExport}
@@ -86,14 +80,11 @@ export default function DataSettings() {
         <div className="flex items-center gap-md px-lg py-md">
           <div className="flex-1 min-w-0">
             <p className="text-body-sm font-semibold text-on-surface">Restore backup</p>
-            <p className="text-body-sm text-on-surface-variant/70 mt-[2px]">
-              Replace the current database and media with a backup file. This overwrites everything
-              and relaunches Cue. Cannot be undone.
-            </p>
+            <p className="text-body-sm text-on-surface-variant/70 mt-[2px]">Replaces everything in Cue, then restarts. Can’t be undone.</p>
           </div>
           {confirming ? (
             <div className="flex items-center gap-sm flex-wrap">
-              <span className="text-label-sm font-label-sm text-error whitespace-nowrap">Overwrite all?</span>
+              <span className="text-label-sm font-label-sm text-danger whitespace-nowrap">Overwrite all?</span>
               <button
                 onClick={handleRestore}
                 className="btn btn-sm btn-danger-solid"

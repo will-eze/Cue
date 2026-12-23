@@ -22,7 +22,7 @@ export function backgroundSummary(item) {
   return o ? (o.filename || 'Custom') : 'From theme';
 }
 export function themeSummary(item, themes = []) {
-  if (!item?.theme_override_id) return 'Rundown theme';
+  if (!item?.theme_override_id) return 'Same as rundown';
   const t = (themes || []).find((x) => x.id === item.theme_override_id);
   return t ? t.name : 'Custom';
 }

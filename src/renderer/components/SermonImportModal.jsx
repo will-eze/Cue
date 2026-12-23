@@ -47,15 +47,14 @@ export default function SermonImportModal({ onClose, onDone }) {
     if (res.canceled || !res.filePaths?.[0]) return;
     const p = res.filePaths[0];
     setFilePath(p);
-    if (!title.trim()) setTitle(baseName(p));
-  }, [title]);
+  }, []);
 
   async function generate() {
     if (!filePath) return;
     const ext = (filePath.split('.').pop() || '').toLowerCase();
     setError('');
     try {
-      let payload = { title: title.trim(), themeId: themeId || null };
+      let payload = { title: title.trim(), fileName: baseName(filePath), themeId: themeId || null };
       if (ext === 'pdf') {
         // Reuse the PowerPoint import's PDF reader (returns the file bytes for a
         // .pdf), then extract text in the renderer.
@@ -104,7 +103,7 @@ export default function SermonImportModal({ onClose, onDone }) {
           <span className="material-symbols-outlined text-primary">menu_book</span>
           <span className="text-label-sm font-label-sm text-on-surface">Sermon to Slides</span>
           {!busy && (
-            <button onClick={onClose} title="Close" aria-label="Close" className="ml-auto text-on-surface-variant hover:text-on-surface transition-colors">
+            <button onClick={onClose} title="Close" aria-label="Close" className="btn-icon ml-auto">
               <span className="material-symbols-outlined text-[18px]">close</span>
             </button>
           )}
@@ -126,7 +125,7 @@ export default function SermonImportModal({ onClose, onDone }) {
               {/* Title */}
               <label className="flex flex-col gap-[2px]">
                 <span className="text-label-sm font-label-sm text-on-surface-variant">Presentation title</span>
-                <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Sermon title"
+                <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Taken from the document"
                   className="bg-surface-container-lowest border border-outline-variant/30 rounded px-sm py-1 text-body-md text-on-surface focus:outline-none focus:border-primary" />
               </label>
 
@@ -140,10 +139,7 @@ export default function SermonImportModal({ onClose, onDone }) {
                 </select>
               </label>
 
-              <p className="text-label-sm font-label-sm text-on-surface-variant tracking-normal normal-case leading-snug">
-                Cue detects your headings/points and any scripture references (e.g. “John 3:16”), and builds a title slide,
-                a slide per point, and scripture slides with the full verse text. You can fine-tune everything in the editor afterwards.
-              </p>
+              <p className="text-label-sm font-label-sm text-on-surface-variant tracking-normal normal-case leading-snug">A title slide, a slide per point, and every verse in full</p>
 
               {error && <p className="text-label-sm font-label-sm text-error">{error}</p>}
 

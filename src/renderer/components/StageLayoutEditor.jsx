@@ -226,7 +226,7 @@ export default function StageLayoutEditor({ value, onChange }) {
             {/* Alignment guides (only while dragging) */}
             <SnapGuides guides={guides} />
             {elements.length === 0 && (
-              <div className="absolute inset-0 flex items-center justify-center text-on-surface-variant/60 text-label-sm">No elements — add one or pick a layout</div>
+              <div className="absolute inset-0 flex items-center justify-center text-on-surface-variant/60 text-label-sm">No elements</div>
             )}
           </div>
         </div>
@@ -235,7 +235,7 @@ export default function StageLayoutEditor({ value, onChange }) {
       {/* Inspector */}
       <div className="w-[280px] shrink-0 border-l border-outline-variant/30 pl-md overflow-y-auto custom-scrollbar">
         {!selEl ? (
-          <p className="text-body-sm text-on-surface-variant/60 mt-sm">Select an element to edit its position and appearance, or add one.</p>
+          <p className="text-body-sm text-on-surface-variant/60 mt-sm">Nothing selected</p>
         ) : (
           <Inspector el={selEl} patch={(p) => patchEl(selEl.id, p)} onRemove={() => removeEl(selEl.id)} />
         )}
@@ -332,7 +332,7 @@ function Inspector({ el, patch, onRemove }) {
       <div className="flex items-center gap-xs">
         <span className="material-symbols-outlined text-[18px] text-primary">{meta.icon}</span>
         <span className="text-label-md font-label-md font-bold flex-1">{meta.label}</span>
-        <button onClick={onRemove} title="Remove element" className="text-error/80 hover:text-error cursor-pointer">
+        <button onClick={onRemove} title="Remove element" className="text-danger/80 hover:text-on-surface cursor-pointer">
           <span className="material-symbols-outlined text-[18px]">delete</span>
         </button>
       </div>

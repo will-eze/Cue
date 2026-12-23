@@ -1,19 +1,12 @@
-// Song import — parses external song files into Cue's section model.
-//
-// Supported formats (auto-detected per file):
-//   • OpenLyrics XML  — the de-facto open standard (OpenLP and others export it).
-//   • ChordPro         — {directives} + inline [Chord] tokens.
-//   • Plain text       — header-delimited (Verse 1 / Chorus / [Bridge] …) or
-//                        blank-line-delimited blocks.
-//
-// One file = one song. Parsing is pure (no DB writes) so the renderer can show a
-// preview/confirm step before committing. XML is parsed with regex to match the
-// project convention in db/bible-import.js (no XML dependency in the tree).
+// Song import: EasyWorship libraries (here) and single song files (song-formats.js), into
+// Cue's section model. Parsing never writes, so the renderer can show a preview first.
 
 import fs from 'fs';
 import path from 'path';
 import Database from 'better-sqlite3';
 import { parseLyrics } from '../../shared/lyrics-parse.js';
+import { rtfToRich } from './rtf.js';
+import { parseSongFile } from './song-formats.js';
 
 // The only section types song_sections.type allows (schema CHECK constraint).
 const ALLOWED_TYPES = new Set(['verse', 'chorus', 'refrain', 'bridge', 'pre-chorus', 'tag', 'intro', 'outro']);
@@ -24,277 +17,7 @@ const ALLOWED_TYPES = new Set(['verse', 'chorus', 'refrain', 'bridge', 'pre-chor
 // song FTS index and the lyric matchers.
 const SLIDE_BREAK = '⁂';
 
-function decodeEntities(s) {
-  return String(s ?? '')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
-    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(parseInt(d, 10)))
-    .replace(/&amp;/g, '&'); // ampersand last so it doesn't double-decode
-}
-
-function stripTags(s) {
-  return String(s ?? '').replace(/<[^>]+>/g, '');
-}
-
-// ── OpenLyrics ───────────────────────────────────────────────────────────────
-
-// Verse name attribute → Cue section type. OpenLyrics uses single-letter codes
-// (v1, c, b, p, e…) optionally suffixed with numbers/letters.
-function openLyricsType(name) {
-  const n = String(name || '').toLowerCase();
-  if (n.startsWith('c')) return 'chorus';
-  if (n.startsWith('p')) return 'pre-chorus';
-  if (n.startsWith('b')) return 'bridge';
-  if (n.startsWith('r')) return 'refrain';
-  if (n.startsWith('i')) return 'intro';
-  if (n.startsWith('e') || n.startsWith('o')) return 'outro';
-  if (n.startsWith('t')) return 'tag';
-  return 'verse';
-}
-
-// <lines> body → plain text. <br/> become newlines; chords/comments/tags dropped.
-function openLyricsLines(xml) {
-  return decodeEntities(
-    xml
-      .replace(/<br\s*\/?>/gi, '\n')
-      .replace(/<\/line>/gi, '\n')              // legacy <line> form
-      .replace(/<comment\b[\s\S]*?<\/comment>/gi, '')
-      .replace(/<[^>]+>/g, '')                  // chord, tag, etc.
-  ).replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
-}
-
-function parseOpenLyrics(raw, fallbackTitle) {
-  const propsM = /<properties\b[\s\S]*?<\/properties>/i.exec(raw);
-  const props = propsM ? propsM[0] : '';
-
-  const titleM = /<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(props);
-  const title = titleM ? decodeEntities(stripTags(titleM[1])).trim() : '';
-
-  const authors = [];
-  const authRe = /<author\b[^>]*>([\s\S]*?)<\/author>/gi;
-  let am;
-  while ((am = authRe.exec(props))) {
-    const a = decodeEntities(stripTags(am[1])).trim();
-    if (a) authors.push(a);
-  }
-
-  const copyM = /<copyright\b[^>]*>([\s\S]*?)<\/copyright>/i.exec(props);
-  let copyright = copyM ? decodeEntities(stripTags(copyM[1])).trim() : '';
-  const ccliM = /<ccliNo\b[^>]*>([\s\S]*?)<\/ccliNo>/i.exec(props);
-  if (ccliM) {
-    const c = decodeEntities(stripTags(ccliM[1])).trim();
-    if (c) copyright = (copyright ? copyright + ' · ' : '') + 'CCLI ' + c;
-  }
-
-  const lyricsM = /<lyrics\b[\s\S]*?<\/lyrics>/i.exec(raw);
-  const lyrics = lyricsM ? lyricsM[0] : raw;
-
-  const sections = [];
-  const verseRe = /<verse\b([^>]*)>([\s\S]*?)<\/verse>/gi;
-  let vm;
-  while ((vm = verseRe.exec(lyrics))) {
-    const nameM = /name\s*=\s*"([^"]*)"/i.exec(vm[1]);
-    const type = openLyricsType(nameM ? nameM[1] : 'v');
-    const linesRe = /<lines\b[^>]*>([\s\S]*?)<\/lines>/gi;
-    const chunks = [];
-    let lm;
-    while ((lm = linesRe.exec(vm[2]))) chunks.push(openLyricsLines(lm[1]));
-    let content = chunks.filter(Boolean).join('\n\n');
-    if (!content) content = openLyricsLines(vm[2]); // no <lines> wrapper
-    if (content.trim()) sections.push({ type, content: content.trim() });
-  }
-
-  if (!sections.length) throw new Error('No verses found in OpenLyrics file.');
-  return {
-    title: title || fallbackTitle,
-    author: authors.join(', ') || null,
-    copyright: copyright || null,
-    sections,
-  };
-}
-
-// ── Plain text / ChordPro ─────────────────────────────────────────────────────
-
-// A guitar-chord token in square brackets, e.g. [C] [G7] [Am] [D/F#] [Bbmaj7].
-// Deliberately NOT matching section headers like [Chorus] / [Verse 1] / [Bridge]
-// (those start with a non-chord letter or have trailing words), so headers survive.
-const CHORD_RE = /\[[A-G][#b]?(?:maj|min|sus|dim|aug|add|m|M)?\d*(?:\/[A-G][#b]?)?\]/g;
-
-// Header / blank-line section parser — the shared lyrics parser
-// (src/shared/lyrics-parse.js) so file import, Song Editor → Paste, the web
-// scraper and the set-list "create from paste" flow all split identically. It
-// drops singer names glued to headers ("Verse 1 — Mary"), voice-part directive
-// lines ("All", "Men:"), chord-only lines and CCLI footers, and folds a chorus
-// written out twice (or a bare "Repeat Chorus") into `arrangement` instead of a
-// duplicate section. Returns { sections, arrangement, … }.
-function parseSections(rawText, opts) {
-  return parseLyrics(rawText, opts);
-}
-
-function parseTextOrChordPro(raw, fallbackTitle) {
-  let title = '', author = '', copyright = '', ccli = '';
-  const dirRe = /^\s*\{\s*([a-z_]+)\s*:?\s*([\s\S]*?)\s*\}\s*$/i;
-  const out = [];
-  for (const line of raw.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n')) {
-    const d = dirRe.exec(line);
-    if (d) {
-      const key = d[1].toLowerCase();
-      const val = d[2].trim();
-      if (key === 'title' || key === 't') title = title || val;
-      else if (['subtitle', 'st', 'artist', 'composer', 'author'].includes(key)) author = author || val;
-      else if (key === 'copyright') copyright = copyright || val;
-      else if (['ccli', 'ccli_no', 'cclino'].includes(key)) ccli = ccli || val;
-      else if (key === 'start_of_chorus' || key === 'soc') out.push('Chorus');
-      else if (key === 'start_of_verse' || key === 'sov') out.push('Verse');
-      else if (['end_of_chorus', 'eoc', 'end_of_verse', 'eov'].includes(key)) out.push('');
-      // {comment}/{c}/{key}/{tempo}/etc. — dropped
-      continue;
-    }
-    out.push(line.replace(CHORD_RE, '')); // strip inline chords; harmless on plain text
-  }
-  if (ccli) copyright = (copyright ? copyright + ' · ' : '') + 'CCLI ' + ccli;
-  const parsed = parseSections(out.join('\n'));
-  if (!parsed.sections.length) throw new Error('No lyrics found in file.');
-  return {
-    title: title || fallbackTitle,
-    author: author || parsed.author || null,
-    copyright: copyright || parsed.copyright || null,
-    sections: parsed.sections,
-    arrangement: parsed.arrangement,
-  };
-}
-
 // ── EasyWorship (SQLite + RTF) ────────────────────────────────────────────────
-
-// Windows-1252 high range (0x80–0x9F) — the encoding EasyWorship emits in \'xx
-// escapes. Outside this range, byte value == Unicode code point (Latin-1).
-const CP1252 = {
-  0x80: '€', 0x82: '‚', 0x83: 'ƒ', 0x84: '„', 0x85: '…', 0x86: '†', 0x87: '‡',
-  0x88: 'ˆ', 0x89: '‰', 0x8a: 'Š', 0x8b: '‹', 0x8c: 'Œ', 0x8e: 'Ž', 0x91: '‘',
-  0x92: '’', 0x93: '“', 0x94: '”', 0x95: '•', 0x96: '–', 0x97: '—',
-  0x98: '˜', 0x99: '™', 0x9a: 'š', 0x9b: '›', 0x9c: 'œ', 0x9e: 'ž', 0x9f: 'Ÿ',
-};
-
-// Control destinations whose text content is never lyrics — skipped wholesale.
-// (colortbl is NOT in this set: it is handled specially below so \cf colour
-// references can resolve to hex when recovering formatting runs.)
-const RTF_SKIP_DEST = new Set([
-  'fonttbl', 'stylesheet', 'info', 'pict', 'object', 'header', 'footer',
-  'pnseclvl', 'listtable', 'revtbl', 'generator', 'datastore', 'themedata',
-  'colorschememapping', 'latentstyles', 'rsidtbl',
-]);
-
-// Resolve a colour-table index to a #rrggbb string, or null when output should
-// defer to the template: index 0 (auto/default), an unknown index, or the
-// near-universal EW defaults black/white — emitting those as runs would fight
-// Cue's theme on every slide.
-function resolveRtfColour(palette, idx) {
-  if (!idx || idx < 0 || idx >= palette.length) return null;
-  const hex = palette[idx];
-  if (!hex) return null;
-  const lc = hex.toLowerCase();
-  return (lc === '#000000' || lc === '#ffffff') ? null : hex;
-}
-
-// RTF → { text, styles }. `text` is identical to the old plain-text output;
-// `styles` is a parallel array — one entry per UTF-16 code unit of `text` —
-// each { bold, italic, underline, color } (color = hex or null). Newlines/tabs
-// carry the current style so a multi-line emphasised block stays one run.
-// Tracks \b \i \ul (scoped to RTF {…} groups via the brace stack) and \cf,
-// parsing \colortbl so \cf resolves. \fs/\f (size/family) are intentionally
-// ignored — EW absolute metrics fight Cue's template/theme-driven sizing.
-function rtfToRich(rtf) {
-  if (!rtf) return { text: '', styles: [] };
-  let out = '';
-  const styles = [];
-  const palette = [];         // colour table; index 0 == auto
-  const cur = { b: false, i: false, u: false, cf: 0 };
-  const stack = [];
-  let ignore = false;         // current destination produces no text
-  let ucSkip = 1;             // \uc — chars to skip after each \u
-  let skip = 0;               // remaining unicode-fallback chars to swallow
-  let inColorTbl = false;     // inside \colortbl — collect triplets, emit no text
-  let colorTblDepth = -1;     // brace depth at which \colortbl opened
-  let trip = {};              // colour triplet being accumulated
-  let i = 0;
-  const n = rtf.length;
-
-  const snap = () => ({ bold: cur.b, italic: cur.i, underline: cur.u, color: resolveRtfColour(palette, cur.cf) });
-  const emit = (s) => { out += s; const st = snap(); for (let k = 0; k < s.length; k++) styles.push(st); };
-
-  while (i < n) {
-    const c = rtf[i];
-
-    if (c === '{') { stack.push({ ignore, ucSkip, style: { ...cur } }); i++; continue; }
-    if (c === '}') {
-      const s = stack.pop();
-      if (s) { ignore = s.ignore; ucSkip = s.ucSkip; cur.b = s.style.b; cur.i = s.style.i; cur.u = s.style.u; cur.cf = s.style.cf; }
-      if (inColorTbl && stack.length < colorTblDepth) inColorTbl = false;
-      i++; continue;
-    }
-
-    if (c === '\\') {
-      const next = rtf[i + 1];
-      if (next === '\\' || next === '{' || next === '}') {
-        if (skip > 0) skip--; else if (!ignore) emit(next);
-        i += 2; continue;
-      }
-      if (next === '*') { ignore = true; i += 2; continue; } // ignorable destination
-      if (next === "'") {
-        const code = parseInt(rtf.substr(i + 2, 2), 16);
-        i += 4;
-        if (skip > 0) { skip--; continue; }
-        if (!ignore && !isNaN(code)) emit(CP1252[code] ?? String.fromCharCode(code));
-        continue;
-      }
-      const m = /^\\([a-z]+)(-?\d+)?[ ]?/i.exec(rtf.slice(i));
-      if (m) {
-        const word = m[1].toLowerCase();
-        const param = m[2] != null ? parseInt(m[2], 10) : null;
-        i += m[0].length;
-        if (inColorTbl) {
-          if (word === 'red') trip.r = param ?? 0;
-          else if (word === 'green') trip.g = param ?? 0;
-          else if (word === 'blue') trip.b = param ?? 0;
-          continue;
-        }
-        if (word === 'par' || word === 'line' || word === 'sect') { if (!ignore) emit('\n'); }
-        else if (word === 'tab') { if (!ignore) emit('\t'); }
-        else if (word === 'uc') { ucSkip = param ?? 1; }
-        else if (word === 'u' && param != null) {
-          if (!ignore) emit(String.fromCodePoint(param < 0 ? param + 65536 : param));
-          skip = ucSkip;
-        }
-        else if (word === 'b') cur.b = param !== 0;        // \b on, \b0 off
-        else if (word === 'i') cur.i = param !== 0;
-        else if (word === 'ul') cur.u = param !== 0;       // \ul on, \ul0 off
-        else if (word === 'ulnone') cur.u = false;
-        else if (word === 'cf') cur.cf = param ?? 0;
-        else if (word === 'plain') { cur.b = cur.i = cur.u = false; cur.cf = 0; }
-        else if (word === 'colortbl') { ignore = true; inColorTbl = true; colorTblDepth = stack.length; trip = {}; }
-        else if (RTF_SKIP_DEST.has(word)) { ignore = true; }
-        continue;
-      }
-      i++; continue; // stray backslash
-    }
-
-    if (inColorTbl && c === ';') {
-      palette.push(('r' in trip || 'g' in trip || 'b' in trip)
-        ? '#' + [trip.r, trip.g, trip.b].map((v) => (v ?? 0).toString(16).padStart(2, '0')).join('')
-        : null);                                            // bare ';' == auto entry
-      trip = {};
-      i++; continue;
-    }
-    if (c === '\r' || c === '\n') { i++; continue; } // RTF line breaks aren't content
-    if (skip > 0) { skip--; i++; continue; }
-    if (!ignore) emit(c);
-    i++;
-  }
-  return { text: out, styles };
-}
 
 // Recover Cue formatting from the styled RTF source for one final section.
 // Sound because the entire EW pipeline (per-line trim, blank-run collapse,
@@ -401,7 +124,7 @@ function parseEasyWorship(dbPath) {
       const text = rawText
         ? rawText.split('\n').map((l) => l.trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim()
         : '';
-      const { sections, arrangement } = text ? parseSections(text) : { sections: [], arrangement: null };
+      const { sections, arrangement } = text ? parseLyrics(text) : { sections: [], arrangement: null };
       const copyright = [s.copyright, s.administrator].map((x) => (x || '').trim()).filter(Boolean).join(' · ') || null;
       return {
         ok: sections.length > 0,
@@ -441,7 +164,7 @@ export function parseGhsItems(items) {
   return (items || []).map((it) => {
     const title = `GHS ${it.number}${it.name ? ' - ' + it.name : ''}`;
     const text = (it.lyrics || '').split('\n').map((l) => l.trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim();
-    const { sections, arrangement } = text ? parseSections(text) : { sections: [], arrangement: null };
+    const { sections, arrangement } = text ? parseLyrics(text) : { sections: [], arrangement: null };
     return {
       ok: sections.length > 0,
       arrangement,
@@ -457,13 +180,6 @@ export function parseGhsItems(items) {
   });
 }
 
-// First 16 bytes as latin1 — used to sniff SQLite without reading a binary DB as UTF-8.
-function fileHead(fp) {
-  const fd = fs.openSync(fp, 'r');
-  try { const buf = Buffer.alloc(16); fs.readSync(fd, buf, 0, 16, 0); return buf.toString('latin1'); }
-  finally { fs.closeSync(fd); }
-}
-
 // Parse a raw lyric blob (scraped from the web, or pasted) into Cue sections,
 // reusing the SAME header/blank-line parser as file import + Paste Song so a
 // scraped song splits into verses/chorus/etc. exactly like every other path.
@@ -476,7 +192,7 @@ export function parseLyricsToSections(rawText, opts) {
     .replace(/\n{3,}/g, '\n\n')
     .trim();
   if (!text) return { sections: [], arrangement: null };
-  const parsed = parseSections(text, opts);
+  const parsed = parseLyrics(text, opts);
   return {
     ...parsed,
     sections: parsed.sections.map((s) => ({
@@ -488,35 +204,23 @@ export function parseLyricsToSections(rawText, opts) {
 
 // ── Public API ────────────────────────────────────────────────────────────────
 
-// Parse each file into a preview object. Never throws — a per-file failure is
-// reported as { ok:false, error } so one bad file doesn't abort the batch.
+// Parse each file into preview rows (a library or a PowerPoint can hold many songs). Never
+// throws: a file that fails is reported as { ok:false, error }, so it can't stop the others.
 export function parseSongFiles(filePaths) {
   const results = [];
   for (const fp of (filePaths || [])) {
-    const fallbackTitle = path.basename(fp).replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim() || 'Untitled';
+    const fallbackTitle = path.basename(fp).replace(/\.[a-z0-9]{1,8}$/i, '').replace(/[_]+/g, ' ').trim() || 'Untitled';
     try {
-      const ext = path.extname(fp).toLowerCase();
-      // EasyWorship libraries are SQLite — one file expands to many song rows.
-      if (ext === '.db' || fileHead(fp).startsWith('SQLite format 3')) {
+      const buf = path.extname(fp).toLowerCase() === '.db' ? null : fs.readFileSync(fp);
+      if (!buf || buf.toString('latin1', 0, 15) === 'SQLite format 3') {
         results.push(...parseEasyWorship(fp));
         continue;
       }
-      const raw = fs.readFileSync(fp, 'utf8');
-      const looksXml = ext === '.xml' || /^\s*<\?xml|<song\b/i.test(raw.slice(0, 500));
-      let parsed, format;
-      if (looksXml) {
-        if (!/<lyrics\b|<verse\b|openlyrics/i.test(raw)) throw new Error('Not an OpenLyrics file.');
-        parsed = parseOpenLyrics(raw, fallbackTitle);
-        format = 'OpenLyrics';
-      } else {
-        parsed = parseTextOrChordPro(raw, fallbackTitle);
-        format = /^\s*\{[a-z_]+\s*:|\[[A-G][#b]?(?:maj|min|sus|dim|aug|add|m|M)?\d*\]/im.test(raw) ? 'ChordPro' : 'Text';
+      const { format, songs } = parseSongFile(buf, path.extname(fp).toLowerCase(), fallbackTitle);
+      for (const s of songs) {
+        results.push({ ok: true, file: path.basename(fp), format, ...s,
+          sections: s.sections.map((x) => ({ type: ALLOWED_TYPES.has(x.type) ? x.type : 'verse', content: x.content })) });
       }
-      parsed.sections = parsed.sections.map((s) => ({
-        type: ALLOWED_TYPES.has(s.type) ? s.type : 'verse',
-        content: s.content,
-      }));
-      results.push({ ok: true, file: path.basename(fp), format, ...parsed });
     } catch (e) {
       results.push({ ok: false, file: path.basename(fp), format: null, title: fallbackTitle, author: null, copyright: null, sections: [], error: e.message });
     }

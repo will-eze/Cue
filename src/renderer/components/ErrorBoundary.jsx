@@ -53,9 +53,7 @@ export default class ErrorBoundary extends React.Component {
           </div>
           <div className="px-lg py-md space-y-md">
             <p className="text-body-sm text-on-surface-variant">
-              This view stopped rendering. <span className="text-tertiary">Your live outputs are unaffected</span> —
-              they run in separate windows and keep showing whatever was last on air. Reload the
-              interface to recover.
+              Your outputs are still running. Reload to carry on.
             </p>
             <pre className="text-[11px] font-mono text-on-surface-variant bg-surface-container-lowest border border-outline-variant/30 rounded-lg px-md py-sm overflow-auto max-h-40 whitespace-pre-wrap">
               {String(error?.stack || error?.message || error)}

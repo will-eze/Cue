@@ -34,9 +34,6 @@ export default function QuickTextModal({ initialText = '', editing = false, onSa
           <span className="material-symbols-outlined text-[20px] text-primary">text_fields</span>
           <h2 className="text-body-lg text-on-surface font-medium">{editing ? 'Edit quick text' : 'Quick text slide'}</h2>
         </div>
-        <p className="text-label-sm text-on-surface-variant -mt-xs">
-          A one-off notice for the screen, like Wi-Fi details or "please silence your phones". It uses the slide theme.
-        </p>
         <textarea
           ref={areaRef}
           value={text}

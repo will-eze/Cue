@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import cueLogo from '../../logo/cue-logo.svg';
 import OperatorView from './views/OperatorView';
 import MultiviewView from './views/MultiviewView';
 import StreamView from './views/StreamView';
@@ -137,7 +138,13 @@ export default function App() {
       if (!p) return;
       toastRef.current.show({ kind: 'info', duration: 8000, message: `${p.channelName || 'Output'}: couldn't load ${p.name || 'a file'}. The output is showing without it.` });
     });
-    return () => { offRec(); offUnres(); offBack(); offMedia(); };
+    // Without this an NDI feed that never started only showed in Settings.
+    const offNdiErr = window.cue.on('output:ndi-sender-error', (p) => {
+      const name = (p && p.name) || 'NDI output';
+      if (!throttle(`ndi:${name}`, 30000)) return;
+      toastRef.current.show({ kind: 'error', duration: 15000, message: `${name} isn't being sent over NDI. Turn Outputs off and on. If it stays off, check its name in Settings › Output Channels.` });
+    });
+    return () => { offRec(); offUnres(); offBack(); offMedia(); offNdiErr(); };
   }, []);
 
   useEffect(() => {
@@ -216,7 +223,7 @@ export default function App() {
 
       {/* Row 1 — Titlebar (draggable) */}
       <div
-        className="titlebar-drag bg-surface-container-high shrink-0 flex items-center border-b border-outline-variant/20"
+        className="titlebar-drag bg-background shrink-0 flex items-center"
         style={{ height: 38 }}
       >
         {/*
@@ -230,7 +237,7 @@ export default function App() {
           className="titlebar-nodrag flex items-center gap-lg h-full px-md min-w-0"
           style={{ paddingLeft: isMac ? 80 : undefined }}
         >
-          <span className="font-bold text-headline-md text-primary tracking-tight shrink-0">Cue</span>
+          <img src={cueLogo} alt="Cue" draggable={false} className="h-6 w-6 shrink-0" />
           <nav className="flex gap-xs h-full items-center min-w-0 overflow-x-auto overflow-y-hidden" style={{ scrollbarWidth: 'none' }}>
             <NavTab label="Operator" active={activeTabId === 'operator'} onClick={() => navigateTo('operator')} />
             <NavTab label="Multiview" active={activeTabId === 'multiview'} onClick={() => navigateTo('multiview')} />
@@ -271,7 +278,7 @@ export default function App() {
       </div>
 
       {/* Row 2 — Transport toolbar (never draggable) */}
-      <div className="bg-surface-container shrink-0 flex items-center px-md gap-md border-b border-outline-variant/20" style={{ height: 40 }}>
+      <div className="bg-surface-container shrink-0 flex items-center px-md gap-md" style={{ height: 40 }}>
 
         {/* Live indicator */}
         {/* Truthful on-air state: red "Live" only when content is actually on the bus
@@ -285,22 +292,20 @@ export default function App() {
             : 'Idle';
           const tone = onAir ? 'text-secondary'
             : status === 'Logo' ? 'text-primary'
-            : status === 'Outputs off' ? 'text-on-surface-variant'
-            : 'text-on-surface-variant/60';
+            : 'text-on-surface-variant';
           return (
             <div className="flex items-center gap-sm" aria-live="polite">
-              <span aria-hidden="true" className={`w-[6px] h-[6px] rounded-full shrink-0 ${onAir ? 'bg-secondary dot-pulse' : status === 'Logo' ? 'bg-primary' : 'bg-outline-variant'}`} />
+              <span aria-hidden="true" className={`w-[6px] h-[6px] rounded-full shrink-0 ${onAir ? 'bg-secondary' : status === 'Logo' ? 'bg-primary' : 'bg-outline-variant'}`} />
               <span className={`text-label-sm font-label-sm ${tone}`}>{status}</span>
             </div>
           );
         })()}
 
-        <span className="w-px h-3 bg-outline-variant/40 shrink-0" />
         <span className="text-label-sm font-timecode-lg text-on-surface tabular-nums">{clock}</span>
         {headerState.micActive && (
           <div className="flex items-center gap-xs px-sm py-[2px] bg-tertiary/10 border border-tertiary/30 rounded text-tertiary text-label-sm font-label-sm" title="Scripture detection listening">
             <span className="material-symbols-outlined text-[13px]" style={{ fontVariationSettings: "'FILL' 1" }}>mic</span>
-            <span className="w-[5px] h-[5px] rounded-full bg-tertiary animate-pulse" />
+            <span className="w-[5px] h-[5px] rounded-full bg-tertiary" />
           </div>
         )}
 
@@ -328,18 +333,19 @@ export default function App() {
           <GraphicsOnAirChip />
         </div>
 
+        <div className="flex items-center gap-sm shrink-0">
         {/* GO */}
         <button
           onClick={() => transportRef.current.go()}
           disabled={!headerState.canGo}
           title={
             !headerState.canGo
-              ? 'Select a rundown item to preview first'
+              ? 'Nothing in preview'
               : outputWindows === 0
-              ? 'No screens are open. Turn on Outputs first.'
+              ? 'No screens on (G)'
               : 'Send preview to live (G)'
           }
-          className="shrink-0 h-7 px-lg text-headline-md font-display-lg font-extrabold bg-tertiary text-on-tertiary rounded transition-all active:scale-95 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed hover:opacity-90"
+          className="key key-go"
         >
           GO
         </button>
@@ -347,17 +353,10 @@ export default function App() {
         {/* CLEAR — active when text is cleared, background stays */}
         <button
           onClick={(e) => (e.shiftKey ? transportRef.current.clearAll() : transportRef.current.clear())}
-          title="Clear the words on screen. The background and graphics stay up. Click again to bring the words back. Esc always clears. Shift+click or Shift+Esc clears everything, graphics too."
+          title="Clear the words (Esc). Shift for graphics too"
           aria-pressed={displayMode === 'cleared'}
-          className={`shrink-0 h-7 px-md text-label-sm font-label-sm font-bold rounded transition-all active:scale-95 cursor-pointer flex items-center gap-xs ${
-            displayMode === 'cleared'
-              ? 'bg-error-container text-error border border-error/70 shadow-[0_0_8px_rgba(255,180,171,0.2)]'
-              : 'bg-surface-container-high border border-error/40 text-error/80 hover:border-error hover:text-error hover:bg-error/5'
-          }`}
+          className={`key key-clear ${displayMode === 'cleared' ? 'key-lit' : ''}`}
         >
-          {displayMode === 'cleared' && (
-            <span className="w-[5px] h-[5px] rounded-full bg-error shrink-0" />
-          )}
           Clear
         </button>
 
@@ -366,19 +365,10 @@ export default function App() {
           onClick={() => transportRef.current.logo()}
           title="Show logo (L)"
           aria-pressed={displayMode === 'logo'}
-          className={`shrink-0 h-7 px-md text-label-sm font-label-sm font-bold rounded transition-all active:scale-95 cursor-pointer flex items-center gap-xs ${
-            displayMode === 'logo'
-              ? 'bg-primary-container/40 text-primary border border-primary/70 shadow-[0_0_8px_rgba(173,198,255,0.2)]'
-              : 'bg-surface-container-high border border-primary/40 text-primary/80 hover:border-primary hover:text-primary hover:bg-primary/5'
-          }`}
+          className={`key key-logo ${displayMode === 'logo' ? 'key-lit' : ''}`}
         >
-          {displayMode === 'logo' && (
-            <span className="w-[5px] h-[5px] rounded-full bg-primary shrink-0" />
-          )}
           Logo
         </button>
-
-        <span className="w-px h-3 bg-outline-variant/40 shrink-0" />
 
         {/* OUTPUTS — opens / closes the output windows. A button (not a switch) whose
             three states must be readable at a glance from across a dark booth:
@@ -387,24 +377,21 @@ export default function App() {
         {(() => {
           const noScreens = outputsEnabled && outputWindows === 0;
           const tone = !outputsEnabled
-            ? 'bg-transparent border border-outline-variant/60 text-on-surface-variant hover:border-on-surface-variant hover:text-on-surface'
+            ? ''
             : noScreens
-              ? 'bg-yellow-400/15 border border-yellow-400/70 text-yellow-300 hover:bg-yellow-400/25'
-              : 'bg-secondary-container border border-secondary/80 text-white hover:brightness-110';
+              ? 'key-warn'
+              : 'key-air';
           return (
             <button
               onClick={() => window.cue.output.setLive(!outputsEnabled)}
               aria-pressed={outputsEnabled}
               title={!outputsEnabled
-                ? 'Outputs are off, so the audience sees nothing. Click to open the output windows.'
+                ? 'Turn outputs on'
                 : noScreens
-                  ? 'Outputs are on, but no screen is open. Check Settings › Output Channels and that the display is connected. Click to turn outputs off.'
-                  : `Outputs are on: ${outputWindows} window${outputWindows !== 1 ? 's' : ''} showing. Click to close all output windows.`}
-              className={`shrink-0 h-7 pl-sm pr-md text-body-md font-semibold rounded transition-all active:scale-95 cursor-pointer flex items-center gap-xs ${tone}`}
+                  ? 'No screen found. See Settings › Output Channels'
+                  : 'Turn outputs off'}
+              className={`key ${tone}`}
             >
-              <span className="material-symbols-outlined text-[17px]" style={{ fontVariationSettings: "'FILL' 1" }}>
-                {!outputsEnabled ? 'desktop_access_disabled' : noScreens ? 'warning' : 'cast_connected'}
-              </span>
               {!outputsEnabled ? 'Outputs off' : noScreens ? 'No screens' : 'Outputs on'}
               {outputsEnabled && !noScreens && (
                 <span className="ml-[2px] min-w-[18px] h-[18px] px-[5px] rounded-full bg-black/25 text-label-sm font-semibold tabular-nums flex items-center justify-center">
@@ -427,12 +414,11 @@ export default function App() {
               stageStatus.messageUp && 'A message is showing on the stage display',
             ].filter(Boolean).join('. ')}
             aria-expanded={stageOpen}
-            className={`btn btn-sm btn-toggle btn-toggle-outline ${stageOpen ? 'is-on' : ''}`}
+            className={`key key-stage ${stageOpen ? 'key-lit' : ''}`}
           >
-            <span className="material-symbols-outlined text-[13px]" style={{ fontVariationSettings: "'FILL' 1" }}>monitor_heart</span>
             Stage
             {stageStatus.timerText && (
-              <span className={`tabular-nums ${stageStatus.overrun ? 'text-error' : 'text-on-surface'}`}>{stageStatus.timerText}</span>
+              <span className={`tabular-nums ${stageStatus.overrun && !stageOpen ? 'text-error' : ''}`}>{stageStatus.timerText}</span>
             )}
             {stageStatus.messageUp && (
               <span aria-label="Stage message showing" className="w-[6px] h-[6px] rounded-full bg-secondary shrink-0" />
@@ -440,6 +426,7 @@ export default function App() {
           </button>
 
           {stageOpen && <StagePanel />}
+        </div>
         </div>
       </div>
 
@@ -499,11 +486,7 @@ function NavTab({ label, active, onClick }) {
     <button
       onClick={onClick}
       aria-current={active ? 'page' : undefined}
-      className={`titlebar-nodrag h-full shrink-0 whitespace-nowrap flex items-center px-sm text-label-sm font-label-sm cursor-pointer transition-colors ${
-        active
-          ? 'text-primary border-b-2 border-primary'
-          : 'text-on-surface-variant hover:text-on-surface border-b-2 border-transparent'
-      }`}
+      className={`titlebar-nodrag tab tab-nav px-sm ${active ? 'tab-on' : ''}`}
     >
       {label}
     </button>
@@ -779,9 +762,9 @@ function StagePanel() {
   const overlaps = overlapIds(schedule);
   const previewOverlaps = preview && schedule.some((m) => collides(preview, m));
 
-  // Overrun reads red even when paused — a frozen negative is still "over time".
-  const dispColor = (running || remaining < 0) ? 'text-secondary'
-    : remaining > 0 ? 'text-on-surface' : 'text-outline-variant';
+  // Overrun reads yellow even when paused — a frozen negative is still "over time".
+  const dispColor = remaining < 0 ? 'text-error'
+    : (running || remaining > 0) ? 'text-on-surface' : 'text-outline-variant';
 
   return (
     <div className="absolute right-0 top-[calc(100%+6px)] w-76 bg-surface-container-low border border-outline-variant/30 rounded-xl shadow-2xl ring-1 ring-white/5 z-50 overflow-hidden" style={{ width: 296 }}>
@@ -833,11 +816,7 @@ function StagePanel() {
             ))}
           </div>
 
-          <p className="text-[11px] text-outline leading-tight">
-            {remaining < 0
-              ? 'Over time. Pause to stop the overrun, ↺ to reset.'
-              : 'Type minutes (10) or MM:SS (10:30) · Enter to set'}
-          </p>
+          <p className="text-[11px] text-outline leading-tight">{remaining < 0 ? 'Over time' : 'Minutes, or 10:30'}</p>
         </div>
 
         <div className="h-px bg-outline-variant/20" />
@@ -861,7 +840,7 @@ function StagePanel() {
                     onClick={() => deletePreset(preset)}
                     title="Remove preset"
                     aria-label={`Remove preset ${preset}`}
-                    className="opacity-0 group-hover:opacity-70 group-focus-within:opacity-70 focus-visible:!opacity-100 hover:!opacity-100 text-on-surface-variant hover:text-error cursor-pointer transition-all ml-[2px]"
+                    className="opacity-0 group-hover:opacity-70 group-focus-within:opacity-70 focus-visible:!opacity-100 hover:!opacity-100 text-danger cursor-pointer transition-all ml-[2px]"
                   >
                     <span className="material-symbols-outlined text-[11px]">close</span>
                   </button>
@@ -952,7 +931,7 @@ function StagePanel() {
                 Appears <span className="text-primary">{fmtClockShort(preview.showAt)}</span>
                 <span className="text-outline"> · in {fmtCountdown(preview.showAt - nowTick)}</span>
                 {preview.clearAt && <span className="text-outline"> · clears {fmtClockShort(preview.clearAt)}</span>}
-                {previewOverlaps && <span className="text-secondary"> · overlaps an existing message</span>}
+                {previewOverlaps && <span className="text-error"> · overlaps an existing message</span>}
               </p>
             )}
 
@@ -962,11 +941,6 @@ function StagePanel() {
                 <p className="text-[11px] font-mono text-outline mb-xs">
                   Queued · {schedule.length}
                 </p>
-                {overlaps.size > 0 && (
-                  <p className="text-[11px] font-mono text-on-surface-variant mb-xs leading-snug">
-                    Overlapping messages share the bar — the later-starting one shows while they coincide.
-                  </p>
-                )}
                 <ul className="flex flex-col gap-xs">
                   {schedule.map((m) => {
                     const live = nowTick >= m.showAt && (m.clearAt == null || nowTick < m.clearAt);
@@ -978,7 +952,7 @@ function StagePanel() {
                         <span className="flex flex-col items-center gap-[2px] shrink-0 pt-[1px]">
                           {live ? (
                             <span className="px-[5px] py-[1px] rounded-full text-[11px] font-mono font-bold bg-secondary-container text-secondary leading-none flex items-center gap-[3px]">
-                              <span className="w-[5px] h-[5px] rounded-full bg-secondary animate-pulse" />ON
+                              <span className="w-[5px] h-[5px] rounded-full bg-secondary" />ON
                             </span>
                           ) : (
                             <span className="px-[5px] py-[1px] rounded-full text-[11px] font-mono bg-primary-container/40 text-primary leading-none">
@@ -986,7 +960,7 @@ function StagePanel() {
                             </span>
                           )}
                           {overlaps.has(m.id) && (
-                            <span title="Overlaps another scheduled message — only the later-starting one shows while they coincide"
+                            <span title="Overlaps another message"
                               className="px-[4px] py-[1px] rounded-full text-[7px] font-mono border border-outline-variant/50 text-on-surface-variant leading-none">
                               overlap
                             </span>
@@ -997,11 +971,11 @@ function StagePanel() {
                           <p className="text-[11px] font-mono tabular-nums text-outline mt-[1px]">
                             {fmtClockShort(m.showAt)}
                             {m.clearAt && <> → {fmtClockShort(m.clearAt)}</>}
-                            {live && m.clearAt && <span className="text-secondary"> · {fmtCountdown(m.clearAt - nowTick)} left</span>}
+                            {live && m.clearAt && <span> · {fmtCountdown(m.clearAt - nowTick)} left</span>}
                           </p>
                         </div>
                         <button onClick={() => unschedule(m.id)}
-                          className="shrink-0 w-4 h-4 flex items-center justify-center text-[13px] leading-none text-outline hover:text-error cursor-pointer transition-colors"
+                          className="shrink-0 w-4 h-4 flex items-center justify-center text-[13px] leading-none text-danger cursor-pointer"
                           title="Remove" aria-label="Remove scheduled message">×</button>
                       </li>
                     );
@@ -1026,7 +1000,7 @@ function WinControl({ icon, onClick, danger, title }) {
       aria-label={title}
       className={`titlebar-nodrag h-full w-[46px] flex items-center justify-center transition-colors cursor-pointer ${
         danger
-          ? 'text-on-surface-variant hover:bg-error hover:text-white'
+          ? 'text-on-surface-variant hover:bg-danger hover:text-white'
           : 'text-on-surface-variant hover:bg-surface-container-highest hover:text-on-surface'
       }`}
     >

@@ -38,10 +38,6 @@ export default function LowerthirdSettings() {
           <h4 className="text-label-sm font-label-sm text-on-surface-variant">
             Font Size
           </h4>
-          <p className="text-body-sm text-on-surface-variant/70 mt-xs">
-            Lower-third lyric size as a percentage of the full-screen size. 100% matches
-            the screen; lower it for a smaller caption band. Full-screen output is unaffected.
-          </p>
         </div>
 
         {/* Live readout */}

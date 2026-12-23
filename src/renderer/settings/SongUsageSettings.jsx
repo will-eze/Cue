@@ -75,9 +75,6 @@ function CcliReportModal({ onClose }) {
               <span className="material-symbols-outlined text-primary text-[20px]" style={{ fontVariationSettings: "'FILL' 1" }}>receipt_long</span>
               Song Usage · CCLI Report
             </h2>
-            <p className="text-label-sm font-label-sm text-on-surface-variant tracking-normal normal-case mt-xs">
-              Pick a reporting period, review the songs aired, and export the CSV for your CCLI licence report.
-            </p>
           </div>
           <button onClick={onClose} className="btn-icon">
             <span className="material-symbols-outlined text-[16px]">close</span>
@@ -112,7 +109,7 @@ function CcliReportModal({ onClose }) {
                 <button
                   onClick={() => setConfirmClear(true)}
                   title="Delete the entire usage log"
-                  className="btn btn-secondary"
+                  className="btn btn-danger"
                 >
                   Clear Log
                 </button>
@@ -128,9 +125,7 @@ function CcliReportModal({ onClose }) {
               {loading ? (
                 <div className="px-md py-lg text-label-sm font-label-sm text-on-surface-variant/60">Loading…</div>
               ) : report.rows.length === 0 ? (
-                <div className="px-md py-lg text-label-sm font-label-sm text-on-surface-variant/60">
-                  No songs were aired in this period. Usage is logged automatically the moment a song goes live.
-                </div>
+                <div className="px-md py-lg text-label-sm font-label-sm text-on-surface-variant/60">No songs aired in this period</div>
               ) : report.rows.map((r, i) => (
                 <div key={i} className="grid grid-cols-[1fr_180px_220px_80px_110px] gap-md px-md py-sm border-t border-outline-variant/15 text-body-sm text-on-surface items-baseline">
                   <span className="truncate font-medium">{r.title}</span>
@@ -164,10 +159,6 @@ export default function SongUsageSettings() {
             <span className="material-symbols-outlined text-primary" style={{ fontVariationSettings: "'FILL' 1" }}>receipt_long</span>
             Song Usage · CCLI Report
           </h2>
-          <p className="text-body-md text-on-surface-variant mt-xs max-w-2xl">
-            Every song aired is logged automatically (once per service). Open the report to pick a
-            reporting period, review what was shown, and export the CSV for your CCLI licence report.
-          </p>
         </div>
         <button
           onClick={() => setOpen(true)}

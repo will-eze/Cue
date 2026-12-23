@@ -65,10 +65,7 @@ function Dialog({ state, busy, error, onChoose, onRefresh, onSkip }) {
           <span className="material-symbols-outlined text-[20px] text-tertiary">cast</span>
           <h2 className="text-body-lg text-on-surface font-medium">Which display is the projector?</h2>
         </div>
-        <p className="text-label-sm text-on-surface-variant -mt-xs">
-          Cue shows the words full screen on the display you pick. You can change this, or add more screens and NDI, in
-          Settings › Output Channels.
-        </p>
+        <p className="text-label-sm text-on-surface-variant -mt-xs">Change it any time in Settings › Output Channels</p>
         <div className="flex flex-col gap-xs">
           {state.displays.map((d) => (
             <button

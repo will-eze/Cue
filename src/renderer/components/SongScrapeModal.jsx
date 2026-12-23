@@ -95,7 +95,7 @@ export default function SongScrapeModal({ onClose, onSaved }) {
         <div className="flex items-center gap-sm px-lg h-12 bg-surface-container-high border-b border-outline-variant/30 shrink-0">
           <span className="material-symbols-outlined text-primary">travel_explore</span>
           <span className="text-label-sm font-label-sm text-on-surface">Find Song Online</span>
-          <button onClick={onClose} className="ml-auto text-on-surface-variant hover:text-on-surface transition-colors">
+          <button onClick={onClose} className="btn-icon ml-auto">
             <span className="material-symbols-outlined text-[18px]">close</span>
           </button>
         </div>
@@ -140,7 +140,7 @@ export default function SongScrapeModal({ onClose, onSaved }) {
             </div>
           )}
           <button onClick={() => { setUrlMode((v) => !v); setError(''); }}
-            className="self-start text-label-sm font-label-sm text-primary hover:brightness-110 flex items-center gap-xs cursor-pointer">
+            className="btn btn-xs btn-ghost self-start">
             <span className="material-symbols-outlined text-[14px]">{urlMode ? 'search' : 'link'}</span>
             {urlMode ? 'Search by title/artist instead' : 'Paste a lyrics URL instead'}
           </button>
@@ -197,9 +197,7 @@ export default function SongScrapeModal({ onClose, onSaved }) {
                   </label>
                 </div>
                 <label className="flex flex-col gap-[2px] flex-1 min-h-0">
-                  <span className="text-label-sm font-label-sm text-on-surface-variant">
-                    Lyrics — edit freely; <span className="normal-case tracking-normal">section headers like “Chorus” / “[Verse 1]” split the slides</span>
-                  </span>
+                  <span className="text-label-sm font-label-sm text-on-surface-variant">Lyrics</span>
                   <textarea value={draftLyrics} onChange={(e) => setDraftLyrics(e.target.value)}
                     spellCheck={false}
                     className="flex-1 min-h-0 resize-none bg-surface-container-lowest border border-outline-variant/30 rounded px-sm py-sm text-body-md text-on-surface font-mono leading-relaxed focus:outline-none focus:border-primary" />

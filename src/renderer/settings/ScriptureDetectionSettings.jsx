@@ -91,19 +91,15 @@ export default function ScriptureDetectionSettings() {
           <span className="material-symbols-outlined text-primary" style={{ fontVariationSettings: "'FILL' 1" }}>hearing</span>
           Scripture Detection
         </h2>
-        <p className="text-body-sm text-on-surface-variant mt-xs">
-          Listen to the service audio and surface the verse automatically — spoken references
-          ("turn to John three sixteen") and quoted/paraphrased verses. Fully local; no internet
-          needed once the models are downloaded.
-        </p>
+        <p className="text-body-sm text-on-surface-variant mt-xs">Runs on this computer</p>
       </div>
 
       <div className="bg-surface-container-low border border-outline-variant/30 rounded-xl overflow-hidden">
-        <Row label="Enable" hint="Show the detection strip in the operator">
+        <Row label="Enable">
           <Toggle on={cfg.enabled} disabled={busy} onClick={() => apply({ enabled: !cfg.enabled })} />
         </Row>
 
-        <Row label="Audio Input" hint="Service / line feed to listen to">
+        <Row label="Audio Input">
           {deviceError ? (
             <p className="text-body-sm text-error leading-snug">{deviceError}</p>
           ) : (
@@ -120,7 +116,7 @@ export default function ScriptureDetectionSettings() {
           )}
         </Row>
 
-        <Row label="CPU Model" hint="On-device Whisper for the CPU engine (fallback)">
+        <Row label="CPU Model">
           <div className="flex items-center gap-sm">
             <select value={cfg.asrModel} onChange={(e) => apply({ asrModel: e.target.value })} className={SELECT}>
               {MODELS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
@@ -131,7 +127,7 @@ export default function ScriptureDetectionSettings() {
 
         <GpuEngineSettings cfg={cfg} apply={apply} busy={busy} />
 
-        <Row label="Responsiveness" hint="How quickly to present vs how sure to be">
+        <Row label="Responsiveness">
           <div className="flex items-center gap-xs">
             {RESPONSIVENESS.map(([v, lbl, tip]) => (
               <button
@@ -152,7 +148,6 @@ export default function ScriptureDetectionSettings() {
           autoAction is pinned to 'preview' under the hood, the bands express the rest). */}
       <ModeBlock
         title="Reference Detection"
-        desc='Catches a spoken citation ("first Corinthians thirteen") and stages the passage.'
         mode={cfg.reference}
         disabled={busy}
         onToggle={() => apply({ reference: { enabled: !cfg.reference.enabled } })}
@@ -169,13 +164,12 @@ export default function ScriptureDetectionSettings() {
       <div className="bg-surface-container-low border border-outline-variant/30 rounded-xl overflow-hidden">
         <ModeRows
           title="Content Matching"
-          desc="Identifies a quoted/paraphrased verse with no citation. Needs a verse-vector index."
           mode={cfg.content}
           disabled={busy}
           onToggle={() => apply({ content: { enabled: !cfg.content.enabled } })}
           onAuto={(v) => apply({ content: { autoAction: v } })}
         />
-        <Row label="Match Translation" hint="Which version content matches resolve to">
+        <Row label="Match Translation">
           <select
             value={matchVersionId || ''}
             onChange={(e) => apply({ matchVersionId: Number(e.target.value) })}
@@ -184,7 +178,7 @@ export default function ScriptureDetectionSettings() {
             {versions.map((v) => <option key={v.id} value={v.id}>{v.abbrev} — {v.name}</option>)}
           </select>
         </Row>
-        <Row label="Verse Index" hint="One-time build per translation (~31k verses)">
+        <Row label="Verse Index">
           {vectors.building ? (
             <span className="text-label-sm font-mono text-primary">
               Building{buildPct != null ? ` ${buildPct}%` : '…'}
@@ -205,12 +199,11 @@ export default function ScriptureDetectionSettings() {
 const SELECT =
   'h-8 px-sm text-label-sm font-mono text-on-surface bg-surface-container-lowest border border-outline-variant/50 rounded-lg outline-none focus:border-primary focus:ring-1 focus:ring-primary/30 cursor-pointer max-w-[260px]';
 
-function Row({ label, hint, children }) {
+function Row({ label, children }) {
   return (
     <div className="px-md py-sm border-b border-outline-variant/20 last:border-b-0 flex items-center gap-lg">
       <div className="w-44 shrink-0">
         <p className="text-label-sm font-label-sm text-on-surface">{label}</p>
-        {hint && <p className="text-[11px] text-on-surface-variant mt-[2px]">{hint}</p>}
       </div>
       <div className="ml-auto">{children}</div>
     </div>
@@ -225,7 +218,7 @@ function ModeBlock(props) {
   );
 }
 
-function ModeRows({ title, desc, mode, disabled, onToggle, onAuto, bands, thresholds, autoLive, onThresholds, onAutoLive }) {
+function ModeRows({ title, mode, disabled, onToggle, onAuto, bands, thresholds, autoLive, onThresholds, onAutoLive }) {
   const floorPct   = Math.round((thresholds?.referenceConfidence ?? 0.6) * 100);
   const previewPct = Math.round((thresholds?.referenceAutoConfidence ?? 0.8) * 100);
   const livePct    = Math.round((thresholds?.referenceAutoLiveConfidence ?? 0.97) * 100);
@@ -250,26 +243,20 @@ function ModeRows({ title, desc, mode, disabled, onToggle, onAuto, bands, thresh
 
   return (
     <>
-      <Row label={title} hint={desc}>
+      <Row label={title}>
         <Toggle on={mode.enabled} disabled={disabled} onClick={onToggle} />
       </Row>
 
       {/* Content matching keeps the simple three-way action picker (it has no bands). */}
       {mode.enabled && !bands && (
-        <Row label="On Detect" hint="Suggest only, or send straight to air">
+        <Row label="On Detect">
           <div className="flex items-center gap-xs">
             {[['off', 'Suggest'], ['preview', 'Auto-Preview'], ['live', 'Auto-Live']].map(([v, lbl]) => (
               <button
                 key={v}
                 onClick={() => onAuto(v)}
                 disabled={disabled}
-                className={`px-sm h-8 rounded-lg text-label-sm font-mono border transition-colors cursor-pointer ${
-                  mode.autoAction === v
-                    ? v === 'live'
-                      ? 'bg-secondary/15 border-secondary/50 text-secondary'
-                      : 'bg-primary/15 border-primary/50 text-primary'
-                    : 'bg-surface-container-high border-outline-variant/40 text-on-surface-variant hover:text-on-surface'
-                }`}
+                className={`btn btn-toggle btn-toggle-outline ${mode.autoAction === v ? (v === 'live' ? 'is-on-air' : 'is-on') : ''}`}
               >
                 {lbl}
               </button>
@@ -282,9 +269,6 @@ function ModeRows({ title, desc, mode, disabled, onToggle, onAuto, bands, thresh
       {mode.enabled && bands && (
         <>
           <div className="px-md pt-sm pb-md border-b border-outline-variant/20">
-            <p className="text-[11px] text-on-surface-variant mb-sm">
-              Drag the dividers to set how a citation is handled at each confidence level.
-            </p>
             <ConfidenceBar
               floorPct={floorPct}
               previewPct={previewPct}
@@ -298,7 +282,7 @@ function ModeRows({ title, desc, mode, disabled, onToggle, onAuto, bands, thresh
               })}
             />
           </div>
-          <Row label="Auto-Go-Live" hint="Add a top band that airs a near-certain citation">
+          <Row label="Auto-Go-Live">
             <Toggle on={!!autoLive} disabled={disabled} onClick={toggleAutoLive} />
           </Row>
         </>
@@ -461,7 +445,7 @@ function GpuEngineSettings({ cfg, apply, busy }) {
 
   return (
     <>
-      <Row label="Engine" hint="WebGPU is faster + more accurate where a GPU is available">
+      <Row label="Engine">
         <div className="flex flex-col items-end gap-xs">
           <div className="flex items-center gap-xs">
             {ENGINE_OPTS.map(([v, lbl, tip]) => (
@@ -477,16 +461,13 @@ function GpuEngineSettings({ cfg, apply, busy }) {
             ))}
           </div>
           <span className="text-[11px] font-mono text-on-surface-variant">
-            {hw === undefined ? 'Detecting GPU…' : hw ? `GPU: ${hw.label}` : 'No hardware GPU — CPU only'}
+            {hw === undefined ? 'Detecting GPU…' : hw ? `GPU: ${hw.label}` : 'No GPU, using CPU'}
           </span>
         </div>
       </Row>
 
       {engine !== 'cpu' && hw && (
         <div className="px-md py-sm border-b border-outline-variant/20 space-y-sm">
-          <p className="text-[11px] text-on-surface-variant">
-            GPU models are downloaded on demand — nothing ships pre-installed. Pick one to use as the active model.
-          </p>
           {GPU_MODELS.map((m) => {
             const isDownloaded = !!downloaded[m.id];
             const isActive = gpuModel === m.id;
@@ -508,7 +489,7 @@ function GpuEngineSettings({ cfg, apply, busy }) {
                 ) : isDownloaded ? (
                   <div className="flex items-center gap-xs w-20 justify-end">
                     <span className="material-symbols-outlined text-[15px] text-tertiary">check_circle</span>
-                    <button onClick={() => onRemove(m.id)} disabled={busy} title="Remove" className="material-symbols-outlined text-[15px] text-on-surface-variant hover:text-error cursor-pointer">delete</button>
+                    <button onClick={() => onRemove(m.id)} disabled={busy} title="Remove" className="material-symbols-outlined text-[15px] text-danger cursor-pointer">delete</button>
                   </div>
                 ) : (
                   <button
@@ -526,7 +507,7 @@ function GpuEngineSettings({ cfg, apply, busy }) {
           <div className="flex items-center justify-between pt-xs">
             <span className="text-[11px] font-mono text-on-surface-variant">Downloaded GPU models: {fmtMB(usage)}</span>
             {usage > 0 && (
-              <button onClick={onClear} disabled={busy} className="text-[11px] font-mono text-on-surface-variant hover:text-error transition-colors cursor-pointer disabled:opacity-40">Clear all</button>
+              <button onClick={onClear} disabled={busy} className="btn btn-xs btn-danger">Clear all</button>
             )}
           </div>
         </div>

@@ -115,6 +115,11 @@ async function createSenderNow(channelId, name, myGen) {
   }
 }
 
+// How many receivers are watching this channel (0 while the sender is still being created).
+export function viewers(channelId) {
+  try { return senders.get(channelId)?.sender.connections() ?? 0; } catch { return 1; } // unknown → assume watched
+}
+
 export function sendFrame(channelId, bgraBuffer, width, height, fps) {
   if (!ndiAvailable) return;
   const entry = senders.get(channelId);

@@ -8,6 +8,8 @@ import { themeSearchText } from '../utils/themeSearch';
 import ThemeCascadeBar from '../components/ThemeCascadeBar';
 import LazyVisible from '../components/LazyVisible';
 import { useToast } from '../components/Toast';
+import { ThemePreview } from '../components/LibraryPreview';
+import { useClickOrDouble } from '../ui/kit';
 
 // Compact, in-operator theme browser — quick-assign a look to the rundown or set it as
 // an app default without leaving for Settings. Reuses SlidePreview (so cards show the
@@ -20,53 +22,27 @@ function themeStyleOf(theme) {
   return { ...DEFAULT_STYLE, ...(normalizeLookStyle(raw) || {}) };
 }
 
-function ThemeQuickCard({ theme, bgThumb, isDefault, isSongDefault, isScriptureDefault, isSlideDefault, isRundown, isFav, onDefault, onRundown, onApplyToItem, onToggleFav }) {
+function ThemeQuickCard({ theme, bgThumb, uses, isOpen, isFav, onOpen, onApplyToItem, onToggleFav }) {
   const style = useMemo(() => themeStyleOf(theme), [theme]);
+  const click = useClickOrDouble(onOpen, () => onApplyToItem?.(theme));
   return (
-    <div className="bg-surface-container border border-outline-variant/30 rounded-xl overflow-hidden flex flex-col">
-      {/* Double-click the preview to apply this theme to the selected rundown item(s),
-          mirroring the media double-click background override. */}
-      <div className="p-sm pb-0 cursor-pointer" onDoubleClick={() => onApplyToItem?.(theme)}
-        title="Double-click to apply to the selected rundown item">
-        <LazyVisible placeholder={<div className="w-full aspect-video rounded-lg bg-surface-container-high animate-pulse" />}>
+    <div data-theme-id={theme.id} className="group cursor-pointer" onClick={click}
+      title="Double-click to use on the selected item">
+      <div className={`thumb pointer-events-none ${isOpen ? 'thumb-on' : ''}`}>
+        <LazyVisible placeholder={<div className="w-full aspect-video bg-surface-container-high" />}>
           <SlidePreview text={SAMPLE} runs={[]} style={bgThumb ? { ...style, bgThumb } : style} backgroundPath={theme.background_path ?? null} />
         </LazyVisible>
       </div>
-      <div className="px-md pt-sm pb-xs flex items-center gap-xs min-w-0">
-        <span className="text-label-sm font-mono font-bold text-on-surface truncate min-w-0">{theme.name}</span>
-        {isDefault && <span className="text-[11px] font-mono text-tertiary border border-tertiary/40 rounded px-[3px] shrink-0">Default</span>}
-        <button onClick={() => onToggleFav?.(theme)} title={isFav ? 'Unpin' : 'Pin to Favorites'}
-          className={`ml-auto shrink-0 flex items-center transition-colors cursor-pointer ${isFav ? 'text-primary' : 'text-on-surface-variant/60 hover:text-on-surface-variant'}`}>
-          <span className="material-symbols-outlined text-[15px]" style={isFav ? { fontVariationSettings: "'FILL' 1" } : undefined}>star</span>
-        </button>
-      </div>
-      <div className="px-md pb-md space-y-xs">
-        <button onClick={() => onRundown(theme)}
-          className={`w-full text-[11px] font-mono rounded px-sm py-[5px] cursor-pointer flex items-center justify-center gap-xs border transition-colors ${
-            isRundown ? 'bg-primary/15 border-primary/40 text-primary'
-              : 'bg-primary/5 border-primary/20 text-on-surface-variant hover:text-primary hover:border-primary/40'}`}>
-          <span className="material-symbols-outlined text-[13px]">{isRundown ? 'check_circle' : 'playlist_add_check'}</span>
-          {isRundown ? 'This rundown’s theme' : 'Use for this rundown'}
-        </button>
-        <div className="flex items-center gap-xs flex-wrap">
-          <span className="text-[11px] font-mono text-on-surface-variant/60 shrink-0">Default</span>
-          <button onClick={() => onDefault(theme, 'all')} title="App-wide default (all content)"
-            className={`btn btn-toggle shrink-0 ${isDefault ? 'is-on-go' : ''}`}>
-            <span className="material-symbols-outlined text-[12px]">stars</span>All
-          </button>
-          <button onClick={() => onDefault(theme, 'song')} title="Songs only"
-            className={`btn btn-toggle btn-toggle-outline flex-1 min-w-[66px] ${isSongDefault ? 'is-on-go' : ''}`}>
-            Songs
-          </button>
-          <button onClick={() => onDefault(theme, 'scripture')} title="Scripture only"
-            className={`btn btn-toggle btn-toggle-outline flex-1 min-w-[66px] ${isScriptureDefault ? 'is-on-go' : ''}`}>
-            Scripture
-          </button>
-          <button onClick={() => onDefault(theme, 'slide')} title="Slides only"
-            className={`btn btn-toggle btn-toggle-outline flex-1 min-w-[66px] ${isSlideDefault ? 'is-on-go' : ''}`}>
-            Slides
-          </button>
+      <div className="flex items-start gap-xs pt-xs min-w-0">
+        <div className="min-w-0 flex-1">
+          <p className="text-[13px] font-medium text-on-surface truncate">{theme.name}</p>
+          {uses && <p className="text-[12px] text-primary truncate">{uses}</p>}
         </div>
+        <button onClick={(e) => { e.stopPropagation(); onToggleFav?.(theme); }} aria-pressed={isFav}
+          title={isFav ? 'Remove from favourites' : 'Add to favourites'} aria-label={isFav ? 'Remove from favourites' : 'Add to favourites'}
+          className={`btn-icon btn-icon-sm shrink-0 ${isFav ? '!text-on-surface' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'}`}>
+          <span className="material-symbols-outlined text-[16px]" style={isFav ? { fontVariationSettings: "'FILL' 1" } : undefined}>star</span>
+        </button>
       </div>
     </div>
   );
@@ -86,6 +62,7 @@ export default function LibraryThemesTab({ activeServiceId, onThemesChanged, onA
   const [slideDef, setSlideDef] = useState(null);
   const [svcThemeId, setSvcThemeId] = useState(null);
   const [svcTitle, setSvcTitle] = useState(null);
+  const [openId, setOpenId] = useState(null);
 
   const reloadDefaults = useCallback(() => {
     window.cue.settings.get('default_theme_id').then((v) => setDefId(Number(v) || null));
@@ -151,18 +128,32 @@ export default function LibraryThemesTab({ activeServiceId, onThemesChanged, onA
       action: { label: 'Undo', onClick: async () => { await window.cue.services.setServiceTheme(activeServiceId, prev); reloadSvc(); onThemesChanged?.(); } } });
   }
 
+  const usesOf = (t) => {
+    const parts = [t.id === svcThemeId && 'This rundown', t.id === defId && 'Default', t.id === songDef && 'Default for songs', t.id === scrDef && 'Default for scripture', t.id === slideDef && 'Default for slides'];
+    return parts.filter(Boolean).join(', ');
+  };
+  const at = openId == null ? -1 : sorted.findIndex(({ t }) => t.id === openId);
+  const open = at >= 0 ? sorted[at].t : null;
+
   return (
     <div className="h-full flex flex-col min-h-0">
+      {open && (
+        <ThemePreview theme={open} isRundown={open.id === svcThemeId}
+          defaults={{ all: open.id === defId, song: open.id === songDef, scripture: open.id === scrDef, slide: open.id === slideDef }}
+          onRundown={useForRundown} onDefault={setDefault} onApplyToItem={onApplyToItem} onClose={() => setOpenId(null)}
+          onPrev={at > 0 ? () => setOpenId(sorted[at - 1].t.id) : null}
+          onNext={at < sorted.length - 1 ? () => setOpenId(sorted[at + 1].t.id) : null} />
+      )}
       <div className="px-md py-sm border-b border-outline-variant/20 flex items-center gap-md flex-wrap shrink-0">
         <div className="flex-1 min-w-[160px] relative">
-          <span className="material-symbols-outlined absolute left-sm top-1/2 -translate-y-1/2 text-on-surface-variant/60 text-[16px]">search</span>
+          <span className="material-symbols-outlined absolute left-sm top-1/2 -translate-y-1/2 text-on-surface-variant/80 text-[16px]">search</span>
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search name or mood (serif, video, dark…)"
-            className="w-full pl-[30px] pr-sm py-[5px] text-body-sm bg-surface-container-lowest rounded-lg border border-outline-variant/30 text-on-surface placeholder:text-on-surface-variant/60 focus:outline-none focus:border-primary/50" />
+            className="w-full pl-[30px] pr-sm h-7 text-body-sm bg-surface-container-lowest rounded-lg border border-outline-variant/30 text-on-surface placeholder:text-on-surface-variant/80 focus:outline-none focus:border-primary/50" />
         </div>
         <div className="flex items-center gap-[2px] bg-surface-container rounded-lg p-[2px] shrink-0">
-          {[['all', 'All'], ['collections', 'Collections'], ['mine', `Your Themes${mineCount ? ` · ${mineCount}` : ''}`],
-            ...(favs.size ? [['favorites', `★ ${favs.size}`]] : []),
-            ...(activeIds.size ? [['selected', `Selected · ${activeIds.size}`]] : [])].map(([id, label]) => (
+          {[['all', 'All'], ['collections', 'Collections'], ['mine', 'Your themes'],
+            ...(favs.size ? [['favorites', 'Favourites']] : []),
+            ...(activeIds.size ? [['selected', 'In use']] : [])].map(([id, label]) => (
             <button key={id} onClick={() => setGroup(id)}
               className={`btn btn-xs btn-toggle ${group === id ? 'is-on' : ''}`}>
               {label}
@@ -188,31 +179,28 @@ export default function LibraryThemesTab({ activeServiceId, onThemesChanged, onA
         )}
         {hasLegacy && (
           <button onClick={() => setShowLegacy((v) => !v)}
-            className="shrink-0 text-[11px] font-label-sm text-on-surface-variant/60 hover:text-on-surface-variant flex items-center gap-[3px] cursor-pointer">
-            <span className="material-symbols-outlined text-[15px]">{showLegacy ? 'visibility_off' : 'history'}</span>
+            className="btn btn-xs btn-ghost shrink-0">
+            <span className="material-symbols-outlined text-[14px]">{showLegacy ? 'visibility_off' : 'history'}</span>
             {showLegacy ? 'Hide legacy' : 'Show legacy'}
           </button>
         )}
       </div>
       <div className="flex-1 min-h-0 overflow-y-auto p-md custom-scrollbar">
         {sorted.length === 0 ? (
-          <div className="h-full flex flex-col items-center justify-center gap-sm text-on-surface-variant/70 px-lg text-center">
+          <div className="h-full flex flex-col items-center justify-center gap-sm text-on-surface-variant/80 px-lg text-center">
             <span className="material-symbols-outlined text-5xl">palette</span>
             <span className="text-label-sm font-label-sm">
-              {group === 'mine' ? 'No themes of your own yet' : group === 'selected' ? 'No themes enabled yet' : group === 'favorites' ? 'No favorites yet. Tap ★ on a theme.' : 'No themes'}
+              {group === 'mine' ? 'No themes of your own yet' : group === 'selected' ? 'No themes in use yet' : group === 'favorites' ? 'No favourites yet. Choose the star on a theme.' : 'No themes'}
             </span>
             {group === 'mine' && (
-              <p className="text-body-sm text-on-surface-variant/60 max-w-xs mt-xs">
-                Make one in Settings → Theme Library: “Customize” any Collection, or “+ New Theme”.
-              </p>
+              <p className="text-body-sm text-on-surface-variant/80 max-w-xs mt-xs">Make one in Settings › Themes</p>
             )}
           </div>
         ) : (
           <div className="grid gap-md" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))' }}>
             {sorted.map(({ t }) => (
-              <ThemeQuickCard key={t.id} theme={t} bgThumb={bgThumbFor(t)}
-                isDefault={t.id === defId} isSongDefault={t.id === songDef} isScriptureDefault={t.id === scrDef} isSlideDefault={t.id === slideDef}
-                isRundown={t.id === svcThemeId} isFav={favs.has(Number(t.id))} onDefault={setDefault} onRundown={useForRundown}
+              <ThemeQuickCard key={t.id} theme={t} bgThumb={bgThumbFor(t)} uses={usesOf(t)} isOpen={t.id === openId}
+                isFav={favs.has(Number(t.id))} onOpen={() => setOpenId(t.id)}
                 onApplyToItem={onApplyToItem} onToggleFav={() => setFavs(new Set(toggleThemeFav(t.id)))} />
             ))}
           </div>

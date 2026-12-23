@@ -57,9 +57,6 @@ export default function TagSettings() {
           <span className="material-symbols-outlined text-primary" style={{ fontVariationSettings: "'FILL' 1" }}>sell</span>
           Tags
         </h2>
-        <p className="text-body-sm text-on-surface-variant mt-xs">
-          Create and manage the tags used to organise the song library. Deleting a tag removes it from every song.
-        </p>
       </div>
 
       {error && (
@@ -76,7 +73,7 @@ export default function TagSettings() {
           onChange={(e) => setNewName(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter') handleCreate(); }}
           placeholder="New tag name…"
-          className="flex-1 bg-background border border-outline-variant/30 rounded-lg px-md py-sm text-body-md text-on-surface placeholder:text-on-surface-variant/70 focus:border-primary focus:outline-none"
+          className="flex-1 h-8 bg-background border border-outline-variant/30 rounded-lg px-md text-body-md text-on-surface placeholder:text-on-surface-variant/70 focus:border-primary focus:outline-none"
         />
         <button
           onClick={handleCreate}
@@ -117,7 +114,7 @@ export default function TagSettings() {
                   >Save</button>
                   <button
                     onClick={() => { setEditing(null); setError(''); }}
-                    className="text-[11px] font-mono text-on-surface-variant hover:text-on-surface cursor-pointer"
+                    className="btn btn-xs btn-ghost"
                   >Cancel</button>
                 </>
               ) : (
@@ -129,28 +126,28 @@ export default function TagSettings() {
                   </span>
                   {confirmDelete === tag.id ? (
                     <div className="flex items-center gap-sm shrink-0">
-                      <span className="text-[11px] font-mono text-error">Delete?</span>
+                      <span className="text-[11px] font-mono text-danger">Delete?</span>
                       <button
                         onClick={() => handleDelete(tag.id)}
                         className="btn btn-xs btn-danger"
-                      >Yes</button>
+                      >Delete</button>
                       <button
                         onClick={() => setConfirmDelete(null)}
-                        className="text-[11px] font-mono text-on-surface-variant hover:text-on-surface cursor-pointer"
-                      >No</button>
+                        className="btn btn-xs btn-ghost"
+                      >Cancel</button>
                     </div>
                   ) : (
                     <div className="flex items-center gap-xs shrink-0">
                       <button
                         onClick={() => { setEditing({ id: tag.id, name: tag.name, colour: tag.colour || PALETTE[0] }); setError(''); }}
-                        className="text-on-surface-variant hover:text-primary cursor-pointer transition-colors p-xs rounded hover:bg-primary/10"
+                        className="btn-icon"
                         title="Rename tag"
                       >
                         <span className="material-symbols-outlined text-[15px]">edit</span>
                       </button>
                       <button
                         onClick={() => setConfirmDelete(tag.id)}
-                        className="text-on-surface-variant hover:text-error cursor-pointer transition-colors p-xs rounded hover:bg-error/10"
+                        className="btn-icon btn-icon-danger"
                         title="Delete tag"
                       >
                         <span className="material-symbols-outlined text-[15px]">delete</span>

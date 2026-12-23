@@ -30,10 +30,6 @@ export default function PackagesSettings() {
           <span className="material-symbols-outlined text-primary" style={{ fontVariationSettings: "'FILL' 1" }}>inventory_2</span>
           Packages
         </h2>
-        <p className="text-body-sm text-on-surface-variant mt-xs">
-          Optional modules that unlock extra features — YouTube playback, live streaming,
-          PowerPoint import and scripture detection. Install what you need on demand.
-        </p>
       </div>
 
       <div className="bg-surface-container-low border border-outline-variant/30 rounded-xl p-md flex items-center gap-lg">

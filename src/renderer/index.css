@@ -4,6 +4,37 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Icons are BUNDLED, never fetched. They used to come from Google Fonts at launch (a 4 MB
+   file): on a slow, offline or filtered connection the font never arrived and every icon
+   showed as its raw name ("play_arrow"). See assets/icons/README.md. */
+@font-face {
+  font-family: 'Material Symbols Outlined';
+  src: url('./assets/icons/MaterialSymbolsOutlined.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+}
+.material-symbols-outlined {
+  font-family: 'Material Symbols Outlined';
+  font-weight: normal;
+  font-style: normal;
+  font-synthesis: none;
+  font-size: 24px;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  display: inline-block;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  direction: ltr;
+  font-feature-settings: 'liga';
+  -webkit-font-smoothing: antialiased;
+}
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
 * { box-sizing: border-box; }
 
 html, body, #root {
@@ -14,44 +45,19 @@ html, body, #root {
 }
 
 body {
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: 'Cue UI', -apple-system, BlinkMacSystemFont, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   font-size: 14px;
-  background: #111317;
-  color: #e2e2e8;
+  background: #0f1011;
+  color: #ededee;
 }
 
-/* ── Monitor glow effects ──────────────────────────────────── */
-.monitor-preview {
-  border: 2px solid #adc6ff;
-  border-radius: 0.25rem;
-  box-shadow: 0 0 20px -5px rgba(173, 198, 255, 0.3);
-}
-.monitor-live {
-  border: 2px solid #ffb3ad;
-  border-radius: 0.25rem;
-  box-shadow: 0 0 20px -5px rgba(164, 2, 23, 0.5);
-}
-.monitor-idle {
-  border: 2px solid #424754;
-  border-radius: 0.25rem;
-}
-
-/* ── Live pulse animation ──────────────────────────────────── */
-@keyframes pulse-live {
-  0%   { box-shadow: 0 0 0 0 rgba(255, 179, 173, 0.4); }
-  70%  { box-shadow: 0 0 0 8px rgba(255, 179, 173, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(255, 179, 173, 0); }
-}
-.live-pulse { animation: pulse-live 2s infinite; }
-
-/* ── Dot pulse (ON AIR indicator) ──────────────────────────── */
-@keyframes pulse-dot {
-  0%, 100% { opacity: 1; }
-  50%       { opacity: 0.25; }
-}
-.dot-pulse { animation: pulse-dot 1.4s ease-in-out infinite; }
+/* ── Monitors ──────────────────────────────────────────────── */
+/* The frame colour says which is which: blue = preview, red = live. No labels over the words. */
+.monitor-preview, .monitor-live, .monitor-idle { border: 2px solid #43464b; border-radius: 4px; }
+.monitor-preview { border-color: #2869d8; }
+.monitor-live    { border-color: #d6262c; }
 
 /* ── Ticker crawl (preview) ────────────────────────────────── */
 /* Mirrors output/graphics-overlay.js so the editor + gallery previews scroll
@@ -59,19 +65,23 @@ body {
 @keyframes cue-ticker-crawl { from { transform: translateX(0); } to { transform: translateX(-100%); } }
 
 /* ── Tally states ──────────────────────────────────────────── */
-/* Tinted rows, no vertical accent bar (design rule) — the coloured title and the
-   LIVE / PRVW badge carry the state. */
-.tally-live    { background: rgba(164,2,23,0.22); }
-.tally-preview { background: rgba(77,142,255,0.14); }
+/* Solid rows, no accent bar: the row colour and its plate carry the state. */
+.tally-live    { background: #4a161a; }
+.tally-preview { background: #1b335c; }
 .tally-idle    { }
+.state-plate { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 3px; font-size: 12px; font-weight: 600; line-height: 1; color: #fff; }
+.state-live { background: #d6262c; }
+.state-preview { background: #2869d8; }
 
 /* ── Active slide ──────────────────────────────────────────── */
-.slide-active-preview { background: rgba(77,142,255,0.14) !important; }
-.slide-active-live    { background: rgba(164,2,23,0.22) !important; }
+.slide-active-preview { background: #1b335c !important; }
+.slide-active-live    { background: #4a161a !important; }
 
 /* ── Resize handles ────────────────────────────────────────── */
 .resize-h { cursor: col-resize; user-select: none; }
-.resize-v { cursor: row-resize; user-select: none; }
+.resize-v { flex-shrink: 0; height: 9px; display: grid; place-items: center; cursor: row-resize; user-select: none; }
+.resize-v::after { content: ''; width: 40px; height: 3px; border-radius: 2px; background: #5a5d64; }
+.resize-v:hover::after, .resize-v:active::after { width: 100%; background: #2869d8; }
 
 /* ── Drag grip ─────────────────────────────────────────────── */
 .drag-handle { cursor: grab; }
@@ -83,14 +93,16 @@ body {
 
 /* ── Custom scrollbar ──────────────────────────────────────── */
 ::-webkit-scrollbar { width: 6px; height: 6px; }
-::-webkit-scrollbar-track { background: #1a1c20; }
-::-webkit-scrollbar-thumb { background: #333539; border-radius: 3px; }
-::-webkit-scrollbar-thumb:hover { background: #424754; }
+::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #43464b; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #5a5d63; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
 
 /* ── Select dropdown arrow ─────────────────────────────────── */
 select {
   appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='5' viewBox='0 0 9 5'%3E%3Cpath d='M1 1l3.5 3L8 1' stroke='%238c909f' stroke-width='1.4' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='5' viewBox='0 0 9 5'%3E%3Cpath d='M1 1l3.5 3L8 1' stroke='%23b6b8bc' stroke-width='1.4' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 7px center;
   padding-right: 22px !important;
@@ -99,14 +111,14 @@ select {
 /* ── Focus ring override for inputs ────────────────────────── */
 input:focus, select:focus, textarea:focus {
   outline: none;
-  border-color: #adc6ff !important;
-  box-shadow: 0 0 0 1px #adc6ff;
+  border-color: #7db4ff !important;
+  box-shadow: 0 0 0 1px #7db4ff;
 }
 
 /* ── Keyboard focus ring ───────────────────────────────────── */
 /* Every interactive element gets a visible ring on KEYBOARD focus only
    (:focus-visible), so Tab navigation is always legible while mouse clicks
-   stay clean. Uses the primary blue (#adc6ff). Inputs keep their own ring
+   stay clean. Uses the primary blue (#7db4ff). Inputs keep their own ring
    above, so they're excluded here. */
 button:focus-visible,
 a:focus-visible,
@@ -122,7 +134,7 @@ summary:focus-visible,
 .btn-toggle:focus-visible,
 [aria-selected]:focus-visible {
   /* Crisp ring, no glow. The element keeps its own border-radius (outlines follow it). */
-  outline: 2px solid #adc6ff;
+  outline: 2px solid #7db4ff;
   outline-offset: 2px;
 }
 /* Never show a focus ring for pointer interactions on these elements. */
@@ -133,19 +145,17 @@ button:focus:not(:focus-visible),
 }
 
 /* ── Placeholder text ──────────────────────────────────────── */
-::placeholder { color: #8c909f; }
+::placeholder { color: #8f9298; }
 
 /* ── Section type label ────────────────────────────────────── */
 .section-chip {
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-  font-size: 10px;
+  font-family: 'Cue UI', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 11px;
   font-weight: 500;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  padding: 1px 6px;
+    padding: 1px 6px;
   border-radius: 2px;
-  background: rgba(66,71,84,0.4);
-  color: #c2c6d6;
+  background: #303236;
+  color: #b6b8bc;
   flex-shrink: 0;
   min-width: 44px;
   text-align: center;
@@ -156,69 +166,123 @@ button:focus:not(:focus-visible),
 
 /* ── Kbd shortcut hint ─────────────────────────────────────── */
 .kbd-hint {
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: 'Cue UI', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 10px;
   font-weight: 400;
   letter-spacing: 0.05em;
-  /* #8c909f (outline token) = 4.5:1 or better on every surface up to surface-container-high. */
-  color: #8c909f;
+  /* #8f9298 (outline token) = 4.5:1 or better on every surface up to surface-container-high. */
+  color: #8f9298;
 }
 
 /* ── Content area placeholder ──────────────────────────────── */
 [contenteditable][data-placeholder]:empty::before {
   content: attr(data-placeholder);
-  color: #8c909f; /* outline token: 5.85:1 on surface, 5.13:1 on surface-container */
+  color: #8f9298; /* outline token: 5.85:1 on surface, 5.13:1 on surface-container */
   pointer-events: none;
 }
 
-/* Shared buttons. Two shapes (filled, outline) at two sizes; colour follows the
-   semantic palette: primary = blue (confirm/select), go = green (GO/add/apply),
-   danger = destructive. Layout classes (shrink-0, w-full, ml-auto) go alongside. */
+/* Buttons are flat blocks of colour: no outline, gradient or shadow. Grey = ordinary,
+   blue = main action or chosen, green = go/add, red = on air, or it deletes, removes or discards. */
 @layer components {
   .btn {
-    @apply inline-flex items-center justify-center gap-xs h-8 min-h-8 px-md rounded-lg text-[14px] font-semibold leading-none whitespace-nowrap transition-colors cursor-pointer select-none;
+    @apply inline-flex items-center justify-center gap-xs h-8 min-h-8 px-md rounded-lg text-[14px] font-semibold leading-none whitespace-nowrap cursor-pointer select-none;
   }
-  .btn:disabled { @apply opacity-40 cursor-not-allowed; }
   .btn-sm { @apply h-7 min-h-7 px-sm text-[13px]; }
-  .btn-primary { @apply bg-primary text-on-primary hover:brightness-110; }
-  .btn-go { @apply bg-tertiary-container text-on-tertiary-container hover:brightness-110; }
-  .btn-secondary { @apply border border-outline-variant/60 text-on-surface hover:bg-surface-variant; }
-  .btn-ghost { @apply text-on-surface-variant hover:text-on-surface hover:bg-surface-variant; }
-  .btn-danger { @apply border border-error/50 text-error hover:bg-error/10; }
-  .btn-danger-solid { @apply bg-error text-on-error hover:brightness-110; }
-  .btn-danger-solid:disabled:hover { @apply bg-error; }
   /* Extra-small: only for segmented controls and chips inside dense bars. */
-  .btn-xs { @apply h-6 min-h-6 px-sm text-[12px] rounded-md; }
-
-  /* On/off and pick-one buttons. Add `is-on` (blue = selected) or `is-on-go`
-     (green = an active/armed mode) when active. `btn-toggle-outline` gives the
-     off state a hairline border for buttons that stand alone (not in a group). */
-  .btn-toggle { @apply border border-transparent text-on-surface-variant hover:text-on-surface hover:bg-surface-variant; }
-  .btn-toggle-outline { @apply border-outline-variant/40; }
-  .btn-toggle.is-on { @apply bg-primary/15 border-primary/40 text-primary hover:bg-primary/20 hover:text-primary; }
-  .btn-toggle.is-on-go { @apply bg-tertiary/10 border-tertiary/40 text-tertiary hover:bg-tertiary/15 hover:text-tertiary; }
-
-  /* Icon-only buttons (close, undo, ⋯). Always give them a title / aria-label. */
+  .btn-xs { @apply h-6 min-h-6 px-sm text-[12px]; }
   .btn-icon {
-    @apply inline-flex items-center justify-center shrink-0 w-7 h-7 min-h-6 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-variant transition-colors cursor-pointer;
+    @apply inline-flex items-center justify-center shrink-0 w-7 h-7 min-h-6 text-on-surface-variant hover:text-on-surface hover:bg-surface-variant cursor-pointer;
   }
-  .btn-icon-sm { @apply w-6 h-6 rounded-md; }
-  .btn-icon:disabled { @apply opacity-40 cursor-not-allowed; }
-  .btn-icon:disabled:hover { background-color: transparent; }
-  .btn-icon.is-on { @apply bg-primary/15 text-primary; }
-  .btn-icon-outline { @apply border border-outline-variant/40 hover:border-outline-variant; }
-  .btn-icon-danger { @apply hover:text-error hover:bg-error/10; }
+  .btn-icon-sm { @apply w-6 h-6; }
+  .btn, .btn-icon { border-radius: 6px; transition: background-color 90ms, color 90ms; }
 
-  .btn:disabled:hover { filter: none; background-color: transparent; }
-  .btn-primary:disabled:hover { @apply bg-primary; }
-  .btn-go:disabled:hover { @apply bg-tertiary-container; }
+  .btn-secondary, .btn-toggle-outline, .btn-icon-outline { background: #3a3d43; color: #f2f2f3; }
+  .btn-secondary:hover, .btn-toggle-outline:hover, .btn-icon-outline:hover { background: #474a51; color: #f2f2f3; }
+  .btn-primary { background: #2f6fe4; color: #fff; }
+  .btn-primary:hover { background: #3a79ee; }
+  .btn-go { background: #2fc566; color: #03170a; }
+  .btn-go:hover { background: #41d678; }
+  .btn-danger { background: #4a1f23; color: #ffb4b1; }
+  .btn-danger:hover { background: #5c262b; color: #ffc9c7; }
+  .btn-danger-solid, .btn-air { background: #d62b33; color: #fff; }
+  .btn-danger-solid:hover, .btn-air:hover { background: #e03a42; }
+  .btn-icon-danger, .btn-icon-danger:hover { color: #ff8582; }
+  .btn-icon-danger:hover { background: #4a1f23; }
+  .btn-ghost { @apply text-on-surface-variant hover:text-on-surface hover:bg-surface-variant; }
+
+  /* On/off and pick-one. `is-on` blue = chosen, `is-on-go` green = armed, `is-on-air` red. */
+  .btn-toggle { @apply text-on-surface-variant hover:text-on-surface hover:bg-surface-variant; }
+  .btn-toggle-outline:hover { background: #474a51; }
+  .btn-toggle.is-on, .btn-icon.is-on { background: #2f6fe4; color: #fff; }
+  .btn-toggle.is-on:hover, .btn-icon.is-on:hover { background: #3a79ee; }
+  .btn-toggle.is-on-go { background: #1c4a2d; color: #8ff0b0; }
+  .btn-toggle.is-on-go:hover { background: #235a37; }
+  .btn-toggle.is-on-air, .btn-toggle.is-on-air:hover { background: #d62b33; color: #fff; }
+
+  .btn:active, .btn-icon:active, .key:active { filter: brightness(0.82); }
+
+  /* Transport keys (GO, Clear, Logo, Outputs, Stage): black until they matter, then fully
+     lit with black lettering, so the row reads at a glance in a dark room. */
+  .key {
+    @apply inline-flex items-center justify-center gap-xs shrink-0 h-8 text-[13px] font-semibold leading-none whitespace-nowrap cursor-pointer select-none;
+    min-width: 84px; padding: 0 14px; border-radius: 4px; background: #0c0d0e; color: #dcdde0; transition: background-color 90ms, color 90ms;
+  }
+  .key:hover { background: #2b2d32; color: #fff; }
+  .key-go { min-width: 112px; font-size: 15px; font-weight: 700; letter-spacing: 0.02em; }
+  .key-go, .key-go:hover { background: #3ee07c; color: #02140a; }
+  .key-air, .key-air:hover { background: #ff4d4f; color: #1c0202; }
+  .key-clear.key-lit, .key-clear.key-lit:hover { background: #f3f3f4; color: #0d0e10; }
+  .key-logo.key-lit, .key-logo.key-lit:hover, .key-stage.key-lit, .key-stage.key-lit:hover { background: #62a6ff; color: #04122a; }
+  .key-warn, .key-warn:hover { background: #ffc93d; color: #1d1400; }
+  .key-go:hover, .key-lit:hover, .key-air:hover, .key-warn:hover { filter: brightness(1.08); }
+
+  /* Unavailable */
+  .btn:disabled, .btn:disabled:hover, .btn-icon:disabled, .btn-icon:disabled:hover { background: #242529; color: #7b7e85; filter: none; cursor: not-allowed; }
+  .btn-ghost:disabled, .btn-ghost:disabled:hover, .btn-icon:not(.btn-icon-outline):disabled, .btn-icon:not(.btn-icon-outline):disabled:hover { background: transparent; }
+  .key:disabled, .key:disabled:hover { background: #17181a; color: #7b7e85; filter: none; cursor: not-allowed; }
+
+  /* Tabs: the open tab is cut from the surface below it, so it needs no line. */
+  .tab { @apply flex items-center h-full shrink-0 whitespace-nowrap text-label-sm text-on-surface-variant cursor-pointer; }
+  .tab:hover { color: #fff; }
+  .tab-on, .tab-on:hover { color: #fff; }
+  .tab-nav.tab-on { background: #1f2022; }
+  .tab-lib.tab-on { background: #1a1b1d; }
+
+  /* Slides of the preview and live items */
+  .slide-card { @apply shrink-0 px-md py-sm rounded-lg text-left w-full cursor-pointer; background: #1f2022; }
+  .slide-card:hover { background: #28292c; }
+  .slide-card-preview, .slide-card-preview:hover { background: #1f3c6e; }
+  .slide-card-live, .slide-card-live:hover { background: #611a1f; }
+  .slide-card:focus-visible { outline-offset: -2px; }
+
+  .field { background: #0a0b0c; border: 1px solid #34363a; border-radius: 4px; color: #ededee; outline: none; }
 }
+
+
+/* Item settings: in a narrow column an unchanged setting shows its name only. */
+.item-settings { container-type: inline-size; }
+@container (max-width: 465px) { .setting-default { display: none; } }
+
+/* Pictures you can open: media, themes */
+.thumb { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 4px; background: #000; outline: 2px solid transparent; outline-offset: 1px; }
+.group:hover > .thumb { outline-color: #5a5d63; }
+.group > .thumb-on, .group:hover > .thumb-on { outline-color: #7db4ff; }
+
+/* Pop-ups (ui/kit.jsx). They start below the transport, so GO, Clear and Logo stay in reach. */
+.kit-scrim { position: fixed; inset: 78px 0 0 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(6, 7, 8, 0.76); }
+.kit-window { width: min(720px, 100%); max-height: 100%; display: flex; flex-direction: column; border-radius: 8px; background: #1f2022; border: 1px solid #43464b; overflow: hidden; outline: none; animation: kit-in 140ms ease-out; }
+.kit-window:focus-visible { outline: none; }
+.kit-window-wide { width: min(860px, 100%, calc((100vh - 290px) * 1.7778)); min-width: min(560px, 100%); }
+.kit-window-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px 10px 20px; flex-shrink: 0; background: #28292c; }
+.kit-window-body { min-height: 0; overflow-y: auto; }
+.kit-window-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 16px; background: #28292c; flex-shrink: 0; }
+.kit-stage { aspect-ratio: 16 / 9; display: flex; align-items: center; justify-content: center; overflow: hidden; background: #000; }
+@keyframes kit-in { from { opacity: 0; transform: translateY(6px); } }
 
 /* Reduced motion: operator chrome only. This stylesheet is loaded solely by the operator
    renderer (main.jsx); output windows use their own CSS and keep their transitions.
    The ticker-crawl preview is content, not chrome, so it is left alone. */
 @media (prefers-reduced-motion: reduce) {
-  .live-pulse, .dot-pulse,
   .animate-pulse, .animate-spin, .animate-ping, .animate-bounce {
     animation: none !important;
   }

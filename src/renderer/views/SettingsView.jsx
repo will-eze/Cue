@@ -240,9 +240,6 @@ export default function SettingsView({ activeServiceId, onRundownCleared, onRund
       <main ref={scrollRef} className="flex-1 overflow-y-auto bg-background p-lg space-y-xl">
         <header className="mb-xl">
           <h1 className="text-display-lg font-bold text-on-surface">Settings</h1>
-          <p className="text-body-md text-on-surface-variant mt-xs">
-            Global system configuration and broadcast parameters.
-          </p>
         </header>
 
         <section ref={setRef('channels')} data-section="channels" className="scroll-mt-lg"><OutputChannels /></section>

@@ -86,10 +86,7 @@ export default function StageView() {
       <div className="h-full flex flex-col items-center justify-center gap-sm text-center px-lg">
         <span className="material-symbols-outlined text-[40px] text-on-surface-variant/60">desktop_windows</span>
         <p className="text-headline-sm font-headline-sm text-on-surface">No stage displays yet</p>
-        <p className="text-body-md text-on-surface-variant max-w-md">
-          Add an output channel with the <span className="text-on-surface font-semibold">Stage Display</span> template in
-          Settings → Output, then design its layout here.
-        </p>
+        <p className="text-body-md text-on-surface-variant max-w-md">Add one in Settings › Output Channels</p>
       </div>
     );
   }
@@ -150,7 +147,7 @@ export default function StageView() {
             })}
           </div>
         ) : (
-          <p className="text-body-sm text-on-surface-variant/60">Design a layout above, name it, and Save to reuse it on any stage channel.</p>
+          <p className="text-body-sm text-on-surface-variant/60">No saved layouts</p>
         )}
       </div>
     </div>

@@ -13,9 +13,9 @@ const STYLES = [
 ];
 
 const TRIGGERS = [
-  { id: 'slide', label: 'Slide Change', icon: 'compare_arrows',     desc: 'Between lyric / scripture / presentation slides, and on content go-live.' },
-  { id: 'logo',  label: 'Logo',         icon: 'branding_watermark', desc: 'Showing or hiding the logo bug.' },
-  { id: 'clear', label: 'Clear',        icon: 'visibility_off',     desc: 'Clearing the program text, or restoring it.' },
+  { id: 'slide', label: 'Slide Change', icon: 'compare_arrows' },
+  { id: 'logo',  label: 'Logo',         icon: 'branding_watermark' },
+  { id: 'clear', label: 'Clear',        icon: 'visibility_off' },
 ];
 
 const EASINGS = [
@@ -68,10 +68,7 @@ export default function TransitionSettings() {
         <span className="material-symbols-outlined text-primary">animation</span>
         Motion
       </h2>
-      <p className="text-body-md text-on-surface-variant -mt-xs">
-        Animate how the program output changes. Slides with a video background or a video
-        item always hard-cut, regardless of these settings.
-      </p>
+      <p className="text-body-md text-on-surface-variant -mt-xs">Video always cuts</p>
 
       {TRIGGERS.map((t) => (
         <TriggerRow key={t.id} trigger={t} value={cfg[t.id]} onChange={(patch) => update(t.id, patch)} />
@@ -104,13 +101,12 @@ function VideoLoopCard() {
         <span className="material-symbols-outlined text-primary mt-xs">motion_photos_on</span>
         <div className="flex-1">
           <h4 className="text-headline-md font-semibold text-on-surface">Video Background Loop</h4>
-          <p className="text-body-sm text-on-surface-variant mt-xs">How a looping video background behaves at the loop point.</p>
         </div>
       </div>
       <div className="grid grid-cols-2 gap-sm">
         {[
-          { id: 'blend', label: 'Smooth blend', desc: 'Crossfade end → start' },
-          { id: 'jump',  label: 'Jump cut',     desc: 'Restart immediately' },
+          { id: 'blend', label: 'Smooth blend' },
+          { id: 'jump',  label: 'Jump cut' },
         ].map((opt) => (
           <button
             key={opt.id}
@@ -120,7 +116,6 @@ function VideoLoopCard() {
             }`}
           >
             <div className={`text-label-sm font-label-sm font-bold ${loopMode === opt.id ? 'text-primary' : 'text-on-surface'}`}>{opt.label}</div>
-            <div className="text-body-sm text-on-surface-variant/70 mt-[2px]">{opt.desc}</div>
           </button>
         ))}
       </div>
@@ -144,7 +139,6 @@ function TriggerRow({ trigger, value, onChange }) {
         <span className="material-symbols-outlined text-primary mt-xs">{trigger.icon}</span>
         <div className="flex-1">
           <h4 className="text-headline-md font-semibold text-on-surface">{trigger.label}</h4>
-          <p className="text-body-sm text-on-surface-variant mt-xs">{trigger.desc}</p>
         </div>
         <TransitionPreview value={value} />
       </div>
@@ -242,7 +236,7 @@ function TransitionPreview({ value }) {
       <div ref={baseRef} className="absolute inset-0 flex items-center justify-center bg-primary/25">
         <span className="text-label-sm font-label-sm text-on-surface/80">NEXT</span>
       </div>
-      <div ref={ghostRef} className="absolute inset-0 flex items-center justify-center bg-secondary/25">
+      <div ref={ghostRef} className="absolute inset-0 flex items-center justify-center bg-primary/25">
         <span className="text-label-sm font-label-sm text-on-surface/80">NOW</span>
       </div>
       <span className="absolute bottom-0.5 right-1 material-symbols-outlined text-[14px] text-on-surface/50 group-hover:text-primary">play_arrow</span>

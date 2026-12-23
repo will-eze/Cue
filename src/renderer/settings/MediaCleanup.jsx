@@ -58,10 +58,7 @@ export default function MediaCleanup() {
             <span className="material-symbols-outlined text-primary" style={{ fontVariationSettings: "'FILL' 1" }}>cleaning_services</span>
             Unused Media
           </h2>
-          <p className="text-body-sm text-on-surface-variant mt-xs">
-            Find imported images and videos that aren't used as a background, channel logo, theme, or global default.
-            Review the list before deleting — files are removed from disk permanently.
-          </p>
+          <p className="text-body-sm text-on-surface-variant mt-xs">Imported files that nothing uses</p>
         </div>
         <button
           onClick={scan}
@@ -76,7 +73,7 @@ export default function MediaCleanup() {
       {scanned && unused.length === 0 && (
         <div className="border-2 border-dashed border-outline-variant/20 rounded-xl py-xl flex flex-col items-center gap-sm text-on-surface-variant/70">
           <span className="material-symbols-outlined text-3xl text-tertiary">check_circle</span>
-          <span className="text-label-sm font-label-sm">No unused media — all clean</span>
+          <span className="text-label-sm font-label-sm">No unused media</span>
         </div>
       )}
 
@@ -85,7 +82,7 @@ export default function MediaCleanup() {
           <div className="flex items-center justify-between bg-surface-container border border-outline-variant/30 rounded-lg px-md py-sm">
             <button
               onClick={toggleAll}
-              className="text-label-sm font-label-sm text-on-surface-variant hover:text-on-surface cursor-pointer flex items-center gap-xs"
+              className="btn btn-xs btn-ghost"
             >
               <span className="material-symbols-outlined text-[16px]">
                 {selected.size === unused.length ? 'check_box' : selected.size === 0 ? 'check_box_outline_blank' : 'indeterminate_check_box'}
@@ -104,7 +101,7 @@ export default function MediaCleanup() {
                 <button
                   key={m.id}
                   onClick={() => toggle(m.id)}
-                  className={`text-left rounded-lg overflow-hidden border-2 transition-all cursor-pointer ${sel ? 'border-error' : 'border-outline-variant/30 hover:border-outline-variant/60'}`}
+                  className={`text-left rounded-lg overflow-hidden border-2 transition-all cursor-pointer ${sel ? 'border-danger' : 'border-outline-variant/30 hover:border-outline-variant/60'}`}
                 >
                   <div className="aspect-video w-full relative bg-surface-container-high">
                     {m.type === 'audio' ? (
@@ -115,7 +112,7 @@ export default function MediaCleanup() {
                       <MediaThumb path={m.path} className="w-full h-full object-cover" />
                     )}
                     <span
-                      className={`absolute top-1 right-1 material-symbols-outlined text-[18px] rounded-full ${sel ? 'text-error bg-background' : 'text-outline-variant/60'}`}
+                      className={`absolute top-1 right-1 material-symbols-outlined text-[18px] rounded-full ${sel ? 'text-danger bg-background' : 'text-outline-variant/60'}`}
                       style={{ fontVariationSettings: sel ? "'FILL' 1" : "'FILL' 0" }}
                     >
                       {sel ? 'check_circle' : 'radio_button_unchecked'}
@@ -133,7 +130,7 @@ export default function MediaCleanup() {
           <div className="flex justify-end">
             {confirmDelete ? (
               <div className="flex items-center gap-sm">
-                <span className="text-label-sm font-label-sm text-error">
+                <span className="text-label-sm font-label-sm text-danger">
                   Permanently delete {selected.size} file{selected.size === 1 ? '' : 's'}?
                 </span>
                 <button

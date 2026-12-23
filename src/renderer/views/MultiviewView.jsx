@@ -87,13 +87,13 @@ export default function MultiviewView() {
         )}
 
         <div className="flex items-center gap-xs">
-          <span className={`w-[6px] h-[6px] rounded-full shrink-0 ${isLive ? 'bg-secondary dot-pulse' : 'bg-outline-variant'}`} />
+          <span className={`w-[6px] h-[6px] rounded-full shrink-0 ${isLive ? 'bg-secondary' : 'bg-outline-variant'}`} />
           <span className={`text-label-sm font-label-sm ${isLive ? 'text-secondary' : 'text-on-surface-variant/60'}`}>
             {isLive ? 'Live' : 'Idle'}
           </span>
         </div>
 
-        <button onClick={load} title="Refresh" className="p-xs rounded hover:bg-surface-container-highest text-on-surface-variant hover:text-on-surface transition-colors cursor-pointer">
+        <button onClick={load} title="Refresh" className="btn-icon">
           <span className="material-symbols-outlined text-[16px]">refresh</span>
         </button>
       </div>
@@ -184,7 +184,7 @@ function NdiTile({ channel, isLive }) {
         {isLive && hasCapture && (
           <div className="absolute top-sm left-sm z-10">
             <span className="inline-flex items-center gap-xs px-xs py-[2px] rounded bg-tertiary/20 border border-tertiary/40 text-tertiary text-[11px] font-label-sm font-bold">
-              <span className="w-[5px] h-[5px] rounded-full bg-tertiary animate-pulse shrink-0" />
+              <span className="w-[5px] h-[5px] rounded-full bg-tertiary shrink-0" />
               NDI Live
             </span>
           </div>
@@ -263,7 +263,7 @@ function ScreenMonitorTile({ channel, monitor, isLive }) {
         {tallyLive && (
           <div className="absolute top-sm left-sm z-10">
             <span className="inline-flex items-center gap-xs px-xs py-[2px] rounded bg-secondary-container text-secondary text-[11px] font-label-sm font-bold">
-              <span className="w-[5px] h-[5px] rounded-full bg-secondary animate-pulse shrink-0" />
+              <span className="w-[5px] h-[5px] rounded-full bg-secondary shrink-0" />
               Live
             </span>
           </div>

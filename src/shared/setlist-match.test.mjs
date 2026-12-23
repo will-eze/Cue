@@ -1,6 +1,6 @@
 // Unit tests for set-list segmentation + matching against an in-memory library.
 //   node --experimental-detect-module src/shared/setlist-match.test.mjs
-import { matchSetList, cleanTitleLine, isSegmentHeader, segmentSetList, words } from './setlist-match.js';
+import { matchSetList, readSetList, firstLyricLine, cleanTitleLine, isSegmentHeader, segmentSetList, words } from './setlist-match.js';
 
 let pass = 0, fail = 0;
 const ok = (label, cond, extra) => { if (cond) pass++; else { fail++; console.error(`✗ ${label}`, extra !== undefined ? JSON.stringify(extra, null, 0).slice(0, 600) : ''); } };
@@ -157,6 +157,65 @@ Rock of Ages`;
   ok('medley: split into parts', JSON.stringify(titles(rows)) === JSON.stringify(['Holy Fire', 'River of Mercy', 'Rock of Ages']), titles(rows));
 }
 
+// ── A real service message (Dec 2026): bold titles, half-typed labels, unlabelled stanzas ──
+{
+  const sketch = `*Lift the name on high*
+
+Chorus: Ada Obi]
+Lift, lift the name on high
+Lift the name
+And sing
+
+[Verse: John Doe & Ada Obi]
+Every day we
+Lift our song
+
+*The King is here*
+
+The King is here! The King is here!
+The King is here!
+Let the people sing
+For our King is here.
+
+The King is here! The King is here!
+The King is here!
+Let the people sing
+For our King is here.
+
+Light goes out before Him
+And fills up every valley;
+At the sound of the King,
+
+*Maker of days*
+
+Verse 1]
+Honour and blessing, wonder and power
+Be unto the maker of days
+
+[Verse 2]
+Every voice in heaven shall tell Your glory
+Oh, maker of days
+
+Oh king
+(Sing unto) Sing unto the maker of days
+(None can equal) For none can equal Your worth
+`;
+  const { rows, ignored } = readSetList(sketch, { ...lib, index: undefined, songs: [], fts: () => [], textOf: () => '' });
+  ok('real message: one row per song', JSON.stringify(rows.map((r) => r.input)) === JSON.stringify(['Lift the name on high', 'The King is here', 'Maker of days']), rows.map((r) => r.input));
+  ok('real message: nothing dropped', ignored.length === 0, ignored);
+  const types = (r) => r?.parsed?.sections.map((x) => x.type).join();
+  ok('real message: half-typed labels still count', types(rows[0]) === 'chorus,verse' && types(rows[2]) === 'verse,verse', rows.map(types));
+  ok('real message: writers are not lyrics', !/Ada|Obi|Doe/.test(JSON.stringify(rows[0]?.parsed?.sections)), rows[0]?.parsed);
+  ok('real message: repeated stanza is a chorus', types(rows[1]) === 'chorus,verse' && rows[1].parsed.arrangement?.join() === '0,0,1', rows[1]?.parsed);
+  ok('real message: loose stanza gets its own slide', rows[2]?.parsed?.sections[1].content.split('⁂').length === 2, rows[2]?.parsed?.sections);
+  const plain = readSetList(sketch.replace(/\*/g, ''), { ...lib, index: undefined, songs: [], fts: () => [], textOf: () => '' }).rows;
+  ok('real message: same without the asterisks', plain.map((r) => r.input).join('|') === rows.map((r) => r.input).join('|'), plain.map((r) => r.input));
+  const known = run('*Holy Fire*\n\nHoly holy holy fire burn\nBurn holy fire in me\nLet it burn\n\nSet us ablaze\nEvery heart\n\n*Rock of Ages*\n\nRock of ages cleft for me\nLet me hide\nIn Thee');
+  ok('bold headings: library songs still match', JSON.stringify(titles(known)) === JSON.stringify(['Holy Fire', 'Rock of Ages']), titles(known));
+  const list = run('*Mary*\nHoly Fire\nRock of Ages\nAbide with Me\n\n*Grace*\nAmazing Grace\nCome Thou Fount\nHoly, Holy, Holy');
+  ok('bold singer names over titles stay a list', list.length >= 6, titles(list));
+}
+
 // ── Choir sends FULL LYRICS for several songs, with singer names on headers ──
 {
   const txt = `1. River of Mercy
@@ -256,9 +315,78 @@ You are good, You are kind`;
   ok('aliases: via alias, exact', rows[0].via === 'alias' && rows[0].confidence === 'exact', rows[0]);
 }
 
+// ── Input styles seen in real pastes: every one must give the same three songs ──
+{
+  const want = ['Rock of Ages', 'Holy Fire', 'Abide with Me'];
+  const STYLES = {
+    'numbers without a dot': '1 Rock of Ages\n2 Holy Fire\n3 Abide with Me',
+    'roman numerals (v. is not Verse)': 'i. Rock of Ages\nii. Holy Fire\niii. Abide with Me',
+    'letters': 'a) Rock of Ages\nb) Holy Fire\nc) Abide with Me',
+    'keycap emoji': '1️⃣ Rock of Ages\n2️⃣ Holy Fire\n3️⃣ Abide with Me',
+    'ordinals': 'First song: Rock of Ages\nSecond song: Holy Fire\nThird song: Abide with Me',
+    'bold numbers': '*1.* Rock of Ages\n*2.* Holy Fire\n*3.* Abide with Me',
+    'slash numbers': '1/ Rock of Ages\n2/ Holy Fire\n3/ Abide with Me',
+    'checkboxes': '- [ ] Rock of Ages\n- [x] Holy Fire\n☐ Abide with Me',
+    'clock times': '10:15 Rock of Ages\n10:20am - Holy Fire\n10:25 – 10:30 Abide with Me',
+    'leader: title': 'Mary: Rock of Ages\nBro. Mike: Holy Fire\nPastor John: Abide with Me',
+    'title, leader': 'Rock of Ages, Mary\nHoly Fire, Bro. Mike\nAbide with Me, Joy',
+    'bare key': 'Rock of Ages E\nHoly Fire - Bb\n[G] Abide with Me',
+    'whatsapp ios': '[12/10/2025, 14:03:22] Mary: Rock of Ages\n[12/10/2025, 14:03:40] Mary: Holy Fire\n[12/10/2025, 14:04:01] Mary: Abide with Me',
+    'whatsapp android': '12/10/2025, 14:03 - Mary: Rock of Ages\n12/10/2025, 14:03 - Mary: Holy Fire\n12/10/2025, 14:04 - Mary: Abide with Me',
+    'links': 'Rock of Ages https://youtu.be/abc\nHoly Fire\nhttps://www.youtube.com/watch?v=xyz\nAbide with Me',
+    'spreadsheet': 'No\tSong\tKey\tLeader\n1\tRock of Ages\tE\tMary\n2\tHoly Fire\tG\tFaith\n3\tAbide with Me\tA\tJohn',
+    'spreadsheet, no header': 'Rock of Ages\tE\tMary\nHoly Fire\tG\tFaith\nAbide with Me\tA\tJohn',
+    'csv': 'Song,Key,Leader\nRock of Ages,E,Mary\nHoly Fire,G,Faith\nAbide with Me,A,John',
+    'markdown table': '| # | Song | Key |\n|---|---|---|\n| 1 | Rock of Ages | E |\n| 2 | Holy Fire | G |\n| 3 | Abide with Me | A |',
+    'one line, commas': 'Rock of Ages, Holy Fire, Abide with Me',
+    'one line, label + commas': 'Praise: Rock of Ages, Holy Fire and Abide with Me',
+    'one line, arrows': 'Rock of Ages → Holy Fire → Abide with Me',
+    'details underneath': '1. Rock of Ages\n   Key: E\n   Leader: Mary\n2. Holy Fire\n   Key: G\n3. Abide with Me\nLed by John',
+    'chatter around it': 'Good evening everyone 🙏\nHere are the songs for Sunday:\n\nRock of Ages\nHoly Fire\nAbide with Me\n\nPlease learn them before rehearsal\nGod bless you all',
+    'credits and notes': 'Rock of Ages ft. Mary Jones\nHoly Fire (chorus only) [Bb] x3\nAbide with Me @ Sis. Grace',
+    'by, lower case': 'rock of ages by toplady\nholy fire by someone new\nabide with me by henry lyte',
+  };
+  for (const [name, txt] of Object.entries(STYLES)) {
+    const rows = run(txt);
+    ok(`style: ${name}`, JSON.stringify(titles(rows)) === JSON.stringify(want) && rows.every((r) => r.confidence === 'exact' || r.confidence === 'high'), titles(rows));
+  }
+}
+
+// Commas inside a title survive a comma list.
+ok('comma list keeps "Holy, Holy, Holy" whole', JSON.stringify(titles(run('Holy, Holy, Holy, Rock of Ages, Holy Fire'))) === JSON.stringify(['Holy, Holy, Holy', 'Rock of Ages', 'Holy Fire']), titles(run('Holy, Holy, Holy, Rock of Ages, Holy Fire')));
+// A lyric line with commas is not a list of songs.
+ok('lyric commas do not split', run('Sun, moon and stars in their courses above').length === 1);
+// Several hymn numbers on one line are several songs.
+for (const t of ['GHS 12, GHS 47', 'G.H.S. 12 & G.H.S. 47', 'GHS 12, 47', 'GHS 12 and 47', 'GHS 12/47', '1. GHS 12 + GHS 47']) {
+  ok(`hymn numbers on one line: ${t}`, JSON.stringify(titles(run(t))) === JSON.stringify(['GHS 12 - Blessed Assurance', 'GHS 47 - It Is Well']), titles(run(t)));
+}
+ok('verse numbers are not hymns', run('GHS 12, 1, 3').length === 1);
+ok('a number we do not have is not dropped', run('GHS 12, GHS 999').some((r) => /999/.test(r.input)), run('GHS 12, GHS 999').map((r) => r.input));
+ok('hymn number with dots', titles(run('G.H.S. 12\nG.H.S 47'))[0] === 'GHS 12 - Blessed Assurance');
+ok('a known title is never swallowed by the song above', JSON.stringify(titles(run('GHS 47 (It Is Well)\nGHS 12 (Blessed Assurance)'))) === JSON.stringify(['GHS 47 - It Is Well', 'GHS 12 - Blessed Assurance']));
+
+// What was left out is reported, never silently lost.
+{
+  const r = readSetList('Hi team\nRock of Ages\nKey: G\nhttps://youtu.be/abc', lib);
+  ok('ignored lines reported', r.rows.length === 1 && r.ignored.length === 3, r.ignored);
+}
+// Songs we don't have must not come back as confident matches.
+for (const t of ['I will never be ungrateful', 'The river is marching on', 'My God is a good God', 'Faithful in the morning']) {
+  const r = run(t)[0];
+  ok(`not confident: ${t}`, r && (r.confidence === 'low' || r.confidence === 'none'), r && [r.confidence, r.match?.title, r.via]);
+}
+ok('first sung line skips cues', firstLyricLine('Duet - Bolu & Mary\nVerse 1a\nWe lift our hands') === 'We lift our hands');
+
 // ── Segmenter never yields empty units ──────────────────────────────────────
 ok('segment: empty', segmentSetList('').length === 0);
 ok('segment: only headers', segmentSetList('Worship\nPraise\n\nOffering').length === 0);
+
+// ── Suggestions and near-titles ─────────────────────────────────────────────
+ok('a title we do not have is not offered a song that shares one word', titles(run('Amazing Grace\nThe Promises\nHoly Fire'))[1].startsWith('∅'), titles(run('Amazing Grace\nThe Promises\nHoly Fire')));
+ok('swapped letters still match, ticked', run('Abide wiht Me')[0].match?.title === 'Abide with Me' && run('Abide wiht Me')[0].confidence === 'high', run('Abide wiht Me'));
+ok('lower-case list keeps every title', titles(run('rock of ages\nabdie with me\njesus paid it all')).join() === 'Rock of Ages,Abide with Me,Jesus Paid It All', titles(run('rock of ages\nabdie with me\njesus paid it all')));
+ok('who is leading and a sign-off are not songs', titles(run('Sis Ada leading 🙏\n\n1. Rock of Ages\n2. Abide with Me\nGod bless you all, rehearsal 5pm sharp!!')).join() === 'Rock of Ages,Abide with Me', titles(run('Sis Ada leading 🙏\n\n1. Rock of Ages\n2. Abide with Me\nGod bless you all, rehearsal 5pm sharp!!')));
+ok('title inside a sentence is found', run('Then straight into Rock of Ages')[0].match?.title === 'Rock of Ages', run('Then straight into Rock of Ages'));
 
 console.log(`setlist-match: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

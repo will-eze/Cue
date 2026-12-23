@@ -8,7 +8,7 @@
 import * as settings from '../db/settings.js';
 import { getDb } from '../db/schema.js';
 import { createAsr } from './asr.js';
-import { bestReference } from './reference-parser.js';
+import { referenceInUtterance } from './reference-parser.js';
 import * as contentMatch from './content-match.js';
 import * as lexicalIndex from './lexical-index.js';
 import * as whisperBin from './whisper-bin.js';
@@ -30,9 +30,9 @@ const CONTENT_MIN_INTERVAL_MS = 1500;
 // decodes; partials defer entirely while a commit is in flight (asr.js), so this only
 // paces spare-CPU work.
 const PRESETS = {
-  instant:  { endSilenceMs: 360, interim: { enabled: true,  cadenceMs: 900,  softPauseMs: 240, model: 'tiny.en' }, lexical: { lexicalMinWords: 3, lexicalMinShared: 3, lexicalMinScore: 0.45, lexicalMinMargin: 0.06 } },
-  balanced: { endSilenceMs: 500, interim: { enabled: true,  cadenceMs: 1100, softPauseMs: 300, model: 'tiny.en' }, lexical: { lexicalMinWords: 4, lexicalMinShared: 3, lexicalMinScore: 0.50, lexicalMinMargin: 0.08 } },
-  accurate: { endSilenceMs: 600, interim: { enabled: false, cadenceMs: 1200, softPauseMs: 280, model: 'tiny.en' }, lexical: { lexicalMinWords: 5, lexicalMinShared: 4, lexicalMinScore: 0.55, lexicalMinMargin: 0.10 } },
+  instant:  { endSilenceMs: 360, interim: { enabled: true,  cadenceMs: 900,  softPauseMs: 240, model: 'tiny.en' }, lexical: { lexicalMinWords: 3, lexicalMinShared: 2, lexicalMinScore: 0.45, lexicalMinMargin: 0.06 } },
+  balanced: { endSilenceMs: 500, interim: { enabled: true,  cadenceMs: 1100, softPauseMs: 300, model: 'tiny.en' }, lexical: { lexicalMinWords: 3, lexicalMinShared: 2, lexicalMinScore: 0.50, lexicalMinMargin: 0.08 } },
+  accurate: { endSilenceMs: 600, interim: { enabled: false, cadenceMs: 1200, softPauseMs: 280, model: 'tiny.en' }, lexical: { lexicalMinWords: 4, lexicalMinShared: 3, lexicalMinScore: 0.55, lexicalMinMargin: 0.10 } },
 };
 
 function defaults() {
@@ -89,6 +89,7 @@ let vectorBuild = { building: false, progress: null };
 // rolling state
 let recentWords = [];               // recent committed words for reference parsing
 let lastRef = null, lastRefAt = 0;          // last COMMITTED reference fired
+let passage = null;                          // { bookNum, chapter } being read, for a bare "verse 17"
 let interimRef = null;                       // last INTERIM reference (for stability + commit confirm)
 let lastContentRef = null, lastContentAt = 0;
 let interimContentRef = null, interimContentAt = 0;
@@ -153,7 +154,7 @@ export function setConfig(patch = {}) {
     || (patch.responsiveness && patch.responsiveness !== prev.responsiveness)
     || patch.endSilenceMs != null
     || patch.interim != null;
-  if (asr?.isRunning() && armChanged) { stop(); start(); }
+  if (asr?.isRunning() && armChanged) { stopSession(); start(); } // start() frees a replaced model
   pushStatus();
   return getConfig();
 }
@@ -213,9 +214,10 @@ function warmLexicalIndex() {
 export function start(engine = 'cpu') {
   if (engine === 'webgpu') {
     stopCpu();                 // ensure no CPU loop is running from a prior arm
+    whisperBin.retain([]);
     activeEngine = 'webgpu';
     gpuRunning = true;
-    recentWords = []; interimRef = null; interimContentRef = null; interimContentAt = 0;
+    recentWords = []; interimRef = null; passage = null; interimContentRef = null; interimContentAt = 0;
     warmLexicalIndex();        // detection (parser/content) still runs in main on ingested text
     dbg('start: WebGPU engine — VAD/ASR in renderer worker, detection in main');
     pushStatus();
@@ -224,6 +226,8 @@ export function start(engine = 'cpu') {
   activeEngine = 'cpu';
   gpuRunning = false;
   if (asr?.isRunning()) return { ok: true };
+  const interimModel = cfg.interim?.enabled && cfg.interim.model !== 'off' ? (cfg.interim.model || 'tiny.en') : null;
+  whisperBin.retain(interimModel ? [cfg.asrModel, interimModel] : [cfg.asrModel]);
   // Ensure the resident ASR pipeline is loaded. The disk marker only tells us the
   // weights are present — it does NOT mean the model is loaded in memory, which it
   // never is on a fresh app launch. Loading here (reload from cache, or download on
@@ -238,7 +242,6 @@ export function start(engine = 'cpu') {
   // Two-tier interims: keep a fast model resident for live partials alongside the
   // commit model. Provision it in the background (a different repo from asrModel);
   // until it's ready, interim decodes idle (transcribe → null) like the commit does.
-  const interimModel = cfg.interim?.enabled ? (cfg.interim.model || 'tiny.en') : null;
   if (interimModel && interimModel !== cfg.asrModel) {
     // A small thread budget — interims run on spare CPU and must not starve the commit.
     whisperBin.ensureModel(interimModel, undefined, { intraOpNumThreads: whisperBin.interimThreads() }).then(() => pushStatus());
@@ -271,13 +274,19 @@ function stopCpu() {
 }
 
 export function stop() {
+  stopSession();
+  whisperBin.retain([]);
+  if (!vectorBuild.building) contentMatch.release();
+  pushStatus();
+  return { ok: true };
+}
+
+function stopSession() {
   stopCpu();
   gpuRunning = false;
   recentWords = [];
-  interimRef = null;
+  interimRef = null; passage = null;
   interimContentRef = null; interimContentAt = 0;
-  pushStatus();
-  return { ok: true };
 }
 
 // Transcript from the renderer's WebGPU worker (the VAD + ASR ran there). Routes to the
@@ -298,10 +307,11 @@ export function ingestTranscript({ text, interim, onsetAt } = {}) {
 // re-stage/flicker) or corrects it.
 function onCommitted(fresh, committed, meta = {}) {
   dbg('committed:', JSON.stringify(fresh));
+  const before = recentWords.slice(-12).join(' ');
   recentWords.push(...fresh.split(/\s+/).filter(Boolean));
   if (recentWords.length > 40) recentWords = recentWords.slice(-40);
 
-  if (cfg.reference.enabled) detectReference(recentWords.slice(-12).join(' '), false, meta);
+  if (cfg.reference.enabled) detectReference(before, fresh, false, meta);
   if (cfg.content.enabled) tryContent(recentWords.slice(-25).join(' '), false, meta);
 }
 
@@ -314,7 +324,7 @@ function onInterim({ text, onsetAt } = {}) {
   const w = text.split(/\s+/).filter(Boolean);
   const meta = { onsetAt, interim: true };
   if (cfg.reference.enabled) {
-    detectReference(recentWords.slice(-6).concat(w).slice(-12).join(' '), true, meta);
+    detectReference(recentWords.slice(-6).join(' '), text, true, meta);
   }
   if (cfg.content.enabled) {
     tryContent(recentWords.slice(-15).concat(w).slice(-25).join(' '), true, meta);
@@ -330,11 +340,12 @@ function logLatency(kind, ref, meta) {
   if (DBG && meta?.onsetAt) dbg(`latency onset→${kind} = ${Date.now() - meta.onsetAt} ms (${ref})`);
 }
 
-function detectReference(text, interim, meta) {
-  const ref = bestReference(text);
+function detectReference(before, fresh, interim, meta) {
+  const ref = referenceInUtterance(before, fresh, passage);
   if (!ref) return;
-  dbg('reference parse:', JSON.stringify(text), '→', ref.ref, `(conf ${ref.confidence.toFixed(2)}, floor ${cfg.thresholds.referenceConfidence}${interim ? ', interim' : ''})`);
+  dbg('reference parse:', JSON.stringify(fresh), '→', ref.ref, `(conf ${ref.confidence.toFixed(2)}, floor ${cfg.thresholds.referenceConfidence}${interim ? ', interim' : ''})`);
   if (ref.confidence < cfg.thresholds.referenceConfidence) return;
+  if (!interim) passage = { bookNum: ref.bookNum, chapter: ref.chapter };
   const now = Date.now();
   const highConf = ref.confidence >= cfg.thresholds.referenceAutoConfidence;
 

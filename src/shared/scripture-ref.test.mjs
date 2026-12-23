@@ -115,5 +115,16 @@ eq('corinth contains', mb('corinth'), ['1 Corinthians', '2 Corinthians']);
 eq('is stays Isaiah', mb('is')[0], 'Isaiah');
 eq('zzz none', mb('zzz'), []);
 
+// Notes and typed forms
+eq('chapter N, verse N', scan('Turn to John chapter 3, verse 16'), ['John 3:16']);
+eq('verses N to N', scan('Genesis chapter 50 verses 14 to 19'), ['Genesis 50:14-19']);
+eq('Book, chapter', scan('(see Exodus, chapter 38:21-22)'), ['Exodus 38:21-22']);
+eq('comma and space, end of line', scan('Memory verse: Phil 4:6-7, 13'), ['Philippians 4:6-7,13']);
+eq('comma, then "and" another book', scan('See also Heb. 11:1, 6 and Rom 8:28.'), ['Hebrews 11:1,6', 'Romans 8:28']);
+eq('comma then a sentence with "and"', scan('John 3:16, 20 and more came'), ['John 3:16']);
+eq('comma then a sentence', scan('John 3:16, 20 people came'), ['John 3:16']);
+eq('single chapter, verse word', scan('Jude 1 v 12; Philemon v. 6; 2 John 1.5'), ['Jude 1:12', 'Philemon 1:6', '2 John 1:5']);
+eq('short forms', scan('1 Sm 5:7, 2 Chron 7:14, 1 Tm 6:16, Mi 6:8'), ['1 Samuel 5:7', '2 Chronicles 7:14', '1 Timothy 6:16', 'Micah 6:8']);
+
 console.log(`scripture-ref: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

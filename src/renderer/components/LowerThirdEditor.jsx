@@ -22,11 +22,11 @@ function Stepper({ value, min, max, step = 1, onChange, unit }) {
   const inc = () => onChange(Math.min(max, value + step));
   return (
     <div className="flex items-center gap-xs shrink-0">
-      <button type="button" className="btn btn-icon-sm btn-icon-outline" title="Decrease" disabled={value <= min} onClick={dec}>
+      <button type="button" className="btn-icon btn-icon-sm btn-icon-outline" title="Decrease" disabled={value <= min} onClick={dec}>
         <span className="material-symbols-outlined text-[14px]">remove</span>
       </button>
       <span className="min-w-[3.5ch] text-center text-body-md text-on-surface tabular-nums">{value}{unit || ''}</span>
-      <button type="button" className="btn btn-icon-sm btn-icon-outline" title="Increase" disabled={value >= max} onClick={inc}>
+      <button type="button" className="btn-icon btn-icon-sm btn-icon-outline" title="Increase" disabled={value >= max} onClick={inc}>
         <span className="material-symbols-outlined text-[14px]">add</span>
       </button>
     </div>
@@ -144,12 +144,12 @@ export default function LowerThirdEditor({ slide, deckMode, defaults, themeStyle
       <div className="flex flex-col gap-xs min-w-0">
         <div className="flex items-center justify-between gap-sm min-w-0">
           <span className="text-label-sm font-label-sm text-on-surface-variant truncate min-w-0">
-            {hidden ? 'Hidden on lower-third channels' : n === 0 ? 'No lower-third text' : `${n} page${n === 1 ? '' : 's'} · Next steps through them`}
+            {hidden ? 'Hidden on lower-third channels' : n === 0 ? 'No lower-third text' : `${n} page${n === 1 ? '' : 's'}`}
           </span>
         </div>
         {n === 0 ? (
           <div className="text-label-sm font-label-sm text-on-surface-variant/70">
-            {hidden ? 'This slide shows nothing on lower-third channels.' : 'This slide has no text, so lower-third channels stay blank.'}
+            {hidden ? 'Nothing shows' : 'Stays blank'}
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-xs">

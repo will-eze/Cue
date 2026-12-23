@@ -3,6 +3,7 @@ import path from 'path';
 import fs from 'fs';
 import { Readable } from 'node:stream';
 import { spawn } from 'node:child_process';
+import v8 from 'node:v8';
 import { initDb } from './db/schema.js';
 import { registerSongsIpc } from './ipc/songs.ipc.js';
 import { registerServicesIpc } from './ipc/services.ipc.js';
@@ -39,8 +40,14 @@ import * as whisperBin from './scripture-detect/whisper-bin.js';
 import * as embedBin from './scripture-detect/embed-bin.js';
 import { checkForUpdate } from './update/updater.js';
 import { installAppMenu } from './app-menu.js';
+import { initLog } from './log.js';
 import * as settings from './db/settings.js';
 import { parseRange } from './remote/media-serve.js';
+
+// Favour memory over peak script speed in every Cue process: ~50 MB less at rest, more per output
+// window. The switch covers pages; the main process has already started, so it is told directly.
+app.commandLine.appendSwitch('js-flags', '--optimize-for-size');
+v8.setFlagsFromString('--optimize-for-size');
 
 // Must be called synchronously before app is ready
 protocol.registerSchemesAsPrivileged([
@@ -93,6 +100,7 @@ if (!gotInstanceLock) {
     }
   });
 }
+if (gotInstanceLock && !isPrefetchRun) initLog();
 app.on('before-quit', () => { if (gotInstanceLock) quitting = true; });
 
 // Containment guard for the cue-media:// / cue-thumb:// protocols. Every file they
@@ -195,6 +203,23 @@ function createMainWindow() {
     while (operatorReloads.length && now - operatorReloads[0] > 60000) operatorReloads.shift();
     if (operatorReloads.length >= 3) {
       console.error('[Cue] operator renderer crashed 3 times in 60s, not reloading again');
+      // Say so. The alternative was a blank window while the room stayed live. Keep the
+      // parent window: without one macOS runs the box modally and blocks the main
+      // process, which would freeze NDI, the stream and every output behind it.
+      dialog.showMessageBox(win, {
+        type: 'error',
+        buttons: ['Try again', 'Quit Cue'],
+        defaultId: 0,
+        cancelId: 0,
+        title: 'Cue',
+        message: 'The operator window keeps closing.',
+        detail: 'Your screens are still showing what was last on air. Try again to bring the controls back. '
+          + 'If it keeps happening, quit and reopen Cue. Help › Show Log File has the details.',
+      }).then(({ response }) => {
+        if (response === 1) { app.quit(); return; }
+        operatorReloads.length = 0;
+        if (!win.isDestroyed()) win.reload();
+      }).catch(() => {});
       return;
     }
     operatorReloads.push(now);
@@ -481,8 +506,8 @@ async function boot() {
   });
 
   // Content-Security-Policy (packaged only). In dev, Vite's HMR needs inline/eval +
-  // ws:, so skip it there. The policy allows the app's real remote deps: Google Fonts
-  // (Material Symbols) and HuggingFace (WebGPU ASR model fetch, allowRemoteModels:true);
+  // ws:, so skip it there. The policy allows the app's one real remote dep: HuggingFace
+  // (WebGPU ASR model fetch, allowRemoteModels:true). Fonts and icons are all bundled;
   // ORT-web WASM is served locally, needing only 'wasm-unsafe-eval' + blob workers. The
   // hardening that matters: scripts can't be inline or arbitrary-remote, no <object>,
   // locked base-uri/frames.
@@ -490,8 +515,8 @@ async function boot() {
     const CSP = [
       "default-src 'self'",
       "script-src 'self' 'wasm-unsafe-eval' blob:",
-      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-      "font-src 'self' https://fonts.gstatic.com cue-media: data:",
+      "style-src 'self' 'unsafe-inline'",
+      "font-src 'self' cue-media: data:",
       // The background/theme library picker hotlinks each item's remote `thumb`
       // (manifest CDNs) into <img> tags — without these hosts the grids render
       // blank in the packaged app (CSP is dev-invisible). Origin `url` hosts

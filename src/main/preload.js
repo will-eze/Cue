@@ -3,6 +3,7 @@ import { BUNDLED_FONTS, DEFAULT_FONT } from './fonts.js';
 
 contextBridge.exposeInMainWorld('cue', {
   songs: {
+    readLines: (lines) => ipcRenderer.invoke('songs:readLines', lines),
     search: (query) => ipcRenderer.invoke('songs:search', query),
     get: (id) => ipcRenderer.invoke('songs:get', id),
     listAll: () => ipcRenderer.invoke('songs:listAll'),
@@ -18,6 +19,7 @@ contextBridge.exposeInMainWorld('cue', {
     importGhs: () => ipcRenderer.invoke('songs:importGhs'),
     importCommit: (parsedSongs) => ipcRenderer.invoke('songs:importCommit', parsedSongs),
     matchTitles: (rawText) => ipcRenderer.invoke('songs:matchTitles', rawText),
+    readSetList: (rawText) => ipcRenderer.invoke('songs:readSetList', rawText),
     scanSingerNotes: () => ipcRenderer.invoke('songs:scanSingerNotes'),
     applySingerNotes: (ids) => ipcRenderer.invoke('songs:applySingerNotes', ids),
     rememberAliases: (pairs) => ipcRenderer.invoke('songs:rememberAliases', pairs),
@@ -127,6 +129,7 @@ contextBridge.exposeInMainWorld('cue', {
       savePreset:   (preset)   => ipcRenderer.invoke('output:stage:preset:save', preset),
       deletePreset: (id)       => ipcRenderer.invoke('output:stage:preset:delete', id),
     },
+    setTextFit: (fit) => ipcRenderer.invoke('output:set-text-fit', fit),
     lowerthird: {
       setFontScale: (pct) => ipcRenderer.invoke('output:lowerthird:set-font-scale', pct),
     },
@@ -289,6 +292,10 @@ contextBridge.exposeInMainWorld('cue', {
     remove:   (id) => ipcRenderer.invoke('packages:remove', id),
     reveal:   (id) => ipcRenderer.invoke('packages:reveal', id),
     locate:   (id) => ipcRenderer.invoke('packages:locate', id),
+  },
+  operatorSession: {
+    save: (session) => ipcRenderer.send('operator:session:save', session),
+    get: () => ipcRenderer.invoke('operator:session:get'),
   },
   remote: {
     getConfig:       () => ipcRenderer.invoke('remote:getConfig'),

@@ -34,7 +34,9 @@ function esc(str) {
   return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
-function renderWithRuns(text, runs) {
+// Run sizes are written in em of the slide's base size (`base`, authored px), so mixed-size
+// text keeps its proportions when the screen, the Content Size or shrink-to-fit changes it.
+function renderWithRuns(text, runs, base = 72) {
   if (!text) return '';
   if (typeof text !== 'string') text = String(text);
   // Tolerate a malformed runs value (non-array / null entries) rather than throwing.
@@ -53,7 +55,7 @@ function renderWithRuns(text, runs) {
     if (deco)           st.push('text-decoration:' + deco);
     if (run.color)      st.push('color:' + run.color);
     if (run.fontFamily) st.push("font-family:" + String(run.fontFamily).replace(/"/g, "'"));
-    if (run.fontSize)   st.push('font-size:' + Number(run.fontSize) + 'px');
+    if (run.fontSize)   st.push('font-size:' + Number(run.fontSize) / base + 'em');
     const inner = esc(text.slice(s, e)).replace(/\n/g, '<br>');
     html += st.length ? '<span style="' + st.join(';') + '">' + inner + '</span>' : inner;
     pos = e;
@@ -64,7 +66,7 @@ function renderWithRuns(text, runs) {
 
 // List-style / paragraph-spacing wrapper around renderWithRuns. Mirrors the React
 // version in SongEditor.jsx — keep the two in sync when changing the logic.
-function renderTextContent(text, runs, style) {
+function renderTextContent(text, runs, style, base) {
   if (text != null && typeof text !== 'string') text = String(text);
   runs = Array.isArray(runs) ? runs.filter((r) => r && typeof r === 'object') : null;
   if (style && typeof style !== 'object') style = null;
@@ -86,7 +88,7 @@ function renderTextContent(text, runs, style) {
         .filter((r) => r.end > lineStart && r.start < lineEnd)
         .map((r) => ({ ...r, start: Math.max(0, r.start - lineStart), end: Math.min(line.length, r.end - lineStart) }));
       const bsStyle = bulletSpacing ? `margin-bottom:${bulletSpacing}em` : '';
-      items.push(`<li style="${bsStyle}">${renderWithRuns(line, lineRuns)}</li>`);
+      items.push(`<li style="${bsStyle}">${renderWithRuns(line, lineRuns, base)}</li>`);
     }
     return `<${tag} style="padding-left:1.5em;margin:0;list-style-type:${listStyle}">${items.join('')}</${tag}>`;
   }
@@ -101,11 +103,11 @@ function renderTextContent(text, runs, style) {
         .filter((r) => r.end > paraStart && r.start < paraStart + para.length)
         .map((r) => ({ ...r, start: Math.max(0, r.start - paraStart), end: Math.min(para.length, r.end - paraStart) }));
       const mbStyle = i < parts.length - 1 ? `margin-bottom:${paragraphSpacing}em` : '';
-      return `<div style="${mbStyle}">${renderWithRuns(para, paraRuns)}</div>`;
+      return `<div style="${mbStyle}">${renderWithRuns(para, paraRuns, base)}</div>`;
     }).join('');
   }
 
-  return renderWithRuns(text, runs);
+  return renderWithRuns(text, runs, base);
 }
 
 // noDefault suppresses the song readability fallback for presentation elements,
@@ -256,7 +258,7 @@ function applyStyle(s) {
   textEl.style.fontWeight      = s.bold         ? '700' : '400';
   textEl.style.fontStyle       = s.italic       ? 'italic' : 'normal';
   textEl.style.textDecoration  = buildDecoration(s);
-  textEl.style.fontSize        = s.fontSize     ? Math.round(s.fontSize * vs * CONTENT_FONT_SCALE) + 'px' : '';
+  _baseFontPx = Number(s.fontSize) || 72; // sizeText() turns this into the real size
   textEl.style.color           = s.color        || '';
   textEl.style.lineHeight      = s.lineSpacing  ? String(s.lineSpacing) : '';
   textEl.style.letterSpacing   = s.letterSpacing ? s.letterSpacing + 'em' : '';
@@ -280,6 +282,86 @@ let CONTENT_FONT_SCALE = (() => {
   return isFinite(v) && v > 0 ? v : 1;
 })();
 
+// Setting `text_fit` ('auto' | 'shrink' | 'fixed'), carried on every content payload.
+let TEXT_FIT = 'auto';
+// Content Size counts in 'fixed' only: the other two set the size themselves.
+const contentScale = () => (TEXT_FIT === 'fixed' ? CONTENT_FONT_SCALE : 1);
+let _baseFontPx = 72;
+
+// ── Text fitting: mirrored in renderer/components/FittedText.jsx, keep identical ──
+// Largest font size from minPx to maxPx at which fits() holds.
+function fitFont(el, minPx, maxPx, fits) {
+  el.style.fontSize = maxPx + 'px';
+  if (fits()) return maxPx;
+  let lo = Math.min(minPx, maxPx), hi = maxPx;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    el.style.fontSize = mid + 'px';
+    if (fits()) lo = mid; else hi = mid;
+  }
+  el.style.fontSize = lo + 'px';
+  return lo;
+}
+// Height the words may take: the text box, less whatever the reference line under it
+// covers (centred text grows both ways, so it gives that up twice).
+function textRoom(box, footer, verticalAlign) {
+  const cs = getComputedStyle(box);
+  const top = parseFloat(cs.paddingTop) || 0;
+  const full = box.clientHeight - top - (parseFloat(cs.paddingBottom) || 0);
+  if (!footer || !footer.textContent || verticalAlign === 'bottom') return full;
+  const clear = footer.offsetTop - box.offsetTop - top - footer.offsetHeight * 0.4;
+  const room = Math.min(full, verticalAlign === 'top' ? clear : 2 * clear - full);
+  return room < full / 2 ? full : room; // a reference placed up among the words: leave it be
+}
+
+// Auto fit: the words fill the box. A line breaks only when that makes them at least 30%
+// bigger, a lyric line breaks once at most (in even halves), and a word never breaks.
+const AUTO_MAX = 200; // px on a 1080 screen, so a one-word slide doesn't fill the wall
+function autoFit(el, minPx, maxPx, room) {
+  const css = el.style, wrap = css.whiteSpace, brk = css.wordBreak;
+  const fits = () => el.offsetHeight <= room + 1 && el.scrollWidth <= el.clientWidth + 1;
+  // Only a line that is its own block can be balanced.
+  if (!/<(?!br)/.test(el.innerHTML)) el.innerHTML = el.innerHTML.split(/<br>|\n/).map((l) => `<div>${l.trim() ? l : '<br>'}</div>`).join('');
+  css.textWrap = 'balance';
+  css.wordBreak = 'normal';
+  const lines = el.children.length > 1 ? [...el.children].filter((c) => c.textContent.length <= 60) : [];
+  const wrapped = fitFont(el, minPx, maxPx, () => {
+    const row = parseFloat(getComputedStyle(el).lineHeight);
+    return fits() && lines.every((c) => c.offsetHeight < row * 2.5);
+  });
+  css.whiteSpace = 'pre';
+  const whole = fitFont(el, minPx, maxPx, fits);
+  const keep = fits() && whole * 1.3 >= wrapped;
+  css.whiteSpace = wrap;
+  css.wordBreak = brk;
+  css.fontSize = (keep ? whole : wrapped) + 'px';
+}
+
+// Size the slide's words the way TEXT_FIT says.
+function sizeText() {
+  if (lastSplitMax) { fitSplitText(lastSplitMax); return; }
+  const vs = viewportScale();
+  const max = Math.round(_baseFontPx * contentScale() * vs);
+  textEl.style.fontSize = max + 'px';
+  textEl.style.textWrap = '';
+  if (TEXT_FIT === 'fixed' || !textWrap.clientHeight || !textEl.textContent) return;
+  const room = textRoom(textWrap, _liveCopyrightStyle?.pos ? null : copyright, _liveStyle?.verticalAlign);
+  const min = Math.round(24 * vs);
+  if (TEXT_FIT === 'auto') autoFit(textEl, min, Math.round(AUTO_MAX * vs), room);
+  else fitFont(textEl, min, max, () => textEl.offsetHeight <= room + 1);
+}
+// A slide's text boxes keep their authored size at 100%; Content Size makes them smaller, or
+// bigger as far as their own box allows.
+function sizeElements() {
+  slideEls.querySelectorAll('.cue-el-text').forEach((box) => {
+    const base = Number(box.dataset.base) || 48;
+    const max = Math.round(base * contentScale());
+    if (contentScale() <= 1) { box.style.fontSize = max + 'px'; return; }
+    const room = textRoom(box, null);
+    fitFont(box, base, max, () => box.firstElementChild.offsetHeight <= room + 1);
+  });
+}
+
 // Split-verse auto-fit: binary-search the font size so the stacked translations fill
 // — but never overflow — the text box. `maxPx` caps it at the authored scripture size
 // (× the per-channel content scale) so a single short verse pair never blows up larger
@@ -287,18 +369,11 @@ let CONTENT_FONT_SCALE = (() => {
 let lastSplitMax = 0;
 function fitSplitText(maxPx) {
   const vs = viewportScale();
+  textEl.style.textWrap = '';
   const maxH = textWrap.clientHeight;
-  const cap = Math.max(Math.round(22 * vs), Math.round(maxPx * CONTENT_FONT_SCALE * vs));
+  const cap = Math.max(Math.round(22 * vs), Math.round((TEXT_FIT === 'auto' ? AUTO_MAX : maxPx * contentScale()) * vs));
   if (!maxH) { textEl.style.fontSize = cap + 'px'; return; }
-  textEl.style.fontSize = cap + 'px';
-  if (textEl.scrollHeight <= maxH) return;
-  let lo = Math.round(22 * vs), hi = cap;
-  while (hi - lo > 1) {
-    const mid = (lo + hi) >> 1;
-    textEl.style.fontSize = mid + 'px';
-    if (textEl.scrollHeight <= maxH) lo = mid; else hi = mid;
-  }
-  textEl.style.fontSize = lo + 'px';
+  fitFont(textEl, Math.round(22 * vs), cap, () => textEl.scrollHeight <= maxH);
 }
 
 function showLogo(p, scaleMode) {
@@ -356,66 +431,62 @@ function createLoopBlendBackground(url) {
   }
 
   let active = makeVid();
-  let standby = makeVid();
-  active.style.opacity = '1';
-  standby.style.opacity = '0';
-
+  let standby = null; // the next pass; loaded just before the blend, so one copy is decoding, not two
   let blending = false;
-  let destroyed = false;
+
+  function prepare() {
+    standby = makeVid();
+    standby.style.opacity = '0';
+  }
 
   function startBlend() {
-    if (blending || destroyed) return;
     blending = true;
-    standby.currentTime = 0;
     standby.play().catch(() => {});
     const t = LOOP_BLEND_SECS + 's';
+    standby.getBoundingClientRect(); // commit opacity 0, or a just-added element skips its fade
     active.style.transition  = `opacity ${t} linear`;
     active.style.opacity     = '0';
     standby.style.transition = `opacity ${t} linear`;
     standby.style.opacity    = '1';
   }
 
+  function drop(v) {
+    if (!v) return;
+    v.removeEventListener('timeupdate', onTimeUpdate);
+    v.removeEventListener('ended',      onEnded);
+    v.pause();
+    v.removeAttribute('src'); v.load(); // release the decoder now, not at the next GC
+    v.remove();
+  }
+
   function onEnded() {
-    if (destroyed) return;
-    // Swap roles: standby (now at full opacity, playing) becomes active.
+    if (!blending) { active.currentTime = 0; active.play().catch(() => {}); return; } // shorter than the blend
     const old = active;
     active  = standby;
-    standby = old;
-    // Reset old active: instant opacity reset, pause, rewind.
-    standby.style.transition = '';
-    standby.style.opacity    = '0';
-    standby.pause();
+    standby = null;
+    blending = false;
     active.style.transition = '';
     active.style.opacity    = '1';
-    blending = false;
-    old.removeEventListener('timeupdate', onTimeUpdate);
-    old.removeEventListener('ended',      onEnded);
-    active.addEventListener('timeupdate', onTimeUpdate);
-    active.addEventListener('ended',      onEnded);
+    drop(old);
+    listen();
   }
 
   function onTimeUpdate() {
-    if (blending || destroyed) return;
     const dur = active.duration;
-    if (!Number.isFinite(dur) || dur <= LOOP_BLEND_SECS) return;
-    if (dur - active.currentTime < LOOP_BLEND_SECS) startBlend();
+    if (blending || !Number.isFinite(dur) || dur <= LOOP_BLEND_SECS) return;
+    const left = (dur - active.currentTime) / _bgSpeed;
+    if (!standby && left < LOOP_BLEND_SECS + 4) prepare();
+    if (standby && dur - active.currentTime < LOOP_BLEND_SECS) startBlend();
   }
 
-  active.addEventListener('timeupdate', onTimeUpdate);
-  active.addEventListener('ended',      onEnded);
+  function listen() {
+    active.addEventListener('timeupdate', onTimeUpdate);
+    active.addEventListener('ended',      onEnded);
+  }
+  listen();
   active.play().catch(() => {});
 
-  return {
-    destroy() {
-      destroyed = true;
-      active.removeEventListener('timeupdate', onTimeUpdate);
-      active.removeEventListener('ended',      onEnded);
-      standby.removeEventListener('timeupdate', onTimeUpdate);
-      standby.removeEventListener('ended',      onEnded);
-      active.pause();  active.src  = '';
-      standby.pause(); standby.src = '';
-    },
-  };
+  return { destroy() { drop(active); drop(standby); } };
 }
 
 // Media path wins; otherwise fall back to a theme's CSS gradient/solid (bgCss,
@@ -718,13 +789,13 @@ function scaleSlideCanvas() {
 }
 window.addEventListener('resize', scaleSlideCanvas);
 slideEls.addEventListener('error', onMediaFail, true);
-// Re-apply viewport-scaled px values on resize. Order matters: applyStyle first
-// (sets provisional font size), then fitSplitText last (overrides for split verses).
+// Re-apply viewport-scaled px values on resize; the font size comes last, once the box is set.
 window.addEventListener('resize', () => {
   if (_liveStyle) applyStyle(_liveStyle);
   if (_liveCopyrightStyle !== null) applyCopyrightStyle(copyright, _liveCopyrightStyle, _liveCopyrightDefaultAlign);
+  sizeText();
 });
-window.addEventListener('resize', () => { if (lastSplitMax) fitSplitText(lastSplitMax); });
+document.fonts?.addEventListener?.('loadingdone', sizeText); // measured in a stand-in font until now
 
 // Runtime per-channel content scale change — update the multiplier and re-apply the
 // live slide's style in place (no window recreation, so the NDI sender survives).
@@ -732,8 +803,8 @@ if (window.cueOutput.onContentScale) {
   window.cueOutput.onContentScale((frac) => {
     const v = Number(frac);
     CONTENT_FONT_SCALE = isFinite(v) && v > 0 ? v : 1;
-    if (_liveStyle) applyStyle(_liveStyle);
-    if (lastSplitMax) fitSplitText(lastSplitMax);
+    sizeText();
+    sizeElements();
   });
 }
 
@@ -751,7 +822,6 @@ function textInnerCss(s) {
     'text-shadow:' + buildShadow(s.textShadow, true),
   ];
   if (s.fontFamily)    css.push('font-family:' + String(s.fontFamily).replace(/"/g, "'"));
-  if (s.fontSize)      css.push('font-size:' + Number(s.fontSize) + 'px');
   if (s.italic)        css.push('font-style:italic');
   if (s.underline || s.strikethrough) css.push('text-decoration:' + buildDecoration(s));
   if (s.color)         css.push('color:' + s.color);
@@ -790,7 +860,7 @@ function elementHtml(el) {
   if (el.z != null)       box.push(`z-index:${el.z}`);
   let inner = '';
   if (el.type === 'text') {
-    inner = `<div class="cue-el-text" style="${textInnerCss(el.style)}"><div style="width:100%">${renderTextContent(el.text || '', el.style && el.style.runs, el.style)}</div></div>`;
+    inner = `<div class="cue-el-text" data-base="${Number(el.style && el.style.fontSize) || 48}" style="${textInnerCss(el.style)}"><div style="width:100%">${renderTextContent(el.text || '', el.style && el.style.runs, el.style, Number(el.style && el.style.fontSize) || 48)}</div></div>`;
   } else if (el.type === 'image' && el.path) {
     const url = pathToUrl(el.path);
     const fit = el.fit === 'cover' ? 'cover' : 'contain';
@@ -811,6 +881,7 @@ function renderElements(elements) {
   // One malformed element must not blank the whole slide: skip just that element.
   slideEls.innerHTML = sorted.map((e) => { try { return elementHtml(e); } catch (err) { console.error('[cue-output] bad slide element skipped:', err); return ''; } }).join('');
   slideEls.classList.add('active');
+  sizeElements();
 }
 
 // ── Transition gating (Option 2: never animate when a video is involved) ──────
@@ -935,7 +1006,7 @@ function renderSlide(payload) {
   setBgSpeed(styleJson?.bgSpeed);   // before setBackground, so new bg videos inherit it
   setKenBurns(styleJson?.treatment?.kenBurns); // before setBackground, so a new bg <img> gets the class
   setBackground(backgroundPath, styleJson?.bgCss);
-  applyStyle(styleJson);
+  applyStyle(styleJson || {}); // an all-default song still follows the screen and Content Size
 
   // Split-verse (compare) view: one verse, two translations stacked. Each block keeps
   // the global verse style; its attribution rides inline (the bottom #copyright stays
@@ -944,7 +1015,7 @@ function renderSlide(payload) {
   if (Array.isArray(sv) && sv.length > 1) {
     textEl.classList.add('split');
     textEl.innerHTML = sv.filter(Boolean).map((b) =>
-      `<div class="split-verse"><div class="split-verse-body">${renderWithRuns(b.text || '', styleJson?.runs)}</div>`
+      `<div class="split-verse"><div class="split-verse-body">${renderWithRuns(b.text || '', styleJson?.runs, _baseFontPx)}</div>`
       + `<div class="split-verse-attr">${esc(b.attribution || '')}</div></div>`).join('');
     copyright.textContent = '';
     // Auto-fit: pick the LARGEST font (up to the authored scripture size × content
@@ -957,10 +1028,11 @@ function renderSlide(payload) {
   }
   lastSplitMax = 0;
   textEl.classList.remove('split');
-  textEl.innerHTML = renderTextContent(text || '', styleJson?.runs, styleJson);
+  textEl.innerHTML = renderTextContent(text || '', styleJson?.runs, styleJson, _baseFontPx);
   copyright.textContent = copy || '';
   // Scripture attribution ("John 1:1 (KJV)") sits bottom-right (stylable); song copyright centred.
   applyCopyrightStyle(copyright, payload.copyrightStyle, payload.copyrightAlign === 'right' ? 'right' : 'center');
+  sizeText();
 }
 
 // ── Decode-gated image swaps ─────────────────────────────────────────────────
@@ -1027,6 +1099,7 @@ window.cueOutput.onSlideUpdate((raw) => {
   if (payload.bgLoopMode === 'jump' || payload.bgLoopMode === 'blend') {
     if (payload.bgLoopMode !== LOOP_MODE) { LOOP_MODE = payload.bgLoopMode; _lastBgPath = null; }
   }
+  if (payload.textFit) TEXT_FIT = payload.textFit;
   if (typeof payload.bgLoopBlendSecs === 'number' && payload.bgLoopBlendSecs > 0) LOOP_BLEND_SECS = payload.bgLoopBlendSecs;
 
   // latest-wins: a newer payload arriving mid-decode supersedes this one's commit.

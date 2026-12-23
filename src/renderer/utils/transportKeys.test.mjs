@@ -1,6 +1,6 @@
 // Unit tests for the operator transport-key safety rules (audit S2 / S4 / S5). Run with:
 //   node src/renderer/utils/transportKeys.test.mjs
-import { bareKeyAction, modKeyAction, ignoreAutoRepeat, escapeAction, previewFollowsLive,
+import { textSizeKey, stepTextSize, bareKeyAction, modKeyAction, ignoreAutoRepeat, escapeAction, previewFollowsLive,
   spaceStopsBefore, spaceBoundary, isHeaderItem, nextAirableIndex, previewMovesWithLive, stopKindWord, spaceHint } from './transportKeys.js';
 
 let pass = 0, fail = 0;
@@ -178,6 +178,18 @@ ok('held ⌘G / ⌘. ignored', ignoreAutoRepeat('go') && ignoreAutoRepeat('clear
   ok('Space from the video crosses into scripture', spaceBoundary(items, 14).next === B && spaceBoundary(items, 14).action === 'cross');
   ok('only a header left → end of rundown', same(spaceBoundary(items, 15), { action: 'end', next: null }));
   ok('a header is never a Space target', ![10, 11, 12, 13, 14, 15, 16].some((id) => isHeaderItem(spaceBoundary(items, id).next)));
+}
+
+// ── text size on screen: ⌥+ / ⌥− / ⌥0 ──
+{
+  ok('mac ⌥+ arrives as ≠', textSizeKey({ key: '≠', code: 'Equal' }) === 1);
+  ok('mac ⌥− arrives as an en dash', textSizeKey({ key: '–', code: 'Minus' }) === -1);
+  ok('German − key', textSizeKey({ key: '-', code: 'Slash' }) === -1);
+  ok('⌥0 is back to 100%', textSizeKey({ key: 'º', code: 'Digit0' }) === 0);
+  ok('other Alt keys do nothing', textSizeKey({ key: '©', code: 'KeyG' }) === null);
+  ok('steps land on tens', stepTextSize(83, 1, 50, 200) === 90 && stepTextSize(83, -1, 50, 200) === 80 && stepTextSize(90, 1, 50, 200) === 100);
+  ok('steps stop at the limits', stepTextSize(50, -1, 50, 200) === 50 && stepTextSize(200, 1, 50, 200) === 200);
+  ok('reset', stepTextSize(140, 0, 50, 200) === 100);
 }
 
 // ── the shared shortcut list (? overlay + Settings) no longer offers an Outputs key ──

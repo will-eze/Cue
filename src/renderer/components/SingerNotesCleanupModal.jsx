@@ -44,9 +44,6 @@ export default function SingerNotesCleanupModal({ onClose, onDone }) {
         <div className="px-lg py-md border-b border-outline-variant/20 flex items-center justify-between gap-md">
           <div className="min-w-0">
             <h2 className="text-headline-md font-semibold text-on-surface">Clean up singer notes</h2>
-            <p className="text-body-md text-on-surface-variant">
-              Removes lines like “Solo - Tammi” or “All:” and names before lyrics (“Tammi: …”) from songs already in your library.
-            </p>
           </div>
           <button onClick={onClose} disabled={busy} className="btn-icon">
             <span className="material-symbols-outlined text-[20px]">close</span>
@@ -56,7 +53,7 @@ export default function SingerNotesCleanupModal({ onClose, onDone }) {
         <div className="flex-1 overflow-y-auto custom-scrollbar p-md space-y-xs min-h-[120px]">
           {rows === null && <p className="p-md text-body-md text-on-surface-variant">Checking your songs…</p>}
           {rows && rows.length === 0 && !error && (
-            <p className="p-md text-body-md text-on-surface-variant">Nothing to clean — no singer notes found in your songs.</p>
+            <p className="p-md text-body-md text-on-surface-variant">No singer notes found</p>
           )}
           {rows && rows.map((r) => (
             <label key={r.id} className="flex items-start gap-md px-md py-sm rounded-lg border border-outline-variant/20 hover:border-outline-variant/50 cursor-pointer">

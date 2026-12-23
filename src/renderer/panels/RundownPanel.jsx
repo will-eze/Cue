@@ -11,7 +11,7 @@ import { CSS } from '@dnd-kit/utilities';
 import ContextMenu from '../components/ContextMenu';
 import { useToast } from '../components/Toast';
 import MediaPickerModal from '../components/MediaPickerModal';
-import SongPreviewModal from '../components/SongPreviewModal';
+import { SongPreview } from '../components/LibraryPreview';
 import SongEditor from '../components/SongEditor';
 import ThemePickerModal from '../components/ThemePickerModal';
 import { ensureThemeBg } from '../utils/ensureThemeBg';
@@ -61,11 +61,11 @@ function HeaderRow({ item, tabStop, isSelected, editing, onStartEdit, onRename, 
       onDoubleClick={(e) => { e.stopPropagation(); onStartEdit(); }}
       onContextMenu={onContextMenu}
       className={`flex items-center gap-sm h-8 px-sm mt-xs cursor-pointer border-b border-outline-variant/40 group ${isSelected ? 'ring-1 ring-inset ring-primary/70 bg-primary/5' : 'hover:bg-surface-variant/50'}`}
-      title="Section header: never airs. Double-click to rename."
+      title="Double-click to rename"
     >
       <button
-        className="drag-handle shrink-0 flex items-center justify-center opacity-20 group-hover:opacity-100 transition-opacity"
-        style={{ width: 24, margin: '0 -5px', color: '#424754' }}
+        className="drag-handle shrink-0 flex items-center justify-center opacity-0 group-hover:opacity-100"
+        style={{ width: 24, margin: '0 -5px', color: '#8f9298' }}
         onClick={(e) => e.stopPropagation()}
         aria-label="Drag to reorder"
         title="Drag to reorder"
@@ -79,7 +79,7 @@ function HeaderRow({ item, tabStop, isSelected, editing, onStartEdit, onRename, 
           <circle cx="1.5" cy="8.5" r="1"/><circle cx="4.5" cy="8.5" r="1"/>
         </svg>
       </button>
-      <span className="material-symbols-outlined text-[15px] text-on-surface-variant/70 shrink-0">segment</span>
+      <span className="material-symbols-outlined text-[15px] text-on-surface-variant/80 shrink-0">segment</span>
       {editing ? (
         <input
           autoFocus
@@ -117,7 +117,7 @@ function SortableItem({ item, index, tabStop, bgPath, isPreview, isLive, isSelec
   const label = item.item_type === 'song'
     ? item.song?.title || 'Unknown Song'
     : item.item_type === 'media'
-    ? item.asset?.filename || 'Media'
+    ? item.asset?.filename || 'Missing file'
     : item.item_type === 'scripture'
     ? item.scripture?.reference || item.title || 'Scripture'
     : item.item_type === 'presentation'
@@ -201,14 +201,14 @@ function SortableItem({ item, index, tabStop, bgPath, isPreview, isLive, isSelec
         const assetId = Number(e.dataTransfer.getData('cue/assetid'));
         if (assetId) { e.preventDefault(); onSetItemBackground?.(item.id, assetId); }
       }}
-      className={`flex items-center gap-sm px-sm cursor-pointer border-b border-outline-variant/20 group ${
-        isLive ? 'tally-live' : isPreview ? 'tally-preview' : 'tally-idle hover:bg-surface-variant'
+      className={`flex items-center gap-sm px-sm cursor-pointer border-b border-background group ${
+        isLive ? 'tally-live' : isPreview ? 'tally-preview' : 'tally-idle hover:bg-surface-container-high'
       } ${isSelected ? 'ring-1 ring-inset ring-primary/70 bg-primary/5' : ''} ${isDragOver ? 'ring-2 ring-inset ring-primary bg-primary/10' : ''}`}
     >
       {/* Drag handle */}
       <button
-        className="drag-handle shrink-0 flex items-center justify-center opacity-20 group-hover:opacity-100 transition-opacity"
-        style={{ width: 24, margin: '0 -5px', color: '#424754' }}
+        className="drag-handle shrink-0 flex items-center justify-center opacity-0 group-hover:opacity-100"
+        style={{ width: 24, margin: '0 -5px', color: '#8f9298' }}
         onClick={(e) => e.stopPropagation()}
         aria-label="Drag to reorder"
         title="Drag to reorder"
@@ -233,19 +233,16 @@ function SortableItem({ item, index, tabStop, bgPath, isPreview, isLive, isSelec
             || (item.item_type === 'media' ? item.asset : null))?.path
           ?? null;
         return (
-          <div className={`w-12 h-8 bg-black rounded overflow-hidden shrink-0 relative flex items-center justify-center ${
-            isLive ? 'border border-secondary/30' : isPreview ? 'border border-primary/30' : ''
-          }`}>
+          <div className={`w-12 h-8 rounded-md overflow-hidden shrink-0 relative flex items-center justify-center ${isLive || isPreview ? 'bg-black/35' : 'bg-surface-container-highest'}`}>
             {thumbPath && (
-              <MediaThumb path={thumbPath} className="absolute inset-0 w-full h-full object-cover opacity-70" />
+              <MediaThumb path={thumbPath} className="absolute inset-0 w-full h-full object-cover" />
             )}
             <span
               className={`relative material-symbols-outlined text-[18px] ${thumbPath ? 'opacity-0' : ''} ${
-                isLive ? 'text-secondary' : isPreview ? 'text-primary' : 'text-outline-variant'
+                isLive || isPreview ? 'text-white' : 'text-on-surface-variant'
               }`}
-              style={isLive ? { fontVariationSettings: "'FILL' 1" } : {}}
             >
-              {isLive ? 'sensors' : isPreview ? 'visibility' : typeIcon}
+              {typeIcon}
             </span>
           </div>
         );
@@ -253,22 +250,20 @@ function SortableItem({ item, index, tabStop, bgPath, isPreview, isLive, isSelec
 
       {/* Text */}
       <div className="flex-1 min-w-0">
-        <p className={`text-label-sm font-bold truncate ${
-          isLive ? 'text-secondary' : isPreview ? 'text-primary' : 'text-on-surface'
-        }`}>
+        <p className={`text-label-sm font-semibold truncate ${isLive || isPreview ? 'text-white' : 'text-on-surface'}`}>
           {label}
         </p>
-        <div className="flex items-center gap-xs min-w-0 mt-0.5">
-          <p className="text-[11px] text-on-surface-variant truncate shrink-0">{sublabel}</p>
+        <div className="flex items-center gap-sm min-w-0 mt-0.5">
+          <p className="text-[12px] leading-[16px] text-on-surface-variant truncate shrink-0">{sublabel}</p>
           {(item.song?.tags || []).length > 0 && (
-            <div className="flex items-center gap-xs min-w-0 overflow-hidden">
+            <div className="flex items-center gap-sm min-w-0 overflow-hidden">
               {item.song.tags.slice(0, 3).map((tag) => (
                 <span
                   key={tag.id}
-                  className="text-[11px] font-mono font-bold leading-none px-xs py-[2px] rounded-full text-white/95 whitespace-nowrap"
-                  style={{ background: tag.colour || '#4d8eff' }}
+                  className="flex items-center gap-[5px] text-[12px] leading-[16px] text-on-surface-variant whitespace-nowrap"
                   title={tag.name}
                 >
+                  <span aria-hidden="true" className="w-[7px] h-[7px] rounded-full shrink-0" style={{ background: tag.colour || '#8f9298' }} />
                   {tag.name}
                 </span>
               ))}
@@ -280,13 +275,13 @@ function SortableItem({ item, index, tabStop, bgPath, isPreview, isLive, isSelec
       {/* State badges */}
       <div className="flex items-center gap-xs shrink-0 pr-xs">
         {isLive && (
-          <span className="font-label-sm text-[11px] font-bold bg-secondary-container text-on-secondary-container px-sm py-[2px] rounded">
-            LIVE
+          <span className="state-plate state-live">
+            Live
           </span>
         )}
         {isPreview && !isLive && (
-          <span className="font-label-sm text-[11px] font-bold bg-primary-container/20 text-primary border border-primary/30 px-sm py-[2px] rounded">
-            PRVW
+          <span className="state-plate state-preview">
+            Preview
           </span>
         )}
         {ytBadge && (
@@ -303,7 +298,7 @@ function SortableItem({ item, index, tabStop, bgPath, isPreview, isLive, isSelec
           </span>
         )}
         {isLive && liveSlideCount > 1 && (
-          <span className="font-label-sm text-[11px] text-secondary/80 tabular-nums">
+          <span className="font-label-sm text-[12px] text-white/80 tabular-nums">
             {liveSlideIdx + 1}/{liveSlideCount}
           </span>
         )}
@@ -338,8 +333,8 @@ function SortableItem({ item, index, tabStop, bgPath, isPreview, isLive, isSelec
 const ADVANCE_PRESETS = [5, 10, 15, 20, 30, 45, 60];
 
 const LOOP_MODES = [
-  { id: 'rundown', label: 'Continue rundown', hint: 'Roll into the next item; wrap to the top at the end.' },
-  { id: 'item',    label: 'Loop this item',   hint: 'Rotate this item’s slides forever.' },
+  { id: 'rundown', label: 'Continue rundown' },
+  { id: 'item',    label: 'Loop this item' },
 ];
 
 export function AutoAdvanceModal({ item, onApply, onClose }) {
@@ -361,9 +356,6 @@ export function AutoAdvanceModal({ item, onApply, onClose }) {
     >
       <div className="w-[340px] bg-surface-container-high border border-outline-variant/40 rounded-xl shadow-2xl ring-1 ring-white/5 p-lg">
         <h3 className="text-label-sm font-label-sm text-on-surface-variant mb-1">Auto-Advance</h3>
-        <p className="text-[12px] text-on-surface-variant/70 mb-md leading-snug">
-          When this item is live, move forward automatically after the set interval.
-        </p>
 
         <div className="grid grid-cols-4 gap-xs mb-md">
           {ADVANCE_PRESETS.map((p) => (
@@ -384,7 +376,7 @@ export function AutoAdvanceModal({ item, onApply, onClose }) {
         </div>
 
         {/* Loop mode — what happens when the timer reaches the item's last slide. */}
-        <p className="text-[11px] font-label-sm text-on-surface-variant/60 mb-xs">At end of item</p>
+        <p className="text-[11px] font-label-sm text-on-surface-variant/80 mb-xs">At end of item</p>
         <div className="flex flex-col gap-xs mb-md">
           {LOOP_MODES.map((m) => (
             <button
@@ -397,7 +389,6 @@ export function AutoAdvanceModal({ item, onApply, onClose }) {
               }`}
             >
               <span className={`block text-[12px] font-bold ${loop === m.id ? 'text-primary' : 'text-on-surface'}`}>{m.label}</span>
-              <span className="block text-[11px] text-on-surface-variant/70 leading-snug">{m.hint}</span>
             </button>
           ))}
         </div>
@@ -415,9 +406,7 @@ export function AutoAdvanceModal({ item, onApply, onClose }) {
             </span>
             <span className="min-w-0">
               <span className="block text-[12px] font-bold text-on-surface">Wrap at the end</span>
-              <span className="block text-[11px] text-on-surface-variant/70 leading-snug">
-                {wrap ? 'Loop back to the first item.' : 'Stop after the last slide (one pass).'}
-              </span>
+              <span className="block text-[11px] text-on-surface-variant/80 leading-snug">{wrap ? 'Back to the first item' : 'Stop after the last slide'}</span>
             </span>
           </button>
         )}
@@ -471,23 +460,22 @@ function ServiceLookChip({ serviceData, onChanged }) {
   const svcId = serviceData?.theme_id || null;
   const effId = svcId || appDefaultId || null;
   const eff = effId ? names[effId] : null;
-  const source = svcId ? 'this rundown' : (appDefaultId ? 'app default' : null);
+  const source = svcId ? null : (appDefaultId ? 'Default' : null);
 
   async function pick(theme) { await ensureThemeBg(theme, toast); await window.cue.services.setServiceTheme(serviceData.id, theme.id); setPicking(false); onChanged?.(); }
   async function reset()  { await window.cue.services.setServiceTheme(serviceData.id, null); onChanged?.(); }
 
   return (
-    <div className="flex items-center gap-xs px-sm py-[5px] border-b border-outline-variant/20 bg-surface-container/40 shrink-0">
-      <span className="material-symbols-outlined text-[14px] text-on-surface-variant/60">palette</span>
+    <div className="flex items-center gap-xs px-md py-[5px] border-b border-background shrink-0">
       <button onClick={() => setPicking(true)} title="Choose this rundown’s theme"
         className="flex items-center gap-xs min-w-0 text-[12px] text-on-surface-variant hover:text-on-surface cursor-pointer">
-        <span className="w-2.5 h-2.5 rounded-sm shrink-0 border border-white/10" style={{ background: eff?.accent || '#4d8eff' }} />
-        <span className="truncate">Theme: <b className="text-on-surface font-semibold">{eff?.name || 'Default'}</b></span>
-        {source && <span className="text-on-surface-variant/60 shrink-0 whitespace-nowrap">· from {source}</span>}
-        <span className="material-symbols-outlined text-[15px] text-on-surface-variant/60 shrink-0">expand_more</span>
+        <span className="w-2.5 h-2.5 rounded-sm shrink-0 " style={{ background: eff?.accent || '#8f9298' }} />
+        <span className="truncate">Theme <b className="text-on-surface font-semibold">{eff?.name || 'Default'}</b></span>
+        {source && <span className="text-on-surface-variant/80 shrink-0 whitespace-nowrap">{source}</span>}
+        <span className="material-symbols-outlined text-[15px] text-on-surface-variant/80 shrink-0">expand_more</span>
       </button>
       {svcId && (
-        <button onClick={reset} title="Reset to app default" aria-label="Reset rundown theme to app default" className="shrink-0 w-6 h-6 -m-1 flex items-center justify-center rounded-md text-on-surface-variant/60 hover:text-on-surface cursor-pointer">
+        <button onClick={reset} title="Reset to app default" aria-label="Reset rundown theme to app default" className="shrink-0 w-6 h-6 -m-1 flex items-center justify-center rounded-md text-on-surface-variant/80 hover:text-on-surface cursor-pointer">
           <span className="material-symbols-outlined text-[13px]">close</span>
         </button>
       )}
@@ -585,6 +573,16 @@ export default function RundownPanel({
   }, [previewItemId]);
 
   const items = serviceData?.items || [];
+
+  // An added item lands at the end of the list: bring it into view, so adding is seen.
+  const seenRef = useRef({ service: null, ids: new Set() });
+  useEffect(() => {
+    const seen = seenRef.current;
+    const added = seen.service === activeServiceId && seen.ids.size ? items.filter((i) => !seen.ids.has(i.id)).at(-1) : null;
+    if (serviceData?.id === activeServiceId) seenRef.current = { service: activeServiceId, ids: new Set(items.map((i) => i.id)) };
+    if (added) listRef.current?.querySelector(`[data-item-id="${added.id}"]`)?.scrollIntoView({ block: 'nearest' });
+  }, [serviceData]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
   function handleDragEnd({ active, over }) {
@@ -716,23 +714,24 @@ export default function RundownPanel({
         ) : confirmDelete ? (
           /* Inline delete confirmation */
           <div className="flex items-center gap-sm">
-            <span className="text-[11px] font-mono text-error shrink-0">Delete rundown?</span>
+            <span className="text-[11px] font-mono text-danger shrink-0">Delete rundown?</span>
             <button
               onClick={confirmDeleteService}
               className="btn btn-xs btn-danger"
-            >Yes</button>
+            >Delete</button>
             <button
               onClick={() => setConfirmDelete(false)}
-              className="text-[11px] font-mono text-on-surface-variant hover:text-on-surface cursor-pointer transition-colors"
-            >No</button>
+              className="btn btn-xs btn-ghost"
+            >Cancel</button>
           </div>
         ) : (
           /* Normal service select row */
-          <div className="flex items-center gap-xs">
+          <div className="flex flex-wrap items-center gap-xs">
             <select
+              title={(() => { const s = services.find((x) => x.id === activeServiceId); return s && rundownOptionLabel(s, todayIso()); })()}
               value={activeServiceId || ''}
               onChange={(e) => onSelectService(Number(e.target.value))}
-              className="flex-1 min-w-0 bg-surface-container-lowest border border-outline-variant/30 rounded px-sm py-xs text-[12px] font-label-sm text-on-surface outline-none cursor-pointer"
+              className="flex-1 min-w-[128px] h-6 bg-surface-container-lowest border border-outline-variant/30 rounded px-sm text-[12px] font-label-sm text-on-surface outline-none cursor-pointer"
             >
               {services.length === 0 && <option value="">No rundowns</option>}
               {/* Date + title, today's marked (audit W3); newest first from services.list(). */}
@@ -753,7 +752,7 @@ export default function RundownPanel({
                 {onDuplicateService && (
                   <button
                     onClick={onDuplicateService}
-                    title="Duplicate rundown: a copy dated today with every item and its settings (YouTube clips are left out)"
+                    title="Duplicate rundown"
                     aria-label="Duplicate rundown"
                     className="btn-icon btn-icon-sm"
                   >
@@ -770,7 +769,7 @@ export default function RundownPanel({
                 <button
                   onClick={() => setConfirmDelete(true)}
                   title="Delete rundown"
-                  className="btn-icon btn-icon-sm btn-icon-danger"
+                  className="btn-icon btn-icon-danger btn-icon-sm"
                 >
                   <span className="material-symbols-outlined text-[13px]">delete</span>
                 </button>
@@ -837,21 +836,21 @@ export default function RundownPanel({
           <div className="flex-1" />
           {confirmBulkDelete ? (
             <>
-              <span className="text-[11px] font-mono text-error shrink-0">Delete {selectedIds.size}?</span>
+              <span className="text-[11px] font-mono text-danger shrink-0">Delete {selectedIds.size}?</span>
               <button
                 onClick={() => { setConfirmBulkDelete(false); onBulkDelete?.(); }}
                 className="btn btn-xs btn-danger"
-              >Yes</button>
+              >Delete</button>
               <button
                 onClick={() => setConfirmBulkDelete(false)}
-                className="text-[11px] font-mono text-on-surface-variant hover:text-on-surface cursor-pointer transition-colors"
-              >No</button>
+                className="btn btn-xs btn-ghost"
+              >Cancel</button>
             </>
           ) : (
             <>
               <button
                 onClick={() => setBulkBgPicker(true)}
-                title="Set the same background on all selected songs/scripture"
+                title="Background for the selection"
                 className="btn btn-sm btn-secondary"
               >
                 <span className="material-symbols-outlined text-[13px]">wallpaper</span>
@@ -879,24 +878,16 @@ export default function RundownPanel({
       {/* Items list */}
       <div ref={listRef} onMouseDown={handleListMouseDown} className="flex-1 overflow-y-auto relative">
         {!serviceData ? (
-          <div className="flex flex-col items-center justify-center h-full gap-xs text-on-surface-variant/70 px-lg text-center">
+          <div className="flex flex-col items-center justify-center h-full gap-xs text-on-surface-variant/80 px-lg text-center">
             <span className="material-symbols-outlined text-4xl">calendar_today</span>
             <span className="text-label-sm font-label-sm">
               {services.length === 0 ? 'No rundown yet' : 'Select a Rundown'}
             </span>
-            <span className="text-[12px] text-on-surface-variant/60 max-w-[220px] leading-snug">
-              {services.length === 0
-                ? 'Create a rundown with New above, then add songs, scripture and media to build your rundown.'
-                : 'Pick a rundown from the dropdown above to load it.'}
-            </span>
           </div>
         ) : items.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-full gap-xs text-on-surface-variant/70 px-lg text-center">
+          <div className="flex flex-col items-center justify-center h-full gap-xs text-on-surface-variant/80 px-lg text-center">
             <span className="material-symbols-outlined text-4xl">playlist_add</span>
             <span className="text-label-sm font-label-sm">Empty rundown</span>
-            <span className="text-[12px] text-on-surface-variant/60 max-w-[240px] leading-snug">
-              Search and add songs from the Library below, or press <span className="font-mono text-on-surface-variant">⌘K</span> (Ctrl+K) to find songs, scripture, scenes &amp; media.
-            </span>
           </div>
         ) : (
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
@@ -944,15 +935,15 @@ export default function RundownPanel({
 
       {/* Footer */}
       {serviceData && (
-        <div className="px-md py-xs border-t border-outline-variant/20 shrink-0 flex items-center gap-sm">
-          <span className="text-[11px] font-label-sm text-on-surface-variant/70 truncate min-w-0">
+        <div className="px-md py-xs border-t border-background shrink-0 flex items-center gap-sm">
+          <span className="text-[11px] font-label-sm text-on-surface-variant/80 truncate min-w-0">
             {(() => { const n = items.filter((i) => i.item_type !== 'header').length; return `${n} ${n !== 1 ? 'items' : 'item'}`; })()}
           </span>
           {/* The rundown's own add-item control (audit H2): opens the command palette. */}
           {onOpenAdd && (
             <button
               onClick={onOpenAdd}
-              title={`Find and add a song, scripture, scene, presentation or media (${window.cue.platform === 'darwin' ? '⌘K' : 'Ctrl+K'})`}
+              title={`Find and add (${window.cue.platform === 'darwin' ? '⌘K' : 'Ctrl+K'})`}
               className="btn btn-xs btn-ghost ml-auto shrink-0"
             >
               <span className="material-symbols-outlined text-[14px]">add</span>
@@ -1137,11 +1128,7 @@ export default function RundownPanel({
                   label: s.title,
                   onClick: async () => {
                     const item = contextMenu.item;
-                    await window.cue.services.addItems(s.id, [{
-                      item_type: item.item_type, ref_id: item.ref_id ?? null,
-                      content: item.content ?? null,
-                      background_override_id: item.background_override_id ?? null,
-                    }]);
+                    await window.cue.services.addItems(s.id, [item]);
                     setContextMenu(null);
                     toast.success(`Copied to "${s.title}"`);
                   },
@@ -1153,11 +1140,7 @@ export default function RundownPanel({
                   label: s.title,
                   onClick: async () => {
                     const item = contextMenu.item;
-                    await window.cue.services.addItems(s.id, [{
-                      item_type: item.item_type, ref_id: item.ref_id ?? null,
-                      content: item.content ?? null,
-                      background_override_id: item.background_override_id ?? null,
-                    }]);
+                    await window.cue.services.addItems(s.id, [item]);
                     onRemoveItem(item.id);
                     setContextMenu(null);
                     toast.success(`Moved to "${s.title}"`);
@@ -1200,7 +1183,7 @@ export default function RundownPanel({
       )}
 
       {previewSong && (
-        <SongPreviewModal
+        <SongPreview
           song={previewSong}
           onClose={() => setPreviewSong(null)}
           onEdit={async (song) => {

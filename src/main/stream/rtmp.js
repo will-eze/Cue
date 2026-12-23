@@ -55,8 +55,12 @@ function buildArgs(o, encoder) {
   const gop = Math.max(2, Math.round(fps * 2)); // YouTube wants ~2s keyframe interval
   const vb = o.videoBitrate || '4500k';
   const ab = o.audioBitrate || '160k';
+  // Both inputs carry wall-clock timestamps; count them from ONE shared start. ffmpeg's own
+  // per-input reset plays late-starting audio early, and ffmpeg 9 doesn't reset audio at all.
+  const t0 = (Date.now() / 1000).toFixed(3);
   const args = [
-    '-hide_banner', '-loglevel', 'warning',
+    '-hide_banner', '-loglevel', 'warning', '-stats', // -stats: the 'frame=' line below means live
+    '-copyts',
     // Video: raw BGRA frames on stdin (pipe:0). Wallclock timestamps keep A/V
     // aligned even when frames are dropped under backpressure.
     '-use_wallclock_as_timestamps', '1',
@@ -70,14 +74,15 @@ function buildArgs(o, encoder) {
     '-f', 'f32le', '-ar', String(o.sampleRate || 48000), '-ac', String(o.channels || 2),
     '-i', 'pipe:3',
     // Video encode.
+    '-vf', `setpts=PTS-${t0}/TB`,
     '-c:v', encoder,
     '-pix_fmt', 'yuv420p',
-    '-r', String(fps), '-vsync', 'cfr',
+    '-r', String(fps), '-fps_mode', 'cfr', // not '-vsync': removed in ffmpeg 9
     '-g', String(gop), '-keyint_min', String(gop),
     '-b:v', vb, '-maxrate', vb, '-bufsize', `${kbps(vb) * 2}k`,
     // Audio encode.
     '-c:a', 'aac', '-b:a', ab, '-ar', String(o.sampleRate || 48000), '-ac', String(o.channels || 2),
-    '-af', 'aresample=async=1',
+    '-af', `asetpts=PTS-${t0}/TB,aresample=async=1:first_pts=0`,
     // FLV / RTMP.
     '-f', 'flv', o.url,
   ];

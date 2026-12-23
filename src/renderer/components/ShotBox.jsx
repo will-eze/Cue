@@ -68,7 +68,7 @@ export default function ShotBox({ activeServiceId }) {
     return () => { alive = false; };
   }, [activeServiceId]);
 
-  const { pinnedOnly, items } = shotBoxGraphics(graphics, pins);
+  const { items } = shotBoxGraphics(graphics, pins);
   const liveCount = items.filter((g) => graphicLiveDests(g, overlay).length > 0).length;
 
   function shoot(g) {
@@ -85,12 +85,12 @@ export default function ShotBox({ activeServiceId }) {
   return (
     <div
       data-testid="shot-box"
-      className="shrink-0 flex items-center gap-sm h-9 px-sm border-b border-outline-variant/20 bg-surface-container-low min-w-0"
+      className="shrink-0 flex items-center gap-sm h-9 px-sm bg-surface-container-low min-w-0"
     >
       <button
         onClick={toggleCollapsed}
         aria-expanded={!collapsed}
-        title={collapsed ? 'Show the shot box: Scenes and graphics in one click' : 'Hide the shot box'}
+        title={collapsed ? 'Show the shot box' : 'Hide the shot box'}
         className="btn btn-xs btn-ghost shrink-0"
       >
         <span className="material-symbols-outlined text-[14px]">{collapsed ? 'chevron_right' : 'expand_more'}</span>
@@ -106,7 +106,7 @@ export default function ShotBox({ activeServiceId }) {
         <div className="flex-1 min-w-0 flex items-center gap-xs overflow-x-auto custom-scrollbar">
           {empty && (
             <span className="text-[12px] text-on-surface-variant/70 truncate">
-              Save a Scene or make a graphic in the Graphics tab, and it appears here to fire in one click.
+              No scenes or graphics
             </span>
           )}
 
@@ -135,21 +135,16 @@ export default function ShotBox({ activeServiceId }) {
                 onClick={() => shoot(g)}
                 aria-pressed={live}
                 title={live ? `“${label}” is on air. Click to take it off.` : `Put “${label}” on air`}
-                className={`btn btn-xs btn-toggle btn-toggle-outline shrink-0 ${live ? '!border-secondary/80 !text-secondary bg-secondary/10' : ''}`}
+                className={`btn btn-xs btn-toggle btn-toggle-outline shrink-0 ${live ? 'is-on-air' : ''}`}
               >
                 {live
-                  ? <span className="w-[6px] h-[6px] rounded-full bg-secondary dot-pulse shrink-0" />
+                  ? <span className="w-[6px] h-[6px] rounded-full bg-white shrink-0" />
                   : <span className="material-symbols-outlined text-[13px]">{g.kind === 'ticker' ? 'text_rotation_none' : g.kind === 'countdown' ? 'timer' : g.kind === 'custom' ? 'code' : 'branding_watermark'}</span>}
                 <span className="truncate max-w-[140px]">{label}</span>
               </button>
             );
           })}
 
-          {!pinnedOnly && items.length > 0 && (
-            <span className="text-[11px] text-on-surface-variant/60 shrink-0 pl-xs" title="Pin graphics on their cards in the Graphics tab to show only those here">
-              Pin graphics in the Graphics tab to choose
-            </span>
-          )}
         </div>
       )}
     </div>

@@ -122,14 +122,11 @@ export default function AddYouTubeModal({ onClose, onConfirm, initialUrl = '' })
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-sm">
-          <span className="material-symbols-outlined text-[20px] text-secondary">smart_display</span>
+          <span className="material-symbols-outlined text-[20px] text-primary">smart_display</span>
           <h2 className="text-body-lg text-on-surface font-medium">Add YouTube Video</h2>
         </div>
 
-        <p className="text-label-sm font-label-sm text-on-surface-variant tracking-normal normal-case -mt-xs">
-          Paste a link — it starts downloading right away. It plays as a clean full-screen video on any
-          channel and is deleted when you close the app.
-        </p>
+        <p className="text-label-sm font-label-sm text-on-surface-variant tracking-normal normal-case -mt-xs">Deleted when you close Cue</p>
 
         <input
           ref={inputRef}
@@ -152,7 +149,7 @@ export default function AddYouTubeModal({ onClose, onConfirm, initialUrl = '' })
               className="accent-primary w-4 h-4 cursor-pointer"
             />
             <span className="text-label-sm font-label-sm text-on-surface normal-case tracking-normal">
-              Use my browser’s YouTube login <span className="text-on-surface-variant/70">— for videos YouTube blocks</span>
+              Use my browser’s YouTube login
             </span>
           </label>
           {cookieBrowser && (
@@ -168,9 +165,7 @@ export default function AddYouTubeModal({ onClose, onConfirm, initialUrl = '' })
                 <option value="brave">Brave</option>
                 <option value="safari">Safari</option>
               </select>
-              <span className="text-[11px] text-on-surface-variant/70 normal-case tracking-normal leading-snug">
-                Sign in to YouTube in that browser first. macOS may ask for Keychain access.
-              </span>
+              <span className="text-[11px] text-on-surface-variant/70 normal-case tracking-normal leading-snug">Sign in to YouTube in that browser first</span>
             </div>
           )}
         </div>

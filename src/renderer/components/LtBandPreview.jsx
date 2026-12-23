@@ -34,7 +34,7 @@ export default function LtBandPreview({ lines = [], title = '', style = null, fo
     : '0 2px 8px rgba(0,0,0,0.6)';
   const stroke = s.textStroke;
   const textStyle = {
-    fontFamily: s.fontFamily || undefined,
+    fontFamily: s.fontFamily || 'Inter',
     fontSize: px + 'px',
     textAlign: s.align || 'center',
     fontWeight: s.bold ? 700 : 400,

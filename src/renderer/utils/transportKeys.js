@@ -39,6 +39,22 @@ export function modKeyAction({ key, code, shift = false } = {}) {
   return null;
 }
 
+// Text size on screen: ⌥+ / ⌥− / ⌥0 (Alt on Windows), beside ⌘+ / ⌘− / ⌘0 for Cue itself.
+// Returns 1, -1, 0 (back to 100%) or null. macOS turns ⌥ keys into symbols, so the physical
+// key and the symbol both count.
+export function textSizeKey({ key, code } = {}) {
+  if (['+', '=', '≠', '±'].includes(key) || code === 'Equal' || code === 'NumpadAdd') return 1;
+  if (['-', '–', '—', '_'].includes(key) || code === 'Minus' || code === 'NumpadSubtract') return -1;
+  if (code === 'Digit0' || code === 'Numpad0') return 0;
+  return null;
+}
+// One press: to the next ten, within the screen's own limits.
+export function stepTextSize(pct, dir, min, max) {
+  if (dir === 0) return 100;
+  const next = dir > 0 ? (Math.floor(pct / 10) + 1) * 10 : (Math.ceil(pct / 10) - 1) * 10;
+  return Math.max(min, Math.min(max, next));
+}
+
 // Actions that change or toggle what the audience sees in one press. A HELD key must
 // not repeat them: a held L flips the logo on/off/on, and a held G re-airs. (Esc now
 // always clears, S1, so its repeat is harmless, but one press is still one action.)

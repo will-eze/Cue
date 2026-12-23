@@ -56,7 +56,7 @@ export function StreamStatusChip({ onOpen }) {
       <span className="material-symbols-outlined text-[14px] shrink-0" style={{ fontVariationSettings: "'FILL' 1" }}>
         {chip.tone === 'live' ? 'sensors' : chip.tone === 'warn' ? 'sync' : 'error'}
       </span>
-      {chip.tone === 'live' && <span aria-hidden="true" className="w-[5px] h-[5px] rounded-full bg-secondary dot-pulse shrink-0" />}
+      {chip.tone === 'live' && <span aria-hidden="true" className="w-[5px] h-[5px] rounded-full bg-secondary shrink-0" />}
       <span className="truncate min-w-0 tabular-nums">{chip.label}</span>
     </button>
   );
@@ -110,20 +110,20 @@ export function GraphicsOnAirChip() {
     >
       <span className="material-symbols-outlined text-[14px] shrink-0">layers</span>
       {/* While confirming, the label itself becomes the question (no run-on text). */}
-      <span className={`truncate min-w-0 tabular-nums ${confirm ? 'text-error' : ''}`}>
+      <span className={`truncate min-w-0 tabular-nums ${confirm ? 'text-on-surface' : ''}`}>
         {confirm ? `Take ${count === 1 ? 'it' : `all ${count}`} off air?` : `Graphics · ${count} on`}
       </span>
       {confirm ? (
         <>
-          <button onClick={() => { setConfirm(false); clearAllGraphics(); }} className="btn btn-xs btn-danger shrink-0">Yes</button>
-          <button onClick={() => setConfirm(false)} className="btn btn-xs btn-ghost shrink-0">No</button>
+          <button onClick={() => { setConfirm(false); clearAllGraphics(); }} className="btn btn-xs btn-secondary shrink-0">Clear</button>
+          <button onClick={() => setConfirm(false)} className="btn btn-xs btn-ghost shrink-0">Cancel</button>
         </>
       ) : (
         <button
           onClick={() => setConfirm(true)}
           title="Take all broadcast graphics off air"
           aria-label="Take all broadcast graphics off air"
-          className="btn-icon btn-icon-sm btn-icon-danger"
+          className="btn-icon btn-icon-sm"
         >
           <span className="material-symbols-outlined text-[14px]">close</span>
         </button>

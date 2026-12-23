@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useEditorGuard } from '../utils/modalGuard';
+import useDiscardGuard from '../utils/useDiscardGuard';
 import { useFocusTrap } from '../utils/useFocusTrap';
 import {
   DndContext, closestCenter, PointerSensor, useSensor, useSensors,
@@ -57,7 +58,7 @@ function elementInner(el) {
         justifyContent: s.verticalAlign === 'top' ? 'flex-start' : s.verticalAlign === 'bottom' ? 'flex-end' : 'center',
         ...buildBoxFillCss(s.boxFill) }}>
         <div style={{ width: '100%', whiteSpace: 'pre-wrap', wordBreak: 'break-word',
-          fontFamily: s.fontFamily || undefined,
+          fontFamily: s.fontFamily || 'Inter',
           fontSize: (s.fontSize ?? 48) + 'px',
           textAlign: s.align || 'center',
           fontWeight: s.bold ? 700 : 400,
@@ -223,7 +224,7 @@ function EditableElement({ el, others, selected, editing, scale, canvasRef, onSe
             }}
             style={{
               width: '100%', outline: 'none', whiteSpace: 'pre-wrap', wordBreak: 'break-word',
-              fontFamily: s.fontFamily || undefined,
+              fontFamily: s.fontFamily || 'Inter',
               fontSize: (s.fontSize ?? 48) + 'px',
               textAlign: s.align || 'center',
               fontWeight: s.bold ? 700 : 400,
@@ -282,7 +283,7 @@ function SlideThumb({ slide, idx, active, onClick, onContext }) {
   );
 }
 
-export default function PresentationEditor({ presentationId, onClose, onSave }) {
+export default function PresentationEditor({ presentationId, onClose: closeNow, onSave }) {
   useEditorGuard(); // a modal for bare keys; transport strip + ⌘G/⌘. stay live (E1)
   const trapRef = useRef(null);
   useFocusTrap(trapRef); // Tab can't reach the live operator UI behind the editor; focus restored on close
@@ -297,6 +298,7 @@ export default function PresentationEditor({ presentationId, onClose, onSave }) 
     slides: [{ _key: newId(), label: null, background_id: null, background_path: null, elements: [], lt: null }],
   });
   const { title, slides, ltMode } = doc.state;
+  const [onClose, discardPrompt] = useDiscardGuard(doc.canUndo, closeNow);
   const setTitle = (value) => doc.set((d) => ({ ...d, title: value }), 'title');
   const setLtMode = (value) => doc.set((d) => ({ ...d, ltMode: value }));
   const setSlides = (updater, coalesce) =>
@@ -555,13 +557,13 @@ export default function PresentationEditor({ presentationId, onClose, onSave }) 
         <div className="flex items-center gap-md px-lg pb-sm min-w-0">
           <span className="material-symbols-outlined text-primary shrink-0">slideshow</span>
           <input
-            className="bg-surface-container-lowest border border-outline-variant/50 rounded-lg px-md py-xs text-on-surface text-body-md focus:outline-none focus:border-primary w-80 min-w-0 shrink"
+            className="bg-surface-container-lowest border border-outline-variant/50 rounded-lg px-md h-7 text-on-surface text-body-md focus:outline-none focus:border-primary w-80 min-w-0 shrink"
             value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Presentation title" />
-          <div className="ml-auto shrink-0 flex items-center gap-xs" title="What lower-third channels show for this presentation's slides. Each slide can override this.">
+          <div className="ml-auto shrink-0 flex items-center gap-xs" title="On lower thirds">
             <span className="text-label-sm font-label-sm text-on-surface-variant mr-xs">Lower third</span>
             {[{ id: 'auto', label: 'Auto' }, { id: 'hide', label: 'Hide' }].map((o) => (
               <button key={o.id} type="button" onClick={() => setLtMode(o.id)}
-                className={`btn btn-toggle btn-xs ${ltMode === o.id ? 'is-on' : ''}`}>{o.label}</button>
+                className={`btn btn-toggle btn-sm ${ltMode === o.id ? 'is-on' : ''}`}>{o.label}</button>
             ))}
           </div>
         </div>
@@ -648,9 +650,7 @@ export default function PresentationEditor({ presentationId, onClose, onSave }) 
               onAlign={alignSelected} onReplaceImage={() => setPicker('element')} />
           ) : (
             <div className="p-md flex flex-col gap-md">
-              <div className="text-label-sm font-label-sm text-on-surface-variant">
-                {slide?.elements.length || 0} element{slide?.elements.length === 1 ? '' : 's'} · click to select
-              </div>
+              <div className="text-label-sm font-label-sm text-on-surface-variant">{slide?.elements.length || 0} element{slide?.elements.length === 1 ? '' : 's'}</div>
               <label className="flex flex-col gap-xs">
                 <span className="text-label-sm font-label-sm text-on-surface-variant">Slide label</span>
                 <input
@@ -671,6 +671,7 @@ export default function PresentationEditor({ presentationId, onClose, onSave }) 
         </div>
       </div>
 
+      {discardPrompt}
       {newSlideOpen && <NewSlideModal currentElements={slide?.elements} onAdd={addThemedSlide} onAddTemplate={addTemplateSlide} onClose={() => setNewSlideOpen(false)} />}
       {applyOpen && <ApplyThemeModal hasSlide={!!slide} onApply={applyTheme} onClose={() => setApplyOpen(false)} />}
       {saveTemplateOpen && slide && (
@@ -733,7 +734,7 @@ function useLtContext() {
 }
 
 function MenuItem({ children, onClick, danger }) {
-  return <button onClick={onClick} className={`block w-full text-left px-md py-xs hover:bg-surface-variant transition-colors ${danger ? 'text-error' : 'text-on-surface'}`}>{children}</button>;
+  return <button onClick={onClick} className={`block w-full text-left px-md py-xs hover:bg-surface-variant transition-colors ${danger ? 'text-danger' : 'text-on-surface'}`}>{children}</button>;
 }
 
 // Build StaticSlide props for a theme preview tile. Photo themes use either the
@@ -884,8 +885,8 @@ function NewSlideModal({ currentElements, onAdd, onAddTemplate, onClose }) {
             <input value={query} onChange={(e) => setQuery(e.target.value)} autoFocus placeholder="Search themes…"
               className="w-full pl-[34px] pr-sm py-xs text-body-sm bg-surface-container rounded-lg border border-outline-variant/30 text-on-surface placeholder:text-on-surface-variant/60 focus:outline-none focus:border-primary/50" />
           </div>
-          <button onClick={onClose} className="text-on-surface-variant hover:text-on-surface cursor-pointer flex items-center shrink-0">
-            <span className="material-symbols-outlined">close</span>
+          <button onClick={onClose} className="btn-icon">
+            <span className="material-symbols-outlined text-[18px]">close</span>
           </button>
         </div>
         <div className="flex-1 min-h-0 flex">
@@ -985,14 +986,11 @@ function ApplyThemeModal({ hasSlide, onApply, onClose }) {
               </button>
             ))}
           </div>
-          <button onClick={onClose} className="text-on-surface-variant hover:text-on-surface cursor-pointer flex items-center shrink-0">
-            <span className="material-symbols-outlined">close</span>
+          <button onClick={onClose} className="btn-icon">
+            <span className="material-symbols-outlined text-[18px]">close</span>
           </button>
         </div>
         <div className="flex-1 min-h-0 overflow-y-auto p-lg custom-scrollbar">
-          <p className="text-[11px] font-label-sm text-on-surface-variant/60 mb-sm">
-            Re-skins {scope === 'all' ? 'every slide' : 'the current slide'} — keeps your text & positions.
-          </p>
           <div className="grid gap-md" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))' }}>
             {choices.map((t) => (
               <div key={t.id} role="button" tabIndex={0}
@@ -1022,10 +1020,10 @@ function Inspector({ el, fonts, onChange, onDelete, onFront, onBack, onDuplicate
       <div className="px-md py-sm border-b border-outline-variant/30 flex items-center gap-sm">
         <span className="material-symbols-outlined text-[16px] text-primary">{el.type === 'text' ? 'title' : el.type === 'image' ? 'image' : 'shapes'}</span>
         <span className="text-label-sm font-label-sm text-on-surface capitalize">{el.type}</span>
-        <button onClick={onDuplicate} title="Duplicate element (⌘/Ctrl+D)" className="ml-auto text-on-surface-variant hover:text-on-surface hover:bg-surface-variant rounded p-1 transition-colors">
+        <button onClick={onDuplicate} title="Duplicate element (⌘/Ctrl+D)" className="btn-icon btn-icon-sm ml-auto">
           <span className="material-symbols-outlined text-[16px]">content_copy</span>
         </button>
-        <button onClick={onDelete} title="Delete element" className="text-error hover:bg-error-container/20 rounded p-1 transition-colors">
+        <button onClick={onDelete} title="Delete element" className="btn-icon btn-icon-danger btn-icon-sm">
           <span className="material-symbols-outlined text-[16px]">delete</span>
         </button>
       </div>
@@ -1082,7 +1080,7 @@ function Inspector({ el, fonts, onChange, onDelete, onFront, onBack, onDuplicate
               { axis: 'v', where: 'bottom', icon: 'align_vertical_bottom',   t: 'Align bottom edge' },
             ].map(({ axis, where, icon, t }) => (
               <button key={`${axis}-${where}`} title={t} onClick={() => onAlign(axis, where)}
-                className="p-1 rounded text-on-surface-variant hover:bg-surface-variant hover:text-on-surface transition-colors">
+                className="btn-icon btn-icon-sm">
                 <span className="material-symbols-outlined text-[15px]">{icon}</span>
               </button>
             ))}
@@ -1115,7 +1113,7 @@ function VAlign({ style, onChange }) {
       <div className="flex gap-xs">
         {opts.map(([v, icon]) => (
           <button key={v} onClick={() => onChange({ ...style, verticalAlign: v })}
-            className={`p-1 rounded transition-colors ${cur === v ? 'bg-primary-container text-on-primary' : 'text-on-surface-variant hover:bg-surface-variant'}`}>
+            title={`Align ${v}`} className={`btn-icon btn-icon-sm ${cur === v ? 'is-on' : ''}`}>
             <span className="material-symbols-outlined text-[16px]">{icon}</span>
           </button>
         ))}

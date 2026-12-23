@@ -38,7 +38,6 @@ export default function MediaPickerModal({ onSelect, onClose, initialId = null }
     e.target.value = '';
   }
 
-  const btnBase = 'px-lg h-8 text-label-sm font-mono rounded-lg transition-colors cursor-pointer uppercase tracking-[0.05em]';
 
   return createPortal(
     <div className="fixed inset-0 bg-background/80 backdrop-blur-sm flex items-center justify-center z-[60] p-4">
@@ -110,7 +109,7 @@ export default function MediaPickerModal({ onSelect, onClose, initialId = null }
           <div className="flex items-center gap-sm">
             <button
               onClick={() => fileInputRef.current?.click()}
-              className={`${btnBase} bg-surface-container border border-outline-variant/50 text-on-surface-variant hover:text-on-surface flex items-center gap-xs`}
+              className="btn btn-secondary"
             >
               <span className="material-symbols-outlined text-[14px] leading-none">upload</span>
               Import
@@ -127,7 +126,7 @@ export default function MediaPickerModal({ onSelect, onClose, initialId = null }
           <div className="flex items-center gap-sm">
             <button
               onClick={onClose}
-              className={`${btnBase} text-on-surface-variant hover:text-on-surface hover:bg-surface-variant`}
+              className="btn btn-secondary"
             >
               Cancel
             </button>
@@ -136,7 +135,7 @@ export default function MediaPickerModal({ onSelect, onClose, initialId = null }
                 const asset = selectedId !== null ? (assets.find((a) => a.id === selectedId) || null) : null;
                 onSelect(asset);
               }}
-              className={`${btnBase} bg-primary text-on-primary hover:opacity-90`}
+              className="btn btn-primary"
             >
               {selectedId === null ? 'Clear Background' : 'Set Background'}
             </button>

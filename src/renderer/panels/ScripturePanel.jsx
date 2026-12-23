@@ -19,7 +19,7 @@ import { LIBRARY_HINT } from '../utils/libraryClick';
 //                 rolling across chapter/book boundaries.
 
 const REF_INPUT =
-  'bg-surface-container-lowest border border-outline-variant/50 rounded-lg px-sm h-9 ' +
+  'bg-surface-container-lowest border border-outline-variant/50 rounded-lg px-sm h-8 ' +
   'text-body-md text-on-surface outline-none focus:border-primary focus:ring-1 focus:ring-primary/30 transition-all';
 
 export default function ScripturePanel({ onGoLive, onAdd, onStyleSaved, onPreview, detectArmed, detectActive, detectDownloadPct, onToggleDetect }) {
@@ -182,7 +182,7 @@ export default function ScripturePanel({ onGoLive, onAdd, onStyleSaved, onPrevie
     }
     const book = books.find((b) => b.book_name.toLowerCase() === typed.toLowerCase()) || mm.matches[0];
     setShowBookMenu(false);
-    if (!book) { setError(`No book matching "${typed}".`); return false; }
+    if (!book) { setSelectedIdx(-1); setError(`No book matching "${typed}"`); return false; }
     if (bookInputRef.current) bookInputRef.current.value = book.book_name;
     bookTypedRef.current = book.book_name;
     const sameBook = book.book_num === bookNum;
@@ -215,6 +215,9 @@ export default function ScripturePanel({ onGoLive, onAdd, onStyleSaved, onPrevie
     if (val && bookNum != null && chapters.includes(Number(val))) {
       setVerseNum('1');
       await loadChapter(bookNum, Number(val), 1);
+    } else if (val && bookNum != null) {
+      setSelectedIdx(-1);
+      setError(`${bookName} has ${chapters.length} chapter${chapters.length === 1 ? '' : 's'}`);
     }
   }
 
@@ -223,7 +226,9 @@ export default function ScripturePanel({ onGoLive, onAdd, onStyleSaved, onPrevie
     setVerseNum(val);
     if (val && chapterData) {
       const idx = chapterData.verses.findIndex((v) => v.verse === Number(val));
-      if (idx >= 0) setSelectedIdx(idx);
+      // Never leave the last verse armed under a number it doesn't match: Go Live would air it.
+      setSelectedIdx(idx);
+      setError(idx >= 0 ? '' : `${bookName} ${chapter} has ${chapterData.verses.length} verses`);
     }
   }
 
@@ -252,7 +257,7 @@ export default function ScripturePanel({ onGoLive, onAdd, onStyleSaved, onPrevie
   // and book boundaries via the canonical-order adjacency query.
   const navigateLive = useCallback(async (dir) => {
     const data = chapterData;
-    if (!data || !data.verses.length) return;
+    if (!data || !data.verses.length || selectedIdx < 0) return; // a bad verse number is showing
     const nextIdx = selectedIdx + dir;
     if (nextIdx >= 0 && nextIdx < data.verses.length) {
       emitLive(data, nextIdx);
@@ -428,23 +433,23 @@ export default function ScripturePanel({ onGoLive, onAdd, onStyleSaved, onPrevie
                     style={active ? { fontVariationSettings: "'FILL' 1" } : undefined}>menu_book</span>
                   <span className="flex-1 min-w-0">
                     <span className="block text-label-sm font-label-sm font-bold truncate">{v.abbrev}</span>
-                    <span className="block text-[11px] text-on-surface-variant/70 truncate">{v.name}</span>
+                    <span className="block text-[11px] text-on-surface-variant/80 truncate">{v.name}</span>
                   </span>
                 </button>
                 {confirmDeleteId === v.id ? (
                   <span className="flex items-center gap-xs shrink-0">
                     <button title="Confirm delete" onClick={() => handleDeleteVersion(v.id)}
-                      className="text-error hover:text-error/80 cursor-pointer flex items-center">
+                      className="text-danger hover:text-on-surface cursor-pointer flex items-center">
                       <span className="material-symbols-outlined text-[16px]">check</span>
                     </button>
                     <button title="Keep" onClick={() => setConfirmDeleteId(null)}
-                      className="text-on-surface-variant hover:text-on-surface cursor-pointer flex items-center">
-                      <span className="material-symbols-outlined text-[16px]">close</span>
+                      className="btn-icon">
+                      <span className="material-symbols-outlined text-[18px]">close</span>
                     </button>
                   </span>
                 ) : (
                   <button title="Delete translation" onClick={() => setConfirmDeleteId(v.id)}
-                    className="opacity-0 group-hover:opacity-100 text-on-surface-variant/60 hover:text-error transition-all cursor-pointer shrink-0 flex items-center">
+                    className="opacity-0 group-hover:opacity-100 text-danger hover:text-danger transition-all cursor-pointer shrink-0 flex items-center">
                     <span className="material-symbols-outlined text-[15px]">delete</span>
                   </button>
                 )}
@@ -456,7 +461,7 @@ export default function ScripturePanel({ onGoLive, onAdd, onStyleSaved, onPrevie
         <div className="flex shrink-0 border-t border-outline-variant/30">
           <button
             onClick={() => setShowEditor(true)}
-            title="Scripture appearance: verse text, reference and background"
+            title="Scripture appearance"
             className="flex-1 flex items-center justify-center gap-xs py-sm text-label-sm font-label-sm text-on-surface-variant hover:text-primary hover:bg-surface-variant transition-colors cursor-pointer border-r border-outline-variant/30"
           >
             <span className="material-symbols-outlined text-[15px]">format_paint</span>
@@ -477,7 +482,7 @@ export default function ScripturePanel({ onGoLive, onAdd, onStyleSaved, onPrevie
       {/* ── Main column ───────────────────────────────────────────────────── */}
       <div className="flex-1 min-w-0 flex flex-col min-h-0">
         {/* Reference bar */}
-        <div className="flex items-center gap-xs px-md py-sm border-b border-outline-variant/30 shrink-0">
+        <div className="flex flex-wrap items-center gap-xs px-md py-sm border-b border-outline-variant/30 shrink-0">
           <span className="material-symbols-outlined text-[18px] text-on-surface-variant shrink-0">search</span>
 
           {/* Book (predictive) */}
@@ -498,7 +503,7 @@ export default function ScripturePanel({ onGoLive, onAdd, onStyleSaved, onPrevie
                   commitBook().then((ok) => { if (ok) setTimeout(() => { chapterInputRef.current?.focus(); chapterInputRef.current?.select(); }, 0); });
                 } else if (e.key === 'Escape') { setShowBookMenu(false); }
               }}
-              className={`${REF_INPUT} w-44`}
+              className={`${REF_INPUT} w-44 max-[1100px]:w-32`}
               autoComplete="off" spellCheck={false}
             />
             <AnchoredMenu
@@ -520,7 +525,7 @@ export default function ScripturePanel({ onGoLive, onAdd, onStyleSaved, onPrevie
             </AnchoredMenu>
           </div>
 
-          <span className="text-on-surface-variant/60 text-body-md">·</span>
+          <span className="text-on-surface-variant/80 text-body-md">·</span>
 
           {/* Chapter */}
           <input
@@ -537,7 +542,7 @@ export default function ScripturePanel({ onGoLive, onAdd, onStyleSaved, onPrevie
             className={`${REF_INPUT} w-16 text-center`}
             autoComplete="off"
           />
-          <span className="text-on-surface-variant/60 text-body-md">:</span>
+          <span className="text-on-surface-variant/80 text-body-md">:</span>
 
           {/* Verse */}
           <input
@@ -560,7 +565,7 @@ export default function ScripturePanel({ onGoLive, onAdd, onStyleSaved, onPrevie
               onClick={() => navigateLive(-1)}
               disabled={!chapterData}
               title="Previous verse (←)"
-              className="btn-icon btn-icon-outline"
+              className="btn-icon btn-icon-outline w-8 h-8"
             >
               <span className="material-symbols-outlined text-[14px]">chevron_left</span>
             </button>
@@ -568,7 +573,7 @@ export default function ScripturePanel({ onGoLive, onAdd, onStyleSaved, onPrevie
               onClick={() => navigateLive(1)}
               disabled={!chapterData}
               title="Next verse (→)"
-              className="btn-icon btn-icon-outline"
+              className="btn-icon btn-icon-outline w-8 h-8"
             >
               <span className="material-symbols-outlined text-[14px]">chevron_right</span>
             </button>
@@ -579,45 +584,45 @@ export default function ScripturePanel({ onGoLive, onAdd, onStyleSaved, onPrevie
           <div className="ml-sm pl-sm border-l border-outline-variant/30 flex items-center gap-xs">
             <button
               onClick={toggleSplit}
-              title="Split view — show every live verse in two translations at once (full screen + lower third)"
+              title="Two translations at once"
               className={`btn btn-toggle btn-toggle-outline ${splitEnabled ? 'is-on' : ''}`}
             >
               <span className="material-symbols-outlined text-[16px]" style={splitEnabled ? { fontVariationSettings: "'FILL' 1" } : undefined}>vertical_split</span>
-              Split
+              <span className="max-[1100px]:hidden">Split</span>
             </button>
             {splitEnabled && (
               versions.filter((v) => v.id !== versionId).length > 0 ? (
                 <select
                   value={splitVersionId ?? ''}
                   onChange={(e) => changeSplitVersion(Number(e.target.value) || null)}
-                  title="Second translation shown alongside the live verse"
-                  className="bg-surface-container-lowest border border-outline-variant/50 rounded-lg px-sm h-9 max-w-[7rem] text-body-sm text-on-surface outline-none focus:border-primary cursor-pointer"
+                  title="Second translation"
+                  className="bg-surface-container-lowest border border-outline-variant/50 rounded-lg px-sm h-8 max-w-[7rem] text-body-sm text-on-surface outline-none focus:border-primary cursor-pointer"
                 >
                   {versions.filter((v) => v.id !== versionId).map((v) => (
                     <option key={v.id} value={v.id}>{v.abbrev}</option>
                   ))}
                 </select>
               ) : (
-                <span className="text-[11px] text-on-surface-variant/60 max-w-[7rem] leading-tight">Import a 2nd translation</span>
+                <span className="text-[11px] text-on-surface-variant/80 max-w-[7rem] leading-tight">Import a 2nd translation</span>
               )
             )}
           </div>
 
-          <div className="flex-1" />
-
+          {/* One group, so a narrow window drops it to a second line instead of off the edge. */}
+          <div className="ml-auto flex items-center gap-xs">
           {/* Auto-detect: listen to the service audio and surface the spoken verse */}
           {onToggleDetect && (
             <button
               onClick={onToggleDetect}
-              title="Auto-detect spoken scripture references and quotes from the live audio"
+              title="Detect spoken scripture"
               className={`btn btn-toggle btn-toggle-outline ${detectArmed ? 'is-on-go' : ''}`}
             >
               <span className="material-symbols-outlined text-[16px]" style={detectArmed ? { fontVariationSettings: "'FILL' 1" } : undefined}>
                 {detectArmed ? 'mic' : 'mic_none'}
               </span>
-              {detectDownloadPct != null ? `Downloading ${detectDownloadPct}%` : detectArmed ? 'Listening' : 'Auto Detect'}
+              <span className="max-[1100px]:hidden">{detectDownloadPct != null ? `Downloading ${detectDownloadPct}%` : detectArmed ? 'Listening' : 'Auto Detect'}</span>
               {detectArmed && detectActive && detectDownloadPct == null && (
-                <span className="w-[6px] h-[6px] rounded-full bg-tertiary animate-pulse" />
+                <span className="w-[6px] h-[6px] rounded-full bg-tertiary" />
               )}
             </button>
           )}
@@ -626,19 +631,19 @@ export default function ScripturePanel({ onGoLive, onAdd, onStyleSaved, onPrevie
             <button
               onClick={() => { if (selectedIdx >= 0) emitPreview(chapterData, selectedIdx); }}
               disabled={selectedIdx < 0}
-              title="Stage selected verse to the preview monitor without going live (P)"
-              className="flex items-center gap-xs px-md h-9 rounded-lg bg-primary/10 border border-primary/40 text-primary text-label-sm font-label-sm font-bold hover:bg-primary/20 active:scale-95 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              title="Preview the verse (P)"
+              className="btn btn-secondary"
             >
               <span className="material-symbols-outlined text-[16px]">visibility</span>
-              Preview
+              <span className="max-[1100px]:hidden">Preview</span>
             </button>
           )}
 
           <button
             onClick={() => { if (selectedIdx >= 0) emitLive(chapterData, selectedIdx); }}
             disabled={selectedIdx < 0}
-            title="Send selected verse to live output (Enter)"
-            className="flex items-center gap-xs px-md h-9 rounded-lg bg-tertiary-container text-on-tertiary text-label-sm font-label-sm font-bold hover:brightness-110 active:scale-95 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            title="Send the verse live (Enter)"
+            className="btn btn-go"
           >
             <span className="material-symbols-outlined text-[16px]">slideshow</span>
             Go Live
@@ -647,11 +652,12 @@ export default function ScripturePanel({ onGoLive, onAdd, onStyleSaved, onPrevie
           <button
             onClick={handleAddToRundown}
             disabled={selectedIdx < 0}
-            title="Add selected verse to the rundown"
-            className="flex items-center justify-center w-9 h-9 rounded-lg border border-outline-variant/40 bg-surface-container text-on-surface-variant hover:border-primary/50 hover:text-primary transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            title="Add to rundown"
+            className="btn-icon btn-icon-outline w-8 h-8"
           >
             <span className="material-symbols-outlined text-[16px]">playlist_add</span>
           </button>
+          </div>
         </div>
 
         {error && (
@@ -690,13 +696,9 @@ export default function ScripturePanel({ onGoLive, onAdd, onStyleSaved, onPrevie
               );
             })
           ) : (
-            <div className="flex flex-1 h-full flex-col items-center justify-center gap-sm text-on-surface-variant/70">
+            <div className="flex flex-1 h-full flex-col items-center justify-center gap-sm text-on-surface-variant/80">
               <span className="material-symbols-outlined text-4xl">menu_book</span>
               <span className="text-label-sm font-label-sm">Type a reference above</span>
-              <p className="text-body-sm text-on-surface-variant max-w-sm text-center px-md">
-                e.g. type <span className="text-on-surface">Ge</span> → Genesis, Tab → chapter, Tab → verse, Enter to go live.
-                Then use ↑ / ↓ to advance verses live.
-              </p>
             </div>
           )}
         </div>

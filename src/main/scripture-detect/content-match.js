@@ -216,8 +216,15 @@ export async function match(versionId, text, gates = DEFAULT_GATES) {
   };
 }
 
-export function dispose() {
+// Free the embedding worker + vectors; the next paraphrase match reloads them. The lexical index
+// stays: rebuilding it blocks the main process, which must not happen when re-arming mid-service.
+export function release() {
   try { worker?.terminate(); } catch {}
+  for (const p of pending.values()) p.reject(new Error('stopped'));
   worker = null; workerReady = null; active = null; pending.clear();
+}
+
+export function dispose() {
+  release();
   lexicalIndex.dispose();
 }

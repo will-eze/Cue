@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useToast } from '../components/Toast';
-import { useLyricsCopy, sectionChipClass } from '../utils/lyricsClipboard';
-import { previewSections, nextPreviewSong } from '../utils/songPreview';
-import { LIBRARY_HINT, nextSelection } from '../utils/libraryClick';
+import { LIBRARY_HINT } from '../utils/libraryClick';
+import { SongPreview, MediaPreview, PresentationPreview } from '../components/LibraryPreview';
+import { useClickOrDouble } from '../ui/kit';
 import { FixedSizeList as List } from 'react-window';
 import SongImportModal from '../components/SongImportModal';
 import SongListImportModal from '../components/SongListImportModal';
@@ -49,24 +49,7 @@ function SongRow({ index, style, data }) {
   const song = songs[index];
   const isSelected = selectedId === song.id;
   const isHighlighted = index === highlightIdx;
-  const clickTimer = useRef(null);
-
-  // SongRow mounts/unmounts constantly under react-window virtualization; without
-  // this, the pending single-click timer leaks on every fast scroll.
-  useEffect(() => () => { if (clickTimer.current) clearTimeout(clickTimer.current); }, []);
-
-  function handleClick() {
-    if (clickTimer.current) {
-      clearTimeout(clickTimer.current);
-      clickTimer.current = null;
-      onDoubleClick(song.id);
-    } else {
-      clickTimer.current = setTimeout(() => {
-        clickTimer.current = null;
-        onSelect(song);
-      }, 220);
-    }
-  }
+  const handleClick = useClickOrDouble(() => onSelect(song), () => onDoubleClick(song.id));
 
   return (
     <div
@@ -77,23 +60,22 @@ function SongRow({ index, style, data }) {
         gap: 10,
         padding: '0 12px',
         cursor: 'pointer',
-        borderBottom: '1px solid rgba(66,71,84,0.3)',
-        background: isHighlighted ? 'rgba(77,142,255,0.18)' : isSelected ? 'rgba(77,142,255,0.1)' : undefined,
-        boxShadow: isHighlighted ? 'inset 0 0 0 1px rgba(77,142,255,0.45)' : undefined,
+        borderBottom: '1px solid #0f1011',
+        background: isHighlighted ? '#1b335c' : isSelected ? '#28292c' : undefined,
+        boxShadow: isHighlighted ? 'inset 0 0 0 1px #7db4ff' : undefined,
         transition: 'background 80ms',
       }}
       onClick={handleClick}
       title={LIBRARY_HINT.songs}
       onContextMenu={(e) => onContextMenu(e, song)}
-      onMouseEnter={(e) => { if (!isSelected && !isHighlighted) e.currentTarget.style.background = 'rgba(51,53,57,0.5)'; }}
+      onMouseEnter={(e) => { if (!isSelected && !isHighlighted) e.currentTarget.style.background = '#1f2022'; }}
       onMouseLeave={(e) => { if (!isSelected && !isHighlighted) e.currentTarget.style.background = ''; }}
     >
-      <span className="material-symbols-outlined text-[16px] text-on-surface-variant/70 shrink-0">music_note</span>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{
           fontSize: 13,
           fontWeight: 500,
-          color: isSelected ? '#adc6ff' : '#e2e2e8',
+          color: isSelected ? '#ffffff' : '#ededee',
           overflow: 'hidden',
           textOverflow: 'ellipsis',
           whiteSpace: 'nowrap',
@@ -102,8 +84,8 @@ function SongRow({ index, style, data }) {
         </div>
         {song.author && (
           <div style={{
-            fontSize: 11,
-            color: '#8c909f',
+            fontSize: 12,
+            color: '#b6b8bc',
             overflow: 'hidden',
             textOverflow: 'ellipsis',
             whiteSpace: 'nowrap',
@@ -113,18 +95,12 @@ function SongRow({ index, style, data }) {
           </div>
         )}
       </div>
-      <div style={{ display: 'flex', gap: 4, shrink: 0 }}>
+      <div style={{ display: 'flex', gap: 10, flexShrink: 0 }}>
         {(song.tags || []).slice(0, 3).map((tag) => (
           <span key={tag.id} style={{
-            fontFamily: 'monospace',
-            fontSize: 9,
-            fontWeight: 500,
-            letterSpacing: '0.08em',
-            padding: '1px 6px',
-            borderRadius: 2,
-            color: 'rgba(255,255,255,0.8)',
-            background: tag.colour || '#333539',
+            display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, color: '#b6b8bc',
           }}>
+            <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: '50%', background: tag.colour || '#8f9298' }} />
             {tag.name}
           </span>
         ))}
@@ -135,88 +111,37 @@ function SongRow({ index, style, data }) {
 
 function MediaGrid({ assets, onDelete, onSetBackground, onAddToRundown, onApplyBackground, onSetPreviewBackground, previewSongLabel }) {
   const [contextMenu, setContextMenu] = useState(null);
-  const [selectedId, setSelectedId] = useState(null);
-  const selected = selectedId != null ? assets.find((a) => a.id === selectedId) : null;
+  const [openId, setOpenId] = useState(null);
+  const at = openId == null ? -1 : assets.findIndex((a) => a.id === openId);
+  const open = at >= 0 ? assets[at] : null;
 
   return (
     <div className="flex-1 overflow-y-auto p-md">
-      {/* The selected file's actions (audit L1): click selects, double-click adds, and
-          "Use as background" is an explicit button instead of the old double-click. */}
-      {selected && (
-        <div data-testid="media-selection" className="sticky -top-md z-10 -mx-md -mt-md mb-sm px-md py-xs flex items-center gap-xs bg-surface-container/95 border-b border-outline-variant/30">
-          <span className="material-symbols-outlined text-[15px] text-on-surface-variant">{selected.type === 'video' ? 'movie' : selected.type === 'audio' ? 'music_note' : 'image'}</span>
-          <span className="text-[12px] text-on-surface truncate min-w-0 flex-1" title={selected.filename}>{selected.filename}</span>
-          <button className="btn btn-xs btn-primary shrink-0" onClick={() => onAddToRundown?.(selected.id)} title="Add to the rundown (or double-click the file)">Add to rundown</button>
-          {selected.type !== 'audio' && (
-            <button className="btn btn-xs btn-secondary shrink-0" onClick={() => onApplyBackground?.(selected.id)}
-              title="Set as the background of the selected rundown item(s), or of the song / verse in preview">Use as background</button>
-          )}
-          <button className="btn-icon shrink-0" aria-label="Deselect" title="Deselect" onClick={() => setSelectedId(null)}>
-            <span className="material-symbols-outlined text-[16px]">close</span>
-          </button>
-        </div>
-      )}
       {assets.length === 0 ? (
-        <div className="flex flex-col items-center justify-center h-full gap-sm text-on-surface-variant/70">
+        <div className="flex flex-col items-center justify-center h-full gap-sm text-on-surface-variant/80">
           <span className="material-symbols-outlined text-4xl">image</span>
-          <span className="text-label-sm font-label-sm">No Media — Import Above</span>
+          <span className="text-label-sm font-label-sm">No media yet. Use Import above.</span>
         </div>
       ) : (
-        <div className="grid gap-md" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(100px, 1fr))' }}>
+        <div className="grid gap-md" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(148px, 1fr))' }}>
           {assets.map((asset) => (
-            <div
-              key={asset.id}
-              className="group cursor-pointer"
-              title={LIBRARY_HINT.media}
-              draggable
-              onDragStart={(e) => {
-                e.dataTransfer.setData('cue/assetid', String(asset.id));
-                e.dataTransfer.effectAllowed = 'copy';
-              }}
-              onClick={() => setSelectedId((cur) => nextSelection(cur, asset.id))}
-              onDoubleClick={() => { setSelectedId(asset.id); onAddToRundown?.(asset.id); }}
-              onContextMenu={(e) => { e.preventDefault(); setContextMenu({ x: e.clientX, y: e.clientY, asset }); }}
-            >
-              <div className={`aspect-video rounded bg-black overflow-hidden mb-xs relative border ${selectedId === asset.id ? 'border-primary' : 'border-outline-variant'}`}>
-                {asset.type === 'audio' ? (
-                  <div className="w-full h-full bg-surface-container-high flex items-center justify-center">
-                    <span className="text-label-sm font-label-sm text-on-surface-variant/70">AUD</span>
-                  </div>
-                ) : (
-                  <>
-                    <MediaThumb path={asset.path} alt={asset.filename}
-                      className="w-full h-full object-cover group-hover:scale-110 transition-transform" />
-                    {asset.type === 'video' && (
-                      <div className="absolute bottom-1 right-1 bg-black/50 px-1 rounded text-[11px] text-white font-label-sm">VID</div>
-                    )}
-                  </>
-                )}
-                {/* Metadata strip — visible on hover */}
-                {(asset.duration_ms != null || asset.size_bytes != null) && (
-                  <div className="absolute inset-x-0 bottom-0 bg-black/70 px-1 py-[2px] flex items-center justify-between gap-1 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
-                    {asset.duration_ms != null && (
-                      <span className="text-[11px] text-white/80 tabular-nums font-label-sm">
-                        {formatDuration(asset.duration_ms)}
-                      </span>
-                    )}
-                    {asset.size_bytes != null && (
-                      <span className="text-[11px] text-white/60 tabular-nums font-label-sm ml-auto">
-                        {formatBytes(asset.size_bytes)}
-                      </span>
-                    )}
-                  </div>
-                )}
-              </div>
-              <p className="text-[11px] text-on-surface truncate">{asset.filename}</p>
-            </div>
+            <MediaCard key={asset.id} asset={asset} isOpen={asset.id === openId} onOpen={() => setOpenId(asset.id)} onAdd={() => onAddToRundown?.(asset.id)}
+              onContextMenu={(e) => { e.preventDefault(); setContextMenu({ x: e.clientX, y: e.clientY, asset }); }} />
           ))}
         </div>
+      )}
+      {open && (
+        <MediaPreview asset={open} onClose={() => setOpenId(null)} onAdd={onAddToRundown} onUseAsBackground={onApplyBackground}
+          detail={[open.type === 'video' ? 'Video' : open.type === 'audio' ? 'Audio' : 'Picture', open.duration_ms ? formatDuration(open.duration_ms) : null, open.size_bytes ? formatBytes(open.size_bytes) : null].filter(Boolean).join(', ')}
+          onPrev={at > 0 ? () => setOpenId(assets[at - 1].id) : null}
+          onNext={at < assets.length - 1 ? () => setOpenId(assets[at + 1].id) : null} />
       )}
       {contextMenu && (
         <ContextMenu
           x={contextMenu.x} y={contextMenu.y}
           onClose={() => setContextMenu(null)}
           items={[
+            { label: 'Preview', onClick: () => { setOpenId(contextMenu.asset.id); setContextMenu(null); } },
             { label: 'Add to Rundown', onClick: () => { onAddToRundown?.(contextMenu.asset.id); setContextMenu(null); } },
             { separator: true },
             previewSongLabel
@@ -231,6 +156,24 @@ function MediaGrid({ assets, onDelete, onSetBackground, onAddToRundown, onApplyB
           ]}
         />
       )}
+    </div>
+  );
+}
+
+function MediaCard({ asset, isOpen, onOpen, onAdd, onContextMenu }) {
+  const click = useClickOrDouble(onOpen, onAdd);
+  const time = asset.duration_ms ? formatDuration(asset.duration_ms) : null;
+  return (
+    <div data-asset-id={asset.id} className="group cursor-pointer" title={LIBRARY_HINT.media} draggable
+      onDragStart={(e) => { e.dataTransfer.setData('cue/assetid', String(asset.id)); e.dataTransfer.effectAllowed = 'copy'; }}
+      onClick={click} onContextMenu={onContextMenu}>
+      <div className={`thumb mb-xs ${isOpen ? 'thumb-on' : ''}`}>
+        {asset.type === 'audio'
+          ? <span className="absolute inset-0 flex items-center justify-center text-on-surface-variant"><span className="material-symbols-outlined text-[28px]">graphic_eq</span></span>
+          : <MediaThumb path={asset.path} alt={asset.filename} className="w-full h-full object-cover" />}
+        {(asset.type === 'video' || time) && <span className="absolute bottom-1 right-1 px-[5px] rounded bg-black/75 text-[11px] leading-[17px] text-white tabular-nums">{time || 'Video'}</span>}
+      </div>
+      <p className="text-[12px] text-on-surface-variant group-hover:text-on-surface truncate">{asset.filename}</p>
     </div>
   );
 }
@@ -255,16 +198,16 @@ function MediaDeleteConfirm({ asset, usage, onCancel, onConfirm }) {
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center bg-background/70 p-lg" onMouseDown={onCancel}>
       <div ref={ref} role="alertdialog" aria-modal="true"
-        className={`w-full max-w-[420px] bg-surface-container-high rounded-xl border flex flex-col overflow-hidden ${inUse ? 'border-secondary/40' : 'border-outline-variant/40'}`}
+        className={`w-full max-w-[420px] bg-surface-container-high rounded-xl border flex flex-col overflow-hidden ${inUse ? 'border-error/40' : 'border-outline-variant/40'}`}
         onMouseDown={(e) => e.stopPropagation()}>
         <div className="flex items-center gap-sm px-lg h-12 border-b border-outline-variant/30 shrink-0">
-          <span className={`material-symbols-outlined text-[18px] ${inUse ? 'text-secondary' : 'text-error'}`}>{inUse ? 'warning' : 'delete'}</span>
+          <span className="material-symbols-outlined text-[18px] text-danger">{inUse ? 'warning' : 'delete'}</span>
           <span className="text-label-md font-label-sm text-on-surface">Delete this file?</span>
         </div>
         <div className="p-lg flex flex-col gap-sm">
           <span className="text-body-md text-on-surface break-words">“{asset.filename}” will be removed from the media library and deleted from disk. This can’t be undone.</span>
           {inUse && (
-            <span className="text-body-md text-secondary">It is in use: {usage.summary}. Those will lose it.</span>
+            <span className="text-body-md text-error">It is in use: {usage.summary}. Those will lose it.</span>
           )}
           {!inUse && usage && (
             <span className="text-body-md text-on-surface-variant">It isn’t used anywhere.</span>
@@ -278,82 +221,6 @@ function MediaDeleteConfirm({ asset, usage, onCancel, onConfirm }) {
     </div>
   );
 }
-
-// Single-click on a library song shows it in this pane UNDER the song list (audit E2):
-// every section, unclamped. It is not a modal and takes no modal guard, so Space / GO /
-// Esc keep working while the operator peeks at a song mid-service. (The `⁂` slide-split
-// marker is joined into a paragraph gap so the preview shows the whole section text.)
-function SongPreviewPane({ song, onClose, onEdit, onAddToRundown }) {
-  const contentRef = useRef(null);
-  const [fullSong, setFullSong] = useState(null);
-  const toast = useToast();
-  // ⌘C copies with section labels, ⌘⇧C lyrics only — same as the Song Editor.
-  useLyricsCopy(contentRef, (msg) => toast.show({ message: msg, duration: 2000 }));
-  useEffect(() => {
-    let alive = true;
-    setFullSong(null);
-    window.getSelection?.()?.removeAllRanges();
-    window.cue.songs.get(song.id).then((f) => { if (alive) setFullSong(f); });
-    return () => { alive = false; };
-  }, [song.id]);
-  useEffect(() => () => { window.getSelection?.()?.removeAllRanges(); }, []);
-  const author = song.author || fullSong?.author;
-  const sections = fullSong ? previewSections(fullSong.sections) : [];
-  return (
-    <section
-      data-testid="song-preview"
-      aria-label={`Preview: ${song.title}`}
-      tabIndex={-1}
-      onKeyDown={(e) => {
-        // ⌘A / Ctrl+A selects ONLY the song text, not the whole window.
-        const mod = window.cue.platform === 'darwin' ? e.metaKey : e.ctrlKey;
-        if (mod && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'a') {
-          e.preventDefault();
-          const el = contentRef.current;
-          if (!el) return;
-          const sel = window.getSelection();
-          sel.removeAllRanges();
-          const range = document.createRange();
-          range.selectNodeContents(el);
-          sel.addRange(range);
-        }
-      }}
-      className="relative shrink-0 h-[45%] min-h-[140px] border-t border-outline-variant/40 bg-surface-container flex flex-col"
-    >
-      <div ref={contentRef} className="flex flex-col flex-1 min-h-0 select-text">
-        <div data-copy-meta className="px-md py-sm pr-[150px] border-b border-outline-variant/20 shrink-0 min-w-0">
-          <h3 className="text-body-md text-on-surface font-medium truncate">{song.title}</h3>
-          {author && <div className="text-[12px] text-on-surface-variant truncate">{author}</div>}
-          {fullSong?.copyright && <div className="text-[11px] text-on-surface-variant/60 truncate">{fullSong.copyright}</div>}
-        </div>
-        <div className="overflow-y-auto custom-scrollbar px-md py-sm flex-1 min-h-0">
-          {!fullSong ? (
-            <div className="text-label-sm font-label-sm text-on-surface-variant/60">Loading…</div>
-          ) : !sections.length ? (
-            <div className="text-label-sm font-label-sm text-on-surface-variant/60">No lyrics</div>
-          ) : (
-            <div className="space-y-md">
-              {sections.map((sec) => (
-                <div key={sec.key} data-sec>
-                  <div className="mb-xs"><span data-sec-label className={sectionChipClass(sec.type)}>{sec.label}</span></div>
-                  <div data-sec-body className="text-body-md text-on-surface leading-relaxed whitespace-pre-wrap">{sec.text}</div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-      <div className="absolute top-sm right-md flex gap-xs">
-        <button onClick={() => onAddToRundown(song.id)} className="btn btn-xs btn-primary" title="Add to the rundown (or double-click the song)">Add</button>
-        <button onClick={() => onEdit(fullSong || song)} className="btn btn-xs btn-secondary">Edit</button>
-        <button onClick={onClose} title="Close preview" aria-label="Close preview" className="btn-icon">
-          <span className="material-symbols-outlined text-[16px]">close</span>
-        </button>
-      </div>
-    </section>
-  );
-}
-
 
 // ── Live video inputs (NDI receive) ───────────────────────────────────────────
 // Discovers NDI sources on the network, previews the selected one (low-rate JPEG
@@ -412,17 +279,12 @@ function LiveInputsTab({ onAddLiveInput }) {
     <div className="flex items-center gap-sm px-md py-sm border-b border-outline-variant/20 shrink-0">
       <button
         onClick={toggleEnabled}
-        title={enabled ? 'Disable live video inputs (drops any live feed to black)' : 'Enable live video inputs'}
+        title={enabled ? 'Turn live video off' : 'Turn live video on'}
         className={`relative w-9 h-5 rounded-full transition-colors cursor-pointer shrink-0 ${enabled ? 'bg-tertiary' : 'bg-surface-variant'}`}
       >
         <span className={`absolute top-[2px] w-4 h-4 rounded-full bg-white transition-all ${enabled ? 'left-[18px]' : 'left-[2px]'}`} />
       </button>
       <span className="text-label-sm font-label-sm text-on-surface">Live video inputs {enabled ? 'enabled' : 'disabled'}</span>
-      {!enabled && (
-        <span className="text-[12px] text-on-surface-variant/60">
-          — NDI receive is fully off: no discovery, no previews, live-video cues won't GO.
-        </span>
-      )}
     </div>
   );
 
@@ -435,11 +297,11 @@ function LiveInputsTab({ onAddLiveInput }) {
 
   if (!available) {
     return (
-      <div className="flex flex-col items-center justify-center flex-1 gap-xs text-on-surface-variant/70 px-lg text-center">
+      <div className="flex flex-col items-center justify-center flex-1 gap-xs text-on-surface-variant/80 px-lg text-center">
         <span className="material-symbols-outlined text-4xl">videocam_off</span>
         <span className="text-label-sm font-label-sm">NDI Unavailable</span>
-        <span className="text-[12px] text-on-surface-variant/60 max-w-[280px] leading-snug">
-          NDI could not be initialised on this machine, so network video inputs are disabled.
+        <span className="text-[12px] text-on-surface-variant/80 max-w-[280px] leading-snug">
+          NDI couldn’t start, so network video is off
         </span>
       </div>
     );
@@ -449,13 +311,9 @@ function LiveInputsTab({ onAddLiveInput }) {
     return (
       <div className="flex flex-col flex-1 min-h-0">
         {enableBar}
-        <div className="flex flex-col items-center justify-center flex-1 gap-xs text-on-surface-variant/70 px-lg text-center">
+        <div className="flex flex-col items-center justify-center flex-1 gap-xs text-on-surface-variant/80 px-lg text-center">
           <span className="material-symbols-outlined text-4xl">videocam_off</span>
           <span className="text-label-sm font-label-sm">Live inputs disabled</span>
-          <span className="text-[12px] text-on-surface-variant/60 max-w-[300px] leading-snug">
-            NDI receive is switched off. Nothing is pulled from the network and live-video
-            cues are blocked from going live. Flip the switch above to re-enable.
-          </span>
         </div>
       </div>
     );
@@ -467,12 +325,12 @@ function LiveInputsTab({ onAddLiveInput }) {
     <div className="flex flex-1 min-h-0">
       {/* Source list */}
       <div className="w-72 border-r border-outline-variant/30 overflow-y-auto shrink-0 p-sm">
-        <div className="px-sm pb-xs text-[11px] text-on-surface-variant/60 font-label-sm">
+        <div className="px-sm pb-xs text-[11px] text-on-surface-variant/80 font-label-sm">
           NDI Sources on Network
         </div>
         {sources.length === 0 ? (
-          <div className="px-sm py-md text-[12px] text-on-surface-variant/60 leading-snug">
-            {scanning ? 'Scanning the network…' : 'No NDI sources found. Cameras, ATEM/OBS/vMix outputs and other machines running NDI tools will appear here automatically.'}
+          <div className="px-sm py-md text-[12px] text-on-surface-variant/80 leading-snug">
+            {scanning ? 'Scanning the network…' : 'No NDI sources found'}
           </div>
         ) : (
           <ul className="flex flex-col gap-xs">
@@ -502,7 +360,7 @@ function LiveInputsTab({ onAddLiveInput }) {
               {frame
                 ? <img src={frame} className="w-full h-full object-cover" alt="" />
                 : (
-                  <div className="absolute inset-0 flex items-center justify-center text-on-surface-variant/60 text-label-sm font-label-sm">
+                  <div className="absolute inset-0 flex items-center justify-center text-on-surface-variant/80 text-label-sm font-label-sm">
                     Connecting…
                   </div>
                 )}
@@ -523,22 +381,14 @@ function LiveInputsTab({ onAddLiveInput }) {
                 className="btn btn-sm btn-primary shrink-0"
               >
                 <span className="material-symbols-outlined text-[14px]">add</span>
-                Add to Service
+                Add to rundown
               </button>
-            </div>
-            <div className="text-[12px] text-on-surface-variant/60 max-w-[560px] leading-snug">
-              Adds a live video cue to the rundown. GO puts the feed full-frame on every output
-              (in-room, NDI and stream); Clear or the next slide releases it.
             </div>
           </>
         ) : (
-          <div className="flex flex-col items-center justify-center flex-1 gap-xs text-on-surface-variant/70 text-center">
+          <div className="flex flex-col items-center justify-center flex-1 gap-xs text-on-surface-variant/80 text-center">
             <span className="material-symbols-outlined text-4xl">videocam</span>
-            <span className="text-label-sm font-label-sm">Live Video Inputs</span>
-            <span className="text-[12px] text-on-surface-variant/60 max-w-[300px] leading-snug">
-              Select an NDI source to preview it, then add it to the service as a live cue.
-              Double-click a source to add it straight away.
-            </span>
+            <span className="text-label-sm font-label-sm">Select a source</span>
           </div>
         )}
       </div>
@@ -549,7 +399,7 @@ function LiveInputsTab({ onAddLiveInput }) {
 
 const TAB_ORDER = ['songs', 'media', 'scripture', 'presentations', 'graphics', 'scenes', 'themes'];
 
-export default function LibraryPanel({ activeServiceId, onThemesChanged, onApplyThemeToItem, onAddToRundown, onAddManyToRundown, onAddScripture, onScriptureLive, onScripturePreview, onScriptureStyleSaved, onBackgroundDefaultChanged, onAddMedia, onApplyMediaBackground, onSetPreviewBackground, previewSongLabel, onAddYouTube, onAddLiveInput, onAddPresentation, onSongSave, refreshTick = 0, focusSearchRef, cycleTabRef, detectArmed, detectActive, detectDownloadPct, onToggleDetect }) {
+export default function LibraryPanel({ folded = false, onFold, activeServiceId, onThemesChanged, onApplyThemeToItem, onAddToRundown, onAddManyToRundown, onAddScripture, onScriptureLive, onScripturePreview, onScriptureStyleSaved, onBackgroundDefaultChanged, onAddMedia, onApplyMediaBackground, onSetPreviewBackground, previewSongLabel, onAddYouTube, onAddLiveInput, onAddPresentation, onSongSave, refreshTick = 0, focusSearchRef, cycleTabRef, detectArmed, detectActive, detectDownloadPct, onToggleDetect }) {
   const toast = useToast();
   const [tab, setTab] = useState('songs');
   const [searchQuery, setSearchQuery] = useState('');
@@ -557,7 +407,7 @@ export default function LibraryPanel({ activeServiceId, onThemesChanged, onApply
   const [tags, setTags] = useState([]);
   const [selectedTagIds, setSelectedTagIds] = useState([]);
   const [previewSong, setPreviewSong] = useState(null);
-  const [selectedPresId, setSelectedPresId] = useState(null);
+  const [openPres, setOpenPres] = useState(null);
   const [editSong, setEditSong] = useState(null);
   const [songContextMenu, setSongContextMenu] = useState(null);
   const [listHeight, setListHeight] = useState(300);
@@ -784,10 +634,10 @@ export default function LibraryPanel({ activeServiceId, onThemesChanged, onApply
   async function handleImportSongs() {
     const result = await window.cue.dialog.openFile({
       filters: [
-        { name: 'Song files', extensions: ['db', 'xml', 'txt', 'text', 'chordpro', 'cho', 'crd', 'chopro', 'cpm', 'pro', 'onsong'] },
+        { name: 'Song files', extensions: ['db', 'xml', 'usr', 'pro5', 'pro6', 'pptx', 'ppsx', 'docx', 'rtf', 'txt', 'text', 'chordpro', 'cho', 'crd', 'chopro', 'cpm', 'pro', 'onsong'] },
         { name: 'EasyWorship (Songs.db)', extensions: ['db'] },
-        { name: 'OpenLyrics (XML)', extensions: ['xml'] },
-        { name: 'ChordPro / Text', extensions: ['txt', 'text', 'chordpro', 'cho', 'crd', 'chopro', 'cpm', 'pro', 'onsong'] },
+        { name: 'PowerPoint / Word', extensions: ['pptx', 'ppsx', 'docx', 'rtf'] },
+        { name: 'All Files', extensions: ['*'] }, // OpenSong files have no extension
       ],
       properties: ['openFile', 'multiSelections'],
     });
@@ -879,16 +729,16 @@ export default function LibraryPanel({ activeServiceId, onThemesChanged, onApply
   }
 
   return (
-    <div className="flex flex-col h-full bg-surface-container-low border-t border-outline-variant/30">
+    <div className="flex flex-col h-full bg-surface-container-low">
       {/* Panel header */}
-      <div className="flex items-center px-md h-12 bg-surface-container-high border-b border-outline-variant/30 shrink-0">
+      <div className="flex items-center pr-md h-12 bg-surface-container-high shrink-0">
         {/* Tabs — collapse into a "⋯" menu when the panel is too narrow for all
             six; the active tab is pinned so it's always visible. */}
         <ResponsiveToolbar
           className="h-full flex-1 min-w-0"
           gap={0}
           menuAlign="left"
-          moreClassName="h-full px-md flex items-center gap-xs text-label-sm font-label-sm text-on-surface-variant hover:bg-surface-variant hover:text-on-surface border-b-2 border-transparent cursor-pointer shrink-0"
+          moreClassName="h-full px-md flex items-center gap-xs text-label-sm font-label-sm text-on-surface-variant hover:bg-surface-variant hover:text-on-surface cursor-pointer shrink-0"
           items={[
             { kind: 'button', id: 'songs', keepLabel: true, active: tab === 'songs', pinned: tab === 'songs', className: libTabCls(tab === 'songs'), onClick: () => setTab('songs'), label: `Songs${tab === 'songs' && displaySongs.length > 0 ? ` · ${displaySongs.length}` : ''}` },
             { kind: 'button', id: 'media', keepLabel: true, active: tab === 'media', pinned: tab === 'media', className: libTabCls(tab === 'media'), onClick: () => setTab('media'), label: `Media${tab === 'media' && mediaSubTab === 'files' && mediaAssets.length > 0 ? ` · ${mediaAssets.length}` : ''}` },
@@ -910,7 +760,7 @@ export default function LibraryPanel({ activeServiceId, onThemesChanged, onApply
                 type="text"
                 inputMode="numeric"
                 pattern="[0-9]*"
-                className="bg-surface-container-lowest border border-primary/40 rounded-full pl-xl pr-md py-1 text-label-sm font-label-sm focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/30 w-40 text-on-surface"
+                className="bg-surface-container-lowest border border-primary/40 rounded pl-xl pr-md py-1 text-label-sm font-label-sm focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/30 w-40 text-on-surface"
                 placeholder="GHS number…"
                 value={ghsQuery}
                 onChange={(e) => setGhsQuery(e.target.value.replace(/[^0-9]/g, ''))}
@@ -926,7 +776,7 @@ export default function LibraryPanel({ activeServiceId, onThemesChanged, onApply
               </span>
               <input
                 ref={searchInputRef}
-                className="bg-surface-container-lowest border border-outline-variant/30 rounded-full pl-xl pr-md py-1 text-label-sm font-label-sm focus:outline-none w-56 text-on-surface"
+                className="bg-surface-container-lowest border border-outline-variant rounded pl-xl pr-md h-7 text-label-sm font-label-sm focus:outline-none w-56 text-on-surface"
                 placeholder="Search songs…"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
@@ -984,7 +834,7 @@ export default function LibraryPanel({ activeServiceId, onThemesChanged, onApply
                       <span className="material-symbols-outlined text-[16px] text-on-surface-variant mt-[1px]">description</span>
                       <span className="flex flex-col">
                         <span className="text-body-md text-on-surface">Import from File…</span>
-                        <span className="text-label-sm font-label-sm text-on-surface-variant tracking-normal normal-case">EasyWorship, OpenLyrics, ChordPro, text</span>
+                        <span className="text-label-sm font-label-sm text-on-surface-variant tracking-normal normal-case">EasyWorship, PowerPoint, Word, text</span>
                       </span>
                     </button>
                     <button
@@ -1005,7 +855,6 @@ export default function LibraryPanel({ activeServiceId, onThemesChanged, onApply
                       <span className="material-symbols-outlined text-[16px] text-primary mt-[1px]">travel_explore</span>
                       <span className="flex flex-col">
                         <span className="text-body-md text-on-surface">Find Song Online…</span>
-                        <span className="text-label-sm font-label-sm text-on-surface-variant tracking-normal normal-case">Search the web for lyrics and add a song</span>
                       </span>
                     </button>
                     <button
@@ -1015,7 +864,6 @@ export default function LibraryPanel({ activeServiceId, onThemesChanged, onApply
                       <span className="material-symbols-outlined text-[16px] text-on-surface-variant mt-[1px]">format_list_bulleted_add</span>
                       <span className="flex flex-col">
                         <span className="text-body-md text-on-surface">Paste song list…</span>
-                        <span className="text-label-sm font-label-sm text-on-surface-variant tracking-normal normal-case">Match a list of titles and add to rundown</span>
                       </span>
                     </button>
                     <button
@@ -1025,7 +873,6 @@ export default function LibraryPanel({ activeServiceId, onThemesChanged, onApply
                       <span className="material-symbols-outlined text-[16px] text-on-surface-variant mt-[1px]">cleaning_services</span>
                       <span className="flex flex-col">
                         <span className="text-body-md text-on-surface">Clean Up Singer Notes…</span>
-                        <span className="text-label-sm font-label-sm text-on-surface-variant tracking-normal normal-case">Remove “Solo - Tammi” style lines from existing songs</span>
                       </span>
                     </button>
                     <button
@@ -1035,7 +882,6 @@ export default function LibraryPanel({ activeServiceId, onThemesChanged, onApply
                       <span className="material-symbols-outlined text-[16px] text-primary mt-[1px]">music_note</span>
                       <span className="flex flex-col">
                         <span className="text-body-md text-on-surface">Import Sheet Music…</span>
-                        <span className="text-label-sm font-label-sm text-on-surface-variant tracking-normal normal-case">Read lyrics from a scan or PDF (offline OCR)</span>
                       </span>
                     </button>
               </AnchoredMenu>
@@ -1072,7 +918,7 @@ export default function LibraryPanel({ activeServiceId, onThemesChanged, onApply
           {tab === 'media' && (
             <button
               onClick={() => openYouTube()}
-              title="Add a YouTube video (downloaded for this session only)"
+              title="Add a YouTube video"
               className="btn btn-sm btn-secondary"
             >
               <span className="material-symbols-outlined text-[14px]">smart_display</span>
@@ -1116,6 +962,12 @@ export default function LibraryPanel({ activeServiceId, onThemesChanged, onApply
               </button>
             </>
           )}
+          {onFold && (
+            <button data-fold onClick={() => onFold(!folded)} aria-expanded={!folded}
+              title={folded ? 'Show the library' : 'Hide the library'} className="btn-icon">
+              <span className="material-symbols-outlined text-[20px]">{folded ? 'expand_less' : 'expand_more'}</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -1123,7 +975,7 @@ export default function LibraryPanel({ activeServiceId, onThemesChanged, onApply
       {tab === 'songs' && (
         <div className="flex flex-1 min-h-0">
           {/* Folder/tag tree */}
-          <div className="w-56 border-r border-outline-variant/30 overflow-y-auto shrink-0 flex-shrink-0">
+          <div className="w-56 border-r border-background overflow-y-auto shrink-0 flex-shrink-0">
             <ul className="text-label-sm font-label-sm text-on-surface-variant flex flex-col gap-xs p-sm">
               <li
                 className={`flex items-center gap-sm p-sm rounded cursor-pointer transition-colors ${
@@ -1148,7 +1000,7 @@ export default function LibraryPanel({ activeServiceId, onThemesChanged, onApply
                   >
                     <span className="w-[8px] h-[8px] rounded-full shrink-0" style={{ background: tag.colour || '#8c909f' }} />
                     <span className="truncate flex-1">{tag.name}</span>
-                    {tag.song_count != null && <span className="text-[11px] text-on-surface-variant/60 shrink-0 ml-auto">{tag.song_count}</span>}
+                    {tag.song_count != null && <span className="text-[11px] text-on-surface-variant/80 shrink-0 ml-auto">{tag.song_count}</span>}
                   </li>
                 );
               })}
@@ -1159,15 +1011,10 @@ export default function LibraryPanel({ activeServiceId, onThemesChanged, onApply
           <div className="flex-1 flex flex-col min-h-0 min-w-0">
           <div ref={containerRef} className="flex-1 min-h-0 overflow-hidden">
             {displaySongs.length === 0 ? (
-              <div className="flex flex-col items-center justify-center h-full gap-xs text-on-surface-variant/70 px-lg text-center">
+              <div className="flex flex-col items-center justify-center h-full gap-xs text-on-surface-variant/80 px-lg text-center">
                 <span className="material-symbols-outlined text-4xl">{searchQuery || ghsQuery ? 'search_off' : 'library_music'}</span>
                 <span className="text-label-sm font-label-sm">
-                  {searchQuery || ghsQuery ? 'No songs found' : 'No Songs Yet'}
-                </span>
-                <span className="text-[12px] text-on-surface-variant/60 max-w-[240px] leading-snug">
-                  {searchQuery || ghsQuery
-                    ? 'Try a different search, or clear it to see your whole library.'
-                    : 'Use Import above to bring in EasyWorship / OpenLyrics / ChordPro files or the bundled GHS hymnal, or + to write a new song.'}
+                  {searchQuery || ghsQuery ? 'No songs found' : 'No songs yet'}
                 </span>
               </div>
             ) : (
@@ -1180,7 +1027,7 @@ export default function LibraryPanel({ activeServiceId, onThemesChanged, onApply
                   songs: displaySongs,
                   selectedId: previewSong?.id,
                   highlightIdx,
-                  onSelect: (song) => setPreviewSong((cur) => nextPreviewSong(cur, song)),
+                  onSelect: setPreviewSong,
                   onDoubleClick: (songId) => onAddToRundown(songId),
                   onContextMenu: (e, song) => { e.preventDefault(); setSongContextMenu({ x: e.clientX, y: e.clientY, song }); },
                 }}
@@ -1191,14 +1038,14 @@ export default function LibraryPanel({ activeServiceId, onThemesChanged, onApply
               </List>
             )}
           </div>
-          {previewSong && (
-            <SongPreviewPane
-              song={previewSong}
-              onClose={() => setPreviewSong(null)}
-              onEdit={(song) => setEditSong(song)}
-              onAddToRundown={onAddToRundown}
-            />
-          )}
+          {previewSong && (() => {
+            const at = displaySongs.findIndex((x) => x.id === previewSong.id);
+            return (
+              <SongPreview song={previewSong} onClose={() => setPreviewSong(null)} onEdit={setEditSong} onAdd={onAddToRundown}
+                onPrev={at > 0 ? () => setPreviewSong(displaySongs[at - 1]) : null}
+                onNext={at >= 0 && at < displaySongs.length - 1 ? () => setPreviewSong(displaySongs[at + 1]) : null} />
+            );
+          })()}
           </div>
         </div>
       )}
@@ -1217,7 +1064,7 @@ export default function LibraryPanel({ activeServiceId, onThemesChanged, onApply
           ) : (
         <div className="flex flex-1 min-h-0">
           {/* Folder tree */}
-          <div className="w-56 border-r border-outline-variant/30 overflow-y-auto shrink-0 p-sm">
+          <div className="w-56 border-r border-background overflow-y-auto shrink-0 p-sm">
             <ul className="text-label-sm font-label-sm text-on-surface-variant flex flex-col gap-xs">
               <li
                 className={`flex items-center gap-sm p-sm rounded cursor-pointer transition-colors ${
@@ -1238,7 +1085,7 @@ export default function LibraryPanel({ activeServiceId, onThemesChanged, onApply
               <div className="relative">
                 <span className="material-symbols-outlined absolute left-sm top-1/2 -translate-y-1/2 text-on-surface-variant text-[15px]">search</span>
                 <input
-                  className="w-full bg-surface-container-lowest border border-outline-variant/30 rounded-full pl-xl pr-md py-1 text-label-sm font-label-sm focus:outline-none text-on-surface"
+                  className="w-full bg-surface-container-lowest border border-outline-variant rounded pl-xl pr-md py-1 text-label-sm font-label-sm focus:outline-none text-on-surface"
                   placeholder="Search media…"
                   value={mediaSearch}
                   onChange={(e) => setMediaSearch(e.target.value)}
@@ -1279,7 +1126,7 @@ export default function LibraryPanel({ activeServiceId, onThemesChanged, onApply
         <div className="flex flex-col flex-1 min-h-0">
           <div className="flex-1 min-h-0 overflow-y-auto p-md">
             {presentations.length === 0 ? (
-              <div className="flex flex-col items-center justify-center h-full gap-sm text-on-surface-variant/70">
+              <div className="flex flex-col items-center justify-center h-full gap-sm text-on-surface-variant/80">
                 <span className="material-symbols-outlined text-4xl">slideshow</span>
                 <span className="text-label-sm font-label-sm">No presentations yet</span>
               </div>
@@ -1289,8 +1136,8 @@ export default function LibraryPanel({ activeServiceId, onThemesChanged, onApply
                   <PresentationCard
                     key={p.id}
                     pres={p}
-                    selected={selectedPresId === p.id}
-                    onSelect={() => setSelectedPresId((cur) => nextSelection(cur, p.id))}
+                    selected={openPres?.id === p.id}
+                    onSelect={() => setOpenPres(p)}
                     onEdit={() => setEditPresentation({ id: p.id })}
                     onAddToRundown={() => onAddPresentation?.(p.id)}
                     onContextMenu={(e) => { e.preventDefault(); setPresContext({ x: e.clientX, y: e.clientY, pres: p }); }}
@@ -1305,6 +1152,10 @@ export default function LibraryPanel({ activeServiceId, onThemesChanged, onApply
       {tab === 'graphics' && <GraphicsPanel activeServiceId={activeServiceId} />}
 
       {tab === 'scenes' && <ScenesAndOutputsPanel onBackgroundDefaultChanged={onBackgroundDefaultChanged} />}
+
+      {tab === 'presentations' && openPres && (
+        <PresentationPreview pres={openPres} onClose={() => setOpenPres(null)} onEdit={() => setEditPresentation({ id: openPres.id })} onAdd={() => onAddPresentation?.(openPres.id)} />
+      )}
 
       {tab === 'themes' && <LibraryThemesTab activeServiceId={activeServiceId} onThemesChanged={onThemesChanged} onApplyToItem={onApplyThemeToItem} />}
 
@@ -1411,11 +1262,11 @@ export default function LibraryPanel({ activeServiceId, onThemesChanged, onApply
 // Click selects, double-click adds to the rundown, Edit is an explicit button (audit E3
 // + L1). A click used to open the full-screen editor mid-service.
 function PresentationCard({ pres, selected, onSelect, onEdit, onAddToRundown, onContextMenu }) {
+  const click = useClickOrDouble(onSelect, onAddToRundown);
   return (
     <div
       data-pres-id={pres.id}
-      onClick={onSelect}
-      onDoubleClick={onAddToRundown}
+      onClick={click}
       onContextMenu={onContextMenu}
       title={LIBRARY_HINT.presentations}
       aria-selected={!!selected}
@@ -1427,7 +1278,7 @@ function PresentationCard({ pres, selected, onSelect, onEdit, onAddToRundown, on
         <StaticSlide elements={pres.first_slide_elements} backgroundPath={pres.first_slide_bg_path} />
       ) : (
         <div className="relative bg-black flex items-center justify-center" style={{ aspectRatio: '16 / 9' }}>
-          <span className="material-symbols-outlined text-on-surface-variant/70 text-4xl group-hover:text-primary transition-colors">slideshow</span>
+          <span className="material-symbols-outlined text-on-surface-variant/80 text-4xl group-hover:text-primary transition-colors">slideshow</span>
         </div>
       )}
       <div className="px-sm py-xs flex items-center gap-xs">
@@ -1446,12 +1297,7 @@ function PresentationCard({ pres, selected, onSelect, onEdit, onAddToRundown, on
   );
 }
 
-const libTabCls = (active) =>
-  `h-full px-lg text-label-sm font-label-sm cursor-pointer transition-colors border-b-2 whitespace-nowrap ${
-    active
-      ? 'text-primary border-primary'
-      : 'text-on-surface-variant hover:bg-surface-variant border-transparent'
-  }`;
+const libTabCls = (active) => `tab tab-lib px-lg ${active ? 'tab-on' : ''}`;
 
 // Pill sub-tab inside the Media panel (Files vs Live Inputs).
 function MediaSubTab({ active, onClick, icon, children }) {

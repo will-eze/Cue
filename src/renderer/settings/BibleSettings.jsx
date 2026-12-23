@@ -47,10 +47,7 @@ export default function BibleSettings() {
             </span>
             Bible Translations
           </h2>
-          <p className="text-body-sm text-on-surface-variant mt-xs">
-            Import Bible translations as JSON or Zefania XML. Free open translations are available at
-            github.com/thiagobodruk/bible.
-          </p>
+          <p className="text-body-sm text-on-surface-variant mt-xs">JSON or Zefania XML</p>
         </div>
         <button
           onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setImportMenu({ x: r.right - 200, y: r.bottom + 4 }); }}
@@ -105,20 +102,20 @@ export default function BibleSettings() {
               </div>
               {confirmDelete === v.id ? (
                 <div className="flex items-center gap-sm shrink-0">
-                  <span className="text-[11px] font-mono text-error">Delete?</span>
+                  <span className="text-[11px] font-mono text-danger">Delete?</span>
                   <button
                     onClick={() => handleDelete(v.id)}
                     className="btn btn-xs btn-danger"
-                  >Yes</button>
+                  >Delete</button>
                   <button
                     onClick={() => setConfirmDelete(null)}
-                    className="text-[11px] font-mono text-on-surface-variant hover:text-on-surface cursor-pointer"
-                  >No</button>
+                    className="btn btn-xs btn-ghost"
+                  >Cancel</button>
                 </div>
               ) : (
                 <button
                   onClick={() => setConfirmDelete(v.id)}
-                  className="shrink-0 text-on-surface-variant hover:text-error cursor-pointer transition-colors p-xs rounded hover:bg-error/10"
+                  className="btn-icon btn-icon-danger"
                   title="Delete translation"
                 >
                   <span className="material-symbols-outlined text-[15px]">delete</span>

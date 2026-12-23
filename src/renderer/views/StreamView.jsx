@@ -150,7 +150,7 @@ export default function StreamView() {
           <span className="material-symbols-outlined text-[18px] text-primary" style={{ fontVariationSettings: "'FILL' 1" }}>live_tv</span>
           <span className="text-label-sm font-label-sm text-on-surface-variant">Stream Monitor</span>
           <span className="inline-flex items-center gap-xs text-label-sm font-label-sm ml-auto">
-            <span className={`w-2 h-2 rounded-full ${dot} ${status.state === 'live' ? 'animate-pulse' : ''}`} />
+            <span className={`w-2 h-2 rounded-full ${dot} ${status.state === 'live' ? '' : ''}`} />
             {STATE_LABEL[status.state] || status.state}
             {status.encoder && status.state === 'live' && <span className="text-on-surface-variant/60">· {status.encoder}</span>}
           </span>
@@ -161,7 +161,7 @@ export default function StreamView() {
           {preview
             ? <img src={preview} alt="Stream preview" className="max-w-full max-h-full object-contain" style={{ aspectRatio: '16 / 9' }} />
             : <span className="text-on-surface-variant/60 text-label-sm font-label-sm">Starting preview…</span>}
-          {live && <span className="absolute top-3 left-3 px-sm py-[2px] rounded text-label-sm font-label-sm font-bold bg-secondary text-on-secondary flex items-center gap-xs"><span className="w-[6px] h-[6px] rounded-full bg-on-secondary animate-pulse" />On Air</span>}
+          {live && <span className="absolute top-3 left-3 px-sm py-[2px] rounded text-label-sm font-label-sm font-bold bg-secondary text-on-secondary flex items-center gap-xs"><span className="w-[6px] h-[6px] rounded-full bg-on-secondary" />On Air</span>}
         </div>
 
         {/* Layout presets + quick layouts */}
@@ -208,7 +208,7 @@ export default function StreamView() {
             <label className="flex items-center gap-sm pt-xs cursor-pointer select-none">
               <input type="checkbox" checked={!!L.lyricsOverFeed} onChange={(e) => applyLayout({ ...L, lyricsOverFeed: e.target.checked })}
                 className="accent-primary w-4 h-4 cursor-pointer" />
-              <span className="text-body-sm text-on-surface">Show Cue lyrics as a lower-third over the feed</span>
+              <span className="text-body-sm text-on-surface">Show lyrics as a lower third</span>
             </label>
           )}
         </div>
@@ -220,7 +220,7 @@ export default function StreamView() {
           <div className="bg-error-container/20 border border-error/40 rounded-lg px-md py-sm flex items-start gap-sm">
             <span className="material-symbols-outlined text-[16px] text-error shrink-0 mt-[1px]">error</span>
             <p className="text-body-sm text-error flex-1">{error}</p>
-            <button onClick={() => setError('')} className="text-error/70 hover:text-error cursor-pointer shrink-0"><span className="material-symbols-outlined text-[15px]">close</span></button>
+            <button onClick={() => setError('')} className="text-error/70 hover:text-on-surface cursor-pointer shrink-0"><span className="material-symbols-outlined text-[15px]">close</span></button>
           </div>
         )}
 
@@ -311,32 +311,29 @@ export default function StreamView() {
         <div className="pt-xs">
           {!live ? (
             <button onClick={goLive} disabled={busy || !cfg.server || !cfg.key}
-              className="w-full flex items-center justify-center gap-xs h-10 rounded-lg text-label-sm font-label-sm font-bold bg-secondary text-on-secondary hover:brightness-110 active:scale-95 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
+              className="btn btn-air w-full h-10">
               <span className="material-symbols-outlined text-[18px]">sensors</span>{busy ? 'Starting…' : 'Go Live'}
             </button>
           ) : status.state === 'error' ? (
             <div className="flex gap-sm">
               <button onClick={goLive} disabled={busy || !cfg.server || !cfg.key}
-                className="flex-1 flex items-center justify-center gap-xs h-10 rounded-lg text-label-sm font-label-sm font-bold bg-secondary text-on-secondary hover:brightness-110 active:scale-95 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
+                className="btn btn-air flex-1 h-10">
                 <span className="material-symbols-outlined text-[18px]">refresh</span>Reconnect
               </button>
               <button onClick={stop} disabled={busy}
-                className="flex items-center justify-center gap-xs px-md h-10 rounded-lg text-label-sm font-label-sm font-bold bg-surface-container-high border border-error/40 text-error hover:bg-error/10 active:scale-95 transition-all cursor-pointer disabled:opacity-40">
+                className="btn btn-secondary h-10">
                 <span className="material-symbols-outlined text-[18px]">stop_circle</span>Stop
               </button>
             </div>
           ) : (
             <button onClick={stop} disabled={busy}
-              className="w-full flex items-center justify-center gap-xs h-10 rounded-lg text-label-sm font-label-sm font-bold bg-error text-on-error hover:brightness-110 active:scale-95 transition-all cursor-pointer disabled:opacity-40">
+              className="btn btn-danger-solid w-full h-10">
               <span className="material-symbols-outlined text-[18px]">stop_circle</span>Stop Stream
             </button>
           )}
           {status.detail && status.state !== 'live' && <p className="mt-xs text-[11px] text-on-surface-variant/60 break-words">{status.detail}</p>}
         </div>
 
-        <p className="text-[11px] text-on-surface-variant/60 leading-snug">
-          The stream is its own program: your camera/mixer feed with Cue overlays. The in-room screens and NDI outputs keep showing Cue's program, unaffected. The monitor above is a low-rate preview — the live stream is full resolution and frame rate.
-        </p>
       </div>
 
       {editor && (

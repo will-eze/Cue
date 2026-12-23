@@ -136,13 +136,13 @@ export default function ThemePickerModal({ onPick, onClose, category = 'song', c
           )}
           {hasLegacy && category !== 'presentation' && (
             <button onClick={() => setShowLegacy((v) => !v)}
-              className="shrink-0 text-[11px] font-label-sm text-on-surface-variant/60 hover:text-on-surface-variant flex items-center gap-[3px] cursor-pointer">
-              <span className="material-symbols-outlined text-[15px]">{showLegacy ? 'visibility_off' : 'history'}</span>
+              className="btn btn-xs btn-ghost shrink-0">
+              <span className="material-symbols-outlined text-[14px]">{showLegacy ? 'visibility_off' : 'history'}</span>
               {showLegacy ? 'Hide legacy' : 'Show legacy'}
             </button>
           )}
-          <button title="Close" aria-label="Close" onClick={onClose} className="text-on-surface-variant hover:text-on-surface cursor-pointer flex items-center shrink-0">
-            <span className="material-symbols-outlined">close</span>
+          <button title="Close" aria-label="Close" onClick={onClose} className="btn-icon">
+            <span className="material-symbols-outlined text-[18px]">close</span>
           </button>
         </div>
         <div className="flex-1 min-h-0 overflow-y-auto p-lg">

@@ -51,7 +51,7 @@ function SortableTab({ id, active, onNavigate, onRemove }) {
         onPointerDown={(e) => e.stopPropagation()}
         title="Unpin tab"
         aria-label={`Unpin ${labelFor(id)} tab`}
-        className="absolute right-[2px] top-1/2 -translate-y-1/2 w-3.5 h-3.5 hidden group-hover:flex group-focus-within:flex focus-visible:flex items-center justify-center rounded-full text-on-surface-variant/60 hover:text-error hover:bg-surface-variant"
+        className="absolute right-[2px] top-1/2 -translate-y-1/2 w-3.5 h-3.5 hidden group-hover:flex group-focus-within:flex focus-visible:flex items-center justify-center rounded-full text-on-surface-variant/60 hover:text-on-surface hover:bg-surface-variant"
       >
         <span className="material-symbols-outlined text-[12px]">close</span>
       </button>
@@ -86,7 +86,7 @@ export default function TopBarTabs({ extraTabs, activeTabId, onNavigate, onReord
         </SortableContext>
       </DndContext>
 
-      <div className="relative titlebar-nodrag" ref={wrapRef}>
+      <div className="relative flex titlebar-nodrag" ref={wrapRef}>
         <button
           ref={pickerBtnRef}
           onClick={() => setPickerOpen((v) => !v)}
@@ -130,7 +130,7 @@ export default function TopBarTabs({ extraTabs, activeTabId, onNavigate, onReord
               <div className="border-t border-outline-variant/20">
                 <button
                   onClick={() => { onReset(); setPickerOpen(false); }}
-                  className="w-full flex items-center gap-sm px-md py-xs text-label-sm text-on-surface-variant/70 hover:text-error hover:bg-surface-variant cursor-pointer transition-colors"
+                  className="w-full flex items-center gap-sm px-md py-xs text-label-sm text-on-surface-variant/70 hover:text-on-surface hover:bg-surface-variant cursor-pointer transition-colors"
                 >
                   <span className="material-symbols-outlined text-[15px]">restart_alt</span>
                   Reset to default

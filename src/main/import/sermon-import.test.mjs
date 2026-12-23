@@ -4,7 +4,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import zlib from 'zlib';
-import { findScriptureRefs, buildSermonStructure, extractText, docxXmlToText } from './sermon-import.js';
+import { findScriptureRefs, buildSermonStructure, extractText, docxXmlToText, fitFont } from './sermon-import.js';
 
 let pass = 0, fail = 0;
 const ok = (label, cond) => { if (cond) pass++; else { fail++; console.error(`✗ ${label}`); } };
@@ -324,6 +324,27 @@ function crc32(buf) {
   ok('outline: II Cor in 2nd sub-point list, false positive ignored', all.includes('2 Corinthians 5:17') && !st.slides.some((x) => /Mark 5/.test(x.caption || '')));
   ok('outline: First John in sub-point ref list', all.includes('1 John 4:8') && all.includes('Romans 8:28'));
   eq('outline: false positive not a ref', findScriptureRefs('We waited Mark 5 minutes ago.').length, 0);
+}
+
+// ── Headings and wrapped lines ────────────────────────────────────────────────
+{
+  const heads = (t) => buildSermonStructure(t).slides.filter((s) => s.role === 'point').map((s) => s.title);
+  const p = (t, style, b) => `<w:p>${style ? `<w:pPr><w:pStyle w:val="${style}"/></w:pPr>` : ''}<w:r>${b ? '<w:rPr><w:b/></w:rPr>' : ''}<w:t>${t}</w:t></w:r></w:p>`;
+  eq('Word heading styles', heads(docxXmlToText(p('My Sermon', 'Title') + p('First thought', 'Heading1') + p('We begin with this.') + p('Second thought', 'Heading1') + p('We end with that.'))), ['First thought', 'Second thought']);
+  eq('Word bold headings', heads(docxXmlToText(p('My Sermon', '', 1) + p('Stand Firm', '', 1) + p('We begin with this.'))), ['Stand Firm']);
+  const pdf = 'Salt and Light\nSalt Preserves\nBefore there were fridges there was salt, and it kept the food from\ngoing bad in the heat. Daniel 1:8\nLight Stands Out\nWe shine as lights in the world, and we do not hide it under a table\nor a bed.';
+  eq('PDF: plain headings', heads(pdf), ['Salt Preserves', 'Light Stands Out']);
+  ok('PDF: wrapped sentence put back together', buildSermonStructure(pdf).slides.some((s) => (s.bullets || []).some((b) => /from going bad/.test(b))));
+  eq('"Sermon:" label is not part of the title', buildSermonStructure('Sermon: Salt and Light\n\nPoint 1: Salt\nIt preserves.').title, 'Salt and Light');
+  eq('"Conclusion" alone on a line', heads('Salt and Light\nSalt Preserves\nIt kept food from going bad.\nConclusion\nBe salt.'), ['Salt Preserves', 'Conclusion']);
+  eq('file name is only the last resort for a title', [buildSermonStructure('Salt and Light\n\nWe begin.', { fileName: 'notes-v3' }).title, buildSermonStructure('John 3:16', { fileName: 'notes-v3' }).title], ['Salt and Light', 'notes-v3']);
+  eq('short phrases are not headings', heads('Notes\n\nbread\nmilk and eggs\nSome Cheese'), [undefined]);
+}
+
+{
+  const box = { w: 84, h: 64 };
+  eq('short verse gets the largest type', fitFont('Jesus wept.', box, { min: 38, max: 72 }), 72);
+  ok('longer text gets smaller type, never under the floor', fitFont('x '.repeat(250), box, { min: 38, max: 72 }) < 72 && fitFont('x '.repeat(5000), box, { min: 38, max: 72 }) === 38);
 }
 
 console.log(`\nsermon-import: ${pass} passed, ${fail} failed`);

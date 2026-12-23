@@ -7,7 +7,7 @@ const ITEM_CLS = (item) =>
     item.disabled
       ? 'opacity-40 cursor-not-allowed text-on-surface-variant'
       : item.danger
-      ? 'cursor-pointer text-error hover:bg-error/10 hover:text-error'
+      ? 'cursor-pointer text-danger hover:bg-danger/10 hover:text-on-surface'
       : 'cursor-pointer text-on-surface-variant hover:bg-surface-variant hover:text-on-surface'
   }`;
 
@@ -150,15 +150,15 @@ export default function ContextMenu({ x, y, items, onClose }) {
           if (confirmIdx === i) {
             return (
               <div key={i} className="flex items-center gap-xs px-md py-sm">
-                <span className="text-[11px] font-mono text-error flex-1 truncate">Delete?</span>
+                <span className="text-[11px] font-mono text-danger flex-1 truncate">Delete?</span>
                 <button
                   onClick={() => { item.onClick(); onCloseRef.current(); }}
                   className="btn btn-xs btn-danger shrink-0"
-                >Yes</button>
+                >Delete</button>
                 <button
                   onClick={() => setConfirmIdx(null)}
-                  className="text-[11px] font-mono text-on-surface-variant hover:text-on-surface cursor-pointer transition-colors shrink-0"
-                >No</button>
+                  className="btn btn-xs btn-ghost"
+                >Cancel</button>
               </div>
             );
           }

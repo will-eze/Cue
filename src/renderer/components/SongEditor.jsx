@@ -2,6 +2,8 @@ import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from
 import { createPortal } from 'react-dom';
 import MediaPickerModal from './MediaPickerModal';
 import { useEditorGuard } from '../utils/modalGuard';
+import FittedText, { useTextFit } from './FittedText';
+import useDiscardGuard from '../utils/useDiscardGuard';
 import { useFocusTrap } from '../utils/useFocusTrap';
 import ThemePickerModal from './ThemePickerModal';
 import UndoRedoButtons from './UndoRedoButtons';
@@ -126,7 +128,8 @@ function esc(str) {
 
 // `scale` (default 1) multiplies inline run font sizes — used by the lower-third
 // preview to mirror the global L3 font scale; all other callers leave it at 1.
-export function renderWithRuns(text, runs, scale = 1) {
+// emBase: write run sizes in em of this base size, so they follow a fitted font size.
+export function renderWithRuns(text, runs, scale = 1, emBase = 0) {
   if (!text) return '';
   if (!runs || runs.length === 0) return esc(text).replace(/\n/g, '<br>');
   const sorted = [...runs].sort((a, b) => a.start - b.start);
@@ -142,7 +145,7 @@ export function renderWithRuns(text, runs, scale = 1) {
     if (deco)           st.push(`text-decoration:${deco}`);
     if (run.color)      st.push(`color:${run.color}`);
     if (run.fontFamily) st.push(`font-family:${String(run.fontFamily).replace(/"/g, "'")}`);
-    if (run.fontSize)   st.push(`font-size:${Number(run.fontSize) * scale}px`);
+    if (run.fontSize)   st.push(emBase ? `font-size:${Number(run.fontSize) / emBase}em` : `font-size:${Number(run.fontSize) * scale}px`);
     const inner = esc(text.slice(s, e)).replace(/\n/g, '<br>');
     html += st.length ? `<span style="${st.join(';')}">${inner}</span>` : inner;
     pos = e;
@@ -154,7 +157,7 @@ export function renderWithRuns(text, runs, scale = 1) {
 // Full text renderer that handles list-style and paragraph-spacing on top of renderWithRuns.
 // Used by SlidePreview, LowerThirdPreview and any consumer that should honour these style props.
 // The contenteditable editor always works with plain text; these styles only affect preview/output.
-export function renderTextContent(text, runs, style = {}, scale = 1) {
+export function renderTextContent(text, runs, style = {}, scale = 1, emBase = 0) {
   const { listStyle, bulletSpacing, paragraphSpacing } = style || {};
 
   if (listStyle && listStyle !== 'none') {
@@ -171,7 +174,7 @@ export function renderTextContent(text, runs, style = {}, scale = 1) {
         .filter((r) => r.end > lineStart && r.start < lineEnd)
         .map((r) => ({ ...r, start: Math.max(0, r.start - lineStart), end: Math.min(line.length, r.end - lineStart) }));
       const bsStyle = bulletSpacing ? `margin-bottom:${bulletSpacing}em` : '';
-      items.push(`<li style="${bsStyle}">${renderWithRuns(line, lineRuns, scale)}</li>`);
+      items.push(`<li style="${bsStyle}">${renderWithRuns(line, lineRuns, scale, emBase)}</li>`);
     }
     return `<${tag} style="padding-left:1.5em;margin:0;list-style-type:${listStyle}">${items.join('')}</${tag}>`;
   }
@@ -186,11 +189,11 @@ export function renderTextContent(text, runs, style = {}, scale = 1) {
         .filter((r) => r.end > paraStart && r.start < paraStart + para.length)
         .map((r) => ({ ...r, start: Math.max(0, r.start - paraStart), end: Math.min(para.length, r.end - paraStart) }));
       const mbStyle = i < parts.length - 1 ? `margin-bottom:${paragraphSpacing}em` : '';
-      return `<div style="${mbStyle}">${renderWithRuns(para, paraRuns, scale)}</div>`;
+      return `<div style="${mbStyle}">${renderWithRuns(para, paraRuns, scale, emBase)}</div>`;
     }).join('');
   }
 
-  return renderWithRuns(text, runs, scale);
+  return renderWithRuns(text, runs, scale, emBase);
 }
 
 function extractContentAndRuns(el, { trim = true } = {}) {
@@ -455,6 +458,9 @@ export function SlidePreview({ text, runs, style, backgroundPath, copyright, cop
   const [hovered, setHovered] = useState(false); // reveal the safe-area guide only on hover
   const [guides, setGuides] = useState([]); // smart-snap guide lines during a drag
   const textEditRef = useRef(null);
+  const footerRef = useRef(null);
+  const textFit = useTextFit();
+  const [editPx, setEditPx] = useState(null); // the fitted size, kept while typing on the slide
 
   useEffect(() => {
     if (!wrapRef.current) return;
@@ -547,8 +553,7 @@ export function SlidePreview({ text, runs, style, backgroundPath, copyright, cop
   };
 
   const textCss = {
-    fontFamily:          style?.fontFamily || undefined,
-    fontSize:            `${style?.fontSize ?? 72}px`,
+    fontFamily:          style?.fontFamily || 'Inter',
     fontWeight:          style?.bold ? 700 : 400,
     fontStyle:           style?.italic ? 'italic' : 'normal',
     textDecoration:      buildDecorationCss(style),
@@ -564,7 +569,8 @@ export function SlidePreview({ text, runs, style, backgroundPath, copyright, cop
     width:               '100%',
   };
 
-  const rendered = renderTextContent(text || '', runs || [], style);
+  const basePx = Number(style?.fontSize) || 72;
+  const rendered = renderTextContent(text || '', runs || [], style, 1, basePx);
 
   return (
     <div
@@ -607,7 +613,7 @@ export function SlidePreview({ text, runs, style, backgroundPath, copyright, cop
           )}
 
           {/* Text box content */}
-          <div style={{ ...textBoxCss, zIndex: 2 }}>
+          <div data-textbox style={{ ...textBoxCss, zIndex: 2 }}>
             {isEditing ? (
               <div
                 key="edit"
@@ -620,10 +626,11 @@ export function SlidePreview({ text, runs, style, backgroundPath, copyright, cop
                   e.stopPropagation();
                 }}
                 onPointerDown={(e) => e.stopPropagation()}
-                style={{ ...textCss, outline: `${2 / scale}px solid rgba(255,255,255,0.75)`, caretColor: '#4d8eff', cursor: 'text' }}
+                style={{ ...textCss, fontSize: editPx || basePx, outline: `${2 / scale}px solid rgba(255,255,255,0.75)`, caretColor: '#4d8eff', cursor: 'text' }}
               />
             ) : (
-              <div key="static" style={textCss} dangerouslySetInnerHTML={{ __html: rendered }} />
+              <FittedText key="static" html={rendered} style={textCss} basePx={basePx} fit={textFit}
+                footerRef={copyrightStyle?.pos ? null : footerRef} verticalAlign={style?.verticalAlign} />
             )}
           </div>
 
@@ -644,7 +651,10 @@ export function SlidePreview({ text, runs, style, backgroundPath, copyright, cop
                   });
                 },
               )}
-              onDoubleClick={onCanvasTextChange ? () => setIsEditing(true) : undefined}
+              onDoubleClick={onCanvasTextChange ? () => {
+                setEditPx(parseFloat(wrapRef.current.querySelector('[data-textbox]').firstElementChild.style.fontSize));
+                setIsEditing(true);
+              } : undefined}
               style={{
                 position: 'absolute', left: `${tbL}px`, top: `${tbT}px`, width: `${tbW}px`, height: `${tbH}px`,
                 border: '2px solid rgba(173,198,255,0.8)', boxSizing: 'border-box', zIndex: 3, cursor: 'move',
@@ -675,6 +685,7 @@ export function SlidePreview({ text, runs, style, backgroundPath, copyright, cop
           {/* Copyright / reference — draggable; converts bottom-anchor → free position */}
           {copyright && (
             <div
+              ref={footerRef}
               onPointerDown={refDraggable ? (e) => {
                 let start;
                 if (copyrightStyle?.pos) start = { x: copyrightStyle.pos.x, y: copyrightStyle.pos.y };
@@ -723,7 +734,7 @@ export function LowerThirdPreview({ text, runs, style, copyright, copyrightAlign
   const ltShrink = (ltMax > 0 && ltLineCount > ltMax) ? (ltMax / ltLineCount) : 1;
 
   const textCss = {
-    fontFamily:       s?.fontFamily || undefined,
+    fontFamily:       s?.fontFamily || 'Inter',
     fontSize:         `${(s?.fontSize ?? 48) * ltShrink}px`,
     fontWeight:       s?.bold ? 700 : 400,
     fontStyle:        s?.italic ? 'italic' : 'normal',
@@ -917,7 +928,7 @@ const SHADOW_PRESETS = [
   { id: 'glow', label: 'Glow', v: { enabled: true, color: '#ffffff', blur: 30, x: 0, y: 0 } },
 ];
 
-export function FormattingToolbar({ style, onChange, fonts, hasSelection, execCmd, previewTemplate, simple = false, allowBoxFill = true }) {
+export function FormattingToolbar({ style, onChange, fonts, hasSelection, execCmd, previewTemplate, simple = false, allowBoxFill = true, autoSize = false }) {
   const set = (prop, val) => onChange({ ...style, [prop]: val });
 
   const shadow = style.textShadow;
@@ -1014,14 +1025,15 @@ export function FormattingToolbar({ style, onChange, fonts, hasSelection, execCm
         {/* Font size — free entry (any px) with the preset ladder as a datalist,
             so operators can both type an exact size and pick a common one. */}
         <input
-          type="number" list="cue-font-sizes" min={6} max={500} step={1}
-          value={style.fontSize ?? ''}
-          placeholder="Size"
-          title="Font size in px. Type any value or pick a preset."
+          type={autoSize ? 'text' : 'number'} list="cue-font-sizes" min={6} max={500} step={1}
+          value={autoSize ? '' : style.fontSize ?? ''}
+          disabled={autoSize}
+          placeholder={autoSize ? 'Auto' : 'Size'}
+          title={autoSize ? 'Auto fit sets the size' : 'Font size'}
           onChange={(e) => set('fontSize', e.target.value === '' ? null : Number(e.target.value))}
           onBlur={(e) => { const v = e.target.value; if (v !== '') set('fontSize', Math.max(6, Math.min(500, Number(v) || 6))); }}
           onFocus={(e) => e.target.select()}
-          className="bg-surface-container-high text-on-surface text-[13px] tabular-nums rounded-md px-1 h-7 border border-outline-variant/50 w-[68px] outline-none focus:border-primary flex-shrink-0 text-center"
+          className="bg-surface-container-high text-on-surface text-[13px] tabular-nums rounded-md px-1 h-7 border border-outline-variant/50 w-[68px] outline-none focus:border-primary flex-shrink-0 text-center disabled:opacity-60 disabled:cursor-not-allowed"
         />
         <datalist id="cue-font-sizes">{FONT_SIZES.map((s) => <option key={s} value={s} />)}</datalist>
 
@@ -1089,7 +1101,7 @@ export function FormattingToolbar({ style, onChange, fonts, hasSelection, execCm
         {!styleIsDefault(style) && (
           <>
             <Divider />
-            <ToolBtn title="Reset all formatting to the theme" onMouseDown={() => onChange({ ...DEFAULT_STYLE })} className="!text-error/80 hover:!text-error">
+            <ToolBtn title="Reset all formatting to the theme" onMouseDown={() => onChange({ ...DEFAULT_STYLE })} className="!text-danger/80 hover:!text-danger">
               <span className="material-symbols-outlined text-[16px]">format_clear</span>Reset
             </ToolBtn>
           </>
@@ -1250,7 +1262,7 @@ export function FormattingToolbar({ style, onChange, fonts, hasSelection, execCm
               <>
                 <MenuSection>Box fill</MenuSection>
                 <MenuRow label="Fill panel behind text">
-                  <ToolBtn active={fillEnabled} title="Toggle a colour panel behind the text box (legibility on busy backgrounds)" onMouseDown={toggleBoxFill}>
+                  <ToolBtn active={fillEnabled} title="Panel behind the text" onMouseDown={toggleBoxFill}>
                     {fillEnabled ? 'On' : 'Off'}
                   </ToolBtn>
                 </MenuRow>
@@ -1292,7 +1304,7 @@ export function FormattingToolbar({ style, onChange, fonts, hasSelection, execCm
                 </div>
               </MenuRow>
             )}
-            <p className="text-[11px] font-mono text-on-surface-variant/60 leading-relaxed m-0">In Free mode, drag the reference anywhere in the preview.</p>
+            <p className="text-[11px] font-mono text-on-surface-variant/60 leading-relaxed m-0">Free: drag it in the preview</p>
           </ToolMenu>
         )}
 
@@ -1366,7 +1378,7 @@ function SortableArrangementRow({ rid, label, typeColor, onRemove }) {
         onClick={onRemove}
         tabIndex={-1}
         title="Remove from arrangement"
-        className="opacity-0 group-hover:opacity-100 text-on-surface-variant/60 hover:text-error transition-all cursor-pointer flex items-center"
+        className="opacity-0 group-hover:opacity-100 text-danger transition-all cursor-pointer flex items-center"
       >
         <span className="material-symbols-outlined text-[12px]">close</span>
       </button>
@@ -1403,7 +1415,7 @@ function ArrangementPanel({ sections, arrangement, onChange }) {
         <button
           onClick={() => setOpen((o) => !o)}
           className="flex items-center gap-xs min-w-0 flex-1 text-left cursor-pointer group/arr"
-          title="The order sections play live. Repeats allowed — e.g. V1 C V2 C B C C."
+          title="Play order"
         >
           <span className="material-symbols-outlined text-[18px] text-on-surface-variant">{open ? 'expand_more' : 'chevron_right'}</span>
           <span className="text-body-md text-on-surface shrink-0">Play order</span>
@@ -1415,7 +1427,7 @@ function ArrangementPanel({ sections, arrangement, onChange }) {
           <button
             onClick={() => onChange(null)}
             title="Back to the natural section order"
-            className="shrink-0 text-label-sm text-on-surface-variant hover:text-error cursor-pointer transition-colors"
+            className="btn btn-xs btn-ghost shrink-0"
           >
             Reset
           </button>
@@ -1423,8 +1435,8 @@ function ArrangementPanel({ sections, arrangement, onChange }) {
           <button
             onClick={() => { onChange(sections.map((s) => s._key)); setOpen(true); }}
             disabled={!sections.length}
-            title="Create a custom played order (starts from the natural order)"
-            className="shrink-0 text-label-sm text-primary hover:text-primary/80 cursor-pointer transition-colors disabled:opacity-40"
+            title="Set your own order"
+            className="btn btn-xs btn-ghost shrink-0"
           >
             Customise
           </button>
@@ -1497,7 +1509,7 @@ function headHtml(sec, label) {
 // line, drawn exactly like the automatic max-lines splits (the overlay below) so
 // every slide boundary reads the same; only the tooltip says which kind it is.
 const EDITOR_BREAK_HTML =
-  '<div data-break="1" contenteditable="false" title="Slide break (⌘/Ctrl+Enter). Backspace just after it removes it." '
+  '<div data-break="1" contenteditable="false" title="Slide break (⌘/Ctrl+Enter)" '
   + 'class="relative h-[14px] -ml-8 select-none cursor-default">'
   + '<span class="material-symbols-outlined absolute left-[-2px] top-1/2 -translate-y-1/2 text-[14px] leading-none text-on-surface-variant/60">content_cut</span>'
   + '<span class="absolute left-[24px] right-0 top-1/2 border-t border-dashed border-on-surface-variant/25"></span>'
@@ -1683,13 +1695,7 @@ function PasteView({ onParse, onCancel }) {
   const [text, setText] = useState('');
   return (
     <div className="flex flex-col gap-md p-lg flex-1">
-      <p className="text-body-sm text-on-surface-variant leading-relaxed">
-        Paste the song exactly as it was sent. Section labels like{' '}
-        <span className="text-on-surface font-medium">Verse 1 — Mary</span>,{' '}
-        <span className="text-on-surface font-medium">*Chorus x2*</span> or{' '}
-        <span className="text-on-surface font-medium">Repeat Chorus</span> become sections; singer names,
-        "All / Men / Leader" cues, chords and CCLI footers are removed.
-      </p>
+      <p className="text-body-sm text-on-surface-variant leading-relaxed">Singer names, chords and CCLI lines are removed</p>
       <textarea
         autoFocus value={text} onChange={(e) => setText(e.target.value)} rows={12}
         placeholder={"[Verse 1]\nAmazing grace, how sweet the sound\n\n[Chorus]\nPraise the Lord..."}
@@ -1712,7 +1718,7 @@ function PasteView({ onParse, onCancel }) {
 
 // ─── Main editor ──────────────────────────────────────────────────────────
 
-export default function SongEditor({ song, onClose, onSave }) {
+export default function SongEditor({ song, onClose: closeNow, onSave }) {
   useEditorGuard(); // a modal for bare keys; transport strip + ⌘G/⌘. stay live (E1)
   const trapRef = useRef(null);
   useFocusTrap(trapRef);
@@ -1932,6 +1938,9 @@ export default function SongEditor({ song, onClose, onSave }) {
       setDomSyncTick((t) => t + 1);
     }
   }, [song?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const textFit = useTextFit();
+  const [onClose, discardPrompt] = useDiscardGuard(doc.canUndo, closeNow);
 
   // Escape to close
   useEffect(() => {
@@ -2741,7 +2750,7 @@ export default function SongEditor({ song, onClose, onSave }) {
     ? (songBackground?.path ?? null)
     : (songBackground?.path ?? globalBg?.path ?? null);
   const BG_SOURCE_STYLE = {
-    Locked: 'text-secondary border-secondary/40 bg-secondary/10',
+    Locked: 'text-on-surface border-outline bg-surface-variant',
     Song:   'text-primary border-primary/40 bg-primary/10',
     Global: 'text-on-surface-variant border-outline-variant/40 bg-surface-container',
     None:   'text-on-surface-variant/60 border-outline-variant/30 bg-surface-container',
@@ -2768,7 +2777,6 @@ export default function SongEditor({ song, onClose, onSave }) {
               <h2 className="text-headline-md font-semibold text-on-surface leading-tight">
                 {title.trim() || (song?.id ? 'Edit Song' : 'New Song')}
               </h2>
-              <p className="text-label-sm text-on-surface-variant">{song?.id ? 'Editing song' : 'New song'}</p>
             </div>
           </div>
 
@@ -2779,17 +2787,17 @@ export default function SongEditor({ song, onClose, onSave }) {
           {themeList.length > 0 && (
             <button
               onClick={() => setShowThemePicker(true)}
-              className="btn btn-secondary"
+              className="btn btn-sm btn-secondary"
             >
               <span className="material-symbols-outlined text-[18px]">style</span>
               Load theme…
             </button>
           )}
-          <button onClick={() => setShowPaste(true)} title="Replace the lyrics by pasting the whole song" className="btn btn-secondary">
+          <button onClick={() => setShowPaste(true)} title="Replace the lyrics by pasting the whole song" className="btn btn-sm btn-secondary">
             <span className="material-symbols-outlined text-[18px]">content_paste</span>
             Paste song
           </button>
-          <button onClick={() => setShowMeta((v) => !v)} className="btn btn-secondary">
+          <button onClick={() => setShowMeta((v) => !v)} className="btn btn-sm btn-secondary">
             <span className="material-symbols-outlined text-[18px]">{showMeta ? 'expand_less' : 'expand_more'}</span>
             {showMeta ? 'Hide details' : 'Show details'}
           </button>
@@ -2860,19 +2868,16 @@ export default function SongEditor({ song, onClose, onSave }) {
                         return { ...d, bgLocked: next, songBackground };
                       })}
                       title={bgLocked
-                        ? 'Background locked. Pinned above rundown overrides and the global default. Click to unlock.'
-                        : 'Lock this background so rundown overrides, the global default, and "apply to all" can\'t change it.'}
-                      className={`flex items-center gap-[3px] text-[11px] font-mono px-sm py-[3px] rounded border cursor-pointer transition-colors
-                        ${bgLocked
-                          ? 'text-secondary border-secondary/50 bg-secondary/10 hover:bg-secondary/20'
-                          : 'text-on-surface-variant border-outline-variant/40 hover:border-outline-variant hover:text-on-surface'}`}
+                        ? 'Unlock background'
+                        : 'Lock background'}
+                      className={`btn btn-xs btn-toggle btn-toggle-outline ${bgLocked ? 'is-on' : ''}`}
                     >
                       <span className="material-symbols-outlined text-[12px]">{bgLocked ? 'lock' : 'lock_open'}</span>
                       {bgLocked ? 'Locked' : 'Lock'}
                     </button>
                     {songBackground && (
                       <button onClick={() => setSongBackground(null)}
-                        className="text-[11px] font-mono text-error/60 hover:text-error cursor-pointer">Clear</button>
+                        className="btn btn-xs btn-ghost">Clear</button>
                     )}
                   </div>
                 </div>
@@ -2883,10 +2888,9 @@ export default function SongEditor({ song, onClose, onSave }) {
             <div className="flex items-center gap-xs mt-sm flex-wrap">
               <span className={`${labelCls} mb-0`}>Tags:</span>
               {allTags.map((tag) => (
-                <button key={tag.id} onClick={() => toggleTag(tag.id)}
-                  className={`text-[11px] font-mono px-sm py-[2px] rounded-full border transition-colors cursor-pointer
-                    ${selectedTagIds.includes(tag.id) ? 'text-white border-transparent' : 'bg-surface-container border-outline-variant/30 text-on-surface-variant hover:border-outline-variant'}`}
-                  style={selectedTagIds.includes(tag.id) ? { backgroundColor: tag.colour || '#4d8eff' } : {}}>
+                <button key={tag.id} onClick={() => toggleTag(tag.id)} aria-pressed={selectedTagIds.includes(tag.id)}
+                  className={`btn btn-xs btn-toggle btn-toggle-outline ${selectedTagIds.includes(tag.id) ? 'is-on' : ''}`}>
+                  <span className="w-2 h-2 rounded-full shrink-0" style={{ background: tag.colour || '#4d8eff' }} />
                   {tag.name}
                 </button>
               ))}
@@ -2901,12 +2905,12 @@ export default function SongEditor({ song, onClose, onSave }) {
                     if (e.key === 'Escape') { setNewTagName(''); setAddingTag(false); }
                   }}
                   placeholder="tag name…"
-                  className="text-[11px] font-mono px-sm py-[2px] rounded-full bg-surface-container border border-primary/50 text-on-surface w-24 focus:outline-none"
+                  className="h-6 text-[12px] px-sm rounded bg-surface-container-lowest border border-outline-variant text-on-surface w-28 focus:outline-none"
                 />
               ) : (
                 <button
                   onClick={() => setAddingTag(true)}
-                  className="text-[11px] font-mono px-sm py-[2px] rounded-full border border-dashed border-outline-variant/40 text-on-surface-variant hover:border-primary hover:text-primary transition-colors cursor-pointer flex items-center gap-[2px]"
+                  className="btn btn-xs btn-ghost"
                 >
                   <span className="material-symbols-outlined text-[12px]">add</span>New
                 </button>
@@ -2915,7 +2919,7 @@ export default function SongEditor({ song, onClose, onSave }) {
 
             {/* Remembered set-list names — matched instantly by Paste Song List */}
             {aliases.length > 0 && (
-              <div className="flex items-center gap-xs mt-sm flex-wrap" title="Names your set lists have used for this song. Paste Song List matches these instantly.">
+              <div className="flex items-center gap-xs mt-sm flex-wrap" title="Other names for this song">
                 <span className={`${labelCls} mb-0`}>Also called:</span>
                 {aliases.map((a) => (
                   <span key={a.alias} className="flex items-center gap-[2px] text-label-sm pl-sm pr-[2px] py-[1px] rounded-full border border-outline-variant/40 text-on-surface">
@@ -2926,7 +2930,7 @@ export default function SongEditor({ song, onClose, onSave }) {
                         setAliases((prev) => prev.filter((x) => x.alias !== a.alias));
                       }}
                       title="Forget this name"
-                      className="w-4 h-4 flex items-center justify-center rounded-full text-on-surface-variant hover:text-error cursor-pointer"
+                      className="w-4 h-4 flex items-center justify-center rounded-full text-on-surface-variant hover:text-on-surface cursor-pointer"
                     >
                       <span className="material-symbols-outlined text-[13px]">close</span>
                     </button>
@@ -2983,7 +2987,7 @@ export default function SongEditor({ song, onClose, onSave }) {
                 </div>
                 <button
                   onMouseDown={(e) => { e.preventDefault(); addSection(); }}
-                  title="Add a section after the one you're in (or type a name like “Chorus” on its own line and press Enter)"
+                  title="Add a section here"
                   className="btn btn-sm btn-secondary shrink-0"
                 >
                   <span className="material-symbols-outlined text-[16px]">add</span>Section
@@ -3001,7 +3005,7 @@ export default function SongEditor({ song, onClose, onSave }) {
                     </p>
                     <button
                       onMouseDown={(e) => { e.preventDefault(); removeSingerNotes(); }}
-                      className="shrink-0 h-7 px-md rounded-md text-[13px] font-semibold bg-yellow-400/20 text-yellow-200 hover:bg-yellow-400/30 cursor-pointer"
+                      className="btn btn-sm btn-secondary shrink-0"
                     >
                       Remove
                     </button>
@@ -3046,11 +3050,6 @@ export default function SongEditor({ song, onClose, onSave }) {
                     className="relative outline-none caret-primary text-[13px] leading-[1.5] text-on-surface whitespace-pre-wrap break-words pr-sm"
                   />
                 </div>
-                <p className="px-md pb-md text-[12px] text-on-surface-variant/70">
-                  Type a section name (“Chorus”, “Verse 2”) on its own line and press Enter to start a new section ·
-                  ⌘/Ctrl+Enter starts a new slide · click a section name to change or move it ·
-                  ⌘/Ctrl+C copies with section labels, ⌘/Ctrl+Shift+C copies lyrics only
-                </p>
               </div>
 
               {/* Played order (arrangement) — repeats sections without duplicating lyrics */}
@@ -3062,11 +3061,7 @@ export default function SongEditor({ song, onClose, onSave }) {
               <div className="px-md py-sm border-t border-outline-variant/20 flex items-center gap-sm">
                 <div className="min-w-0 flex-1">
                   <div className="text-body-md text-on-surface">Max lines per slide</div>
-                  <div className="text-label-sm text-on-surface-variant">
-                    {(Number(maxLines) || globalMaxLines)
-                      ? `Splits shown as dashed lines in the lyrics${Number(maxLines) ? '' : ` · using app default (${globalMaxLines})`}`
-                      : 'Off: each section is one slide · 0 = app default'}
-                  </div>
+                  <div className="text-label-sm text-on-surface-variant">{Number(maxLines) ? 'This song' : globalMaxLines ? `App default: ${globalMaxLines}` : 'Off'}</div>
                 </div>
                 <input
                   type="number"
@@ -3095,6 +3090,7 @@ export default function SongEditor({ song, onClose, onSave }) {
                 hasSelection={hasSelection}
                 execCmd={execCmd}
                 previewTemplate={previewTemplate}
+                autoSize={textFit === 'auto' && previewTemplate !== 'lowerthird'}
               />
 
               {/* Apply-to-all-sections strip — only available once the song is saved */}
@@ -3102,8 +3098,8 @@ export default function SongEditor({ song, onClose, onSave }) {
                 <div className="flex items-center justify-end px-md py-[5px] border-b border-outline-variant/30 bg-surface-container/50">
                   <button
                     onMouseDown={(e) => { e.preventDefault(); handleApplyStyleToSong(); }}
-                    className="flex items-center gap-xs text-[11px] font-mono text-on-surface-variant/60 hover:text-primary transition-colors"
-                    title="Apply current text styling to all sections of this song"
+                    className="btn btn-xs btn-ghost"
+                    title="Use this style on every section"
                   >
                     <span className="material-symbols-outlined text-[12px]">format_paint</span>
                     Apply Style to All Sections
@@ -3226,10 +3222,12 @@ export default function SongEditor({ song, onClose, onSave }) {
                 <button className={item} disabled={i === sections.length - 1} onClick={() => { close(); moveSection(sec._key, 1); }}>
                   <span className="material-symbols-outlined text-[16px]">arrow_downward</span>Move down
                 </button>
-                <button className={item} onClick={() => { close(); autoSplit(sec._key); }}>
-                  <span className="material-symbols-outlined text-[16px]">splitscreen</span>One slide per stanza
-                </button>
-                <button className={`${item} text-error`} disabled={sections.length <= 1} onClick={() => { close(); deleteSection(sec._key); }}>
+                {/\S[ \t]*\n[ \t]*\n\s*\S/.test(sec.content || '') && (
+                  <button className={item} onClick={() => { close(); autoSplit(sec._key); }}>
+                    <span className="material-symbols-outlined text-[16px]">content_cut</span>Split at blank lines
+                  </button>
+                )}
+                <button className={`${item} text-danger`} disabled={sections.length <= 1} onClick={() => { close(); deleteSection(sec._key); }}>
                   <span className="material-symbols-outlined text-[16px]">delete</span>Delete section
                 </button>
               </div>
@@ -3237,6 +3235,7 @@ export default function SongEditor({ song, onClose, onSave }) {
           );
         })()}
 
+        {discardPrompt}
         {/* ── Footer ──────────────────────────────────────────────────── */}
         {!showPaste && (
           <div className="flex items-center justify-between px-lg py-sm border-t border-outline-variant/30 bg-surface-container-high flex-shrink-0">

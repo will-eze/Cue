@@ -19,12 +19,14 @@ import ItemSettingsRow from '../components/ItemSettingsRow';
 import EditorTransportStrip from '../components/EditorTransportStrip';
 import FirstRunDisplayPicker from '../components/FirstRunDisplayPicker';
 import { hasOpenModal, onlyEditorsOpen } from '../utils/modalGuard';
-import { bareKeyAction, modKeyAction, ignoreAutoRepeat, escapeAction, previewFollowsLive, spaceBoundary, previewMovesWithLive, spaceHint, stopKindWord, isHeaderItem, nextAirableIndex } from '../utils/transportKeys';
+import { useTextFit } from '../components/FittedText';
+import { bareKeyAction, modKeyAction, textSizeKey, stepTextSize, ignoreAutoRepeat, escapeAction, previewFollowsLive, spaceBoundary, previewMovesWithLive, spaceHint, stopKindWord, isHeaderItem, nextAirableIndex } from '../utils/transportKeys';
 import { itemDisplayName } from '../utils/rundownLabel';
 import { combo } from '../utils/shortcuts';
 import { safeParse } from '../utils/safeParse';
 import { clearAllGraphics } from '../utils/clearAllGraphics';
 import ErrorBoundary from '../components/ErrorBoundary';
+import { makeSession, resumePlan } from '../../shared/operator-session.js';
 
 const isMac = window.cue.platform === 'darwin';
 
@@ -49,7 +51,9 @@ function shouldIgnoreTransportKey(el, e) {
   if (inRundownList) return false;
   const role = el.getAttribute?.('role');
   if (role && WIDGET_ROLES.has(role)) return true;
-  if (el.closest?.('[role="menu"],[role="dialog"],[aria-modal="true"]')) return true;
+  // The library preview pop-up is a dialog, but only for looking: GO, Space and the arrows
+  // keep working over it (it handles its own Esc first).
+  if (el.closest?.('[role="menu"],[role="dialog"]:not(.kit-window),[aria-modal="true"]')) return true;
   if (e.key === 'Enter' && (el.tagName === 'BUTTON' || (role && BUTTONISH_ROLES.has(role)))) {
     try { if (el.matches(':focus-visible')) return true; } catch { /* old engine: transport wins */ }
   }
@@ -106,7 +110,7 @@ function useResizeH(containerRef, storageKey, defaultPct = 40) {
   return [pct, start];
 }
 
-function useResizeV(containerRef, storageKey, defaultPct = 62) {
+function useResizeV(containerRef, storageKey, defaultPct, onFold) {
   const [pct, setPct] = useState(() => {
     const stored = storageKey && localStorage.getItem(storageKey);
     return stored ? parseFloat(stored) : defaultPct;
@@ -114,10 +118,13 @@ function useResizeV(containerRef, storageKey, defaultPct = 62) {
   function start(e) {
     e.preventDefault();
     const startY = e.clientY;
-    const startPct = pct;
+    const box = containerRef.current.getBoundingClientRect();
+    const startPct = (startY - box.top) / box.height * 100; // where the handle is, folded or not
     function move(ev) {
-      const h = containerRef.current?.offsetHeight ?? window.innerHeight;
-      const next = Math.max(35, Math.min(startPct + (ev.clientY - startY) / h * 100, 80));
+      const raw = startPct + (ev.clientY - startY) / box.height * 100;
+      onFold(raw > 86);
+      if (raw > 86) return;
+      const next = Math.max(35, Math.min(raw, 80));
       setPct(next);
       if (storageKey) localStorage.setItem(storageKey, next.toFixed(1));
     }
@@ -147,6 +154,8 @@ export default function OperatorView({
   const [channels, setChannels] = useState([]);
   const [liveChannelIdx, setLiveChannelIdx] = useState(0);
 
+  const resumeRef = useRef(null);   // { session, done } — see the resume effect below
+  const resumedAtRef = useRef(0);   // when live markers were restored after a reload
   const [previewItemId, setPreviewItemId] = useState(null);
   const [previewSlideIdx, setPreviewSlideIdx] = useState(0);
   // Multi-select set for bulk operations (Ctrl/Cmd-click, Shift-range, marquee).
@@ -181,6 +190,7 @@ export default function OperatorView({
   const [scriptureSplit, setScriptureSplit] = useState({ enabled: false, versionId: null, abbrev: '', name: '' });
   const [slideBgPath, setSlideBgPath] = useState(null);           // global presentation/slide bg | null
   const [songGlobalBgPath, setSongGlobalBgPath] = useState(null); // live global song default bg | null
+  const textFit = useTextFit();
   const [ltFontScale, setLtFontScale] = useState(1);              // global lower-third font scale (fraction)
   const [songMaxLines, setSongMaxLines] = useState(0);            // global max lines/slide for songs (0 = unlimited)
   // THEME CASCADE — a song's effective "look" resolves item override → service
@@ -198,6 +208,12 @@ export default function OperatorView({
   const [themeTick, setThemeTick] = useState(0);
   const [themeMap, setThemeMap] = useState({}); // theme id -> { style, bgPath }
 
+  // Lower-third size (percent → fraction, mirrors output/lowerthird.js).
+  async function loadTextSizing() {
+    const ltPct = Number(await window.cue.settings.get('lowerthird_font_scale'));
+    setLtFontScale(isFinite(ltPct) && ltPct > 0 ? ltPct / 100 : 1);
+  }
+
   const loadScriptureDefaults = useCallback(async () => {
     const styleJson = await window.cue.settings.get('scripture_style_json');
     setScriptureStyle(styleJson || null);
@@ -214,9 +230,7 @@ export default function OperatorView({
     const songBgId = await window.cue.settings.get('global_bg_song_id');
     const songBg = songBgId ? await window.cue.media.get(songBgId) : null;
     setSongGlobalBgPath(songBg?.path || null);
-    // Global lower-third font scale (percent → fraction); mirrors output/lowerthird.js.
-    const ltPct = Number(await window.cue.settings.get('lowerthird_font_scale'));
-    setLtFontScale(isFinite(ltPct) && ltPct > 0 ? ltPct / 100 : 1);
+    await loadTextSizing();
     // Global max lines/slide for songs — auto-paginates every song in the rundown
     // that hasn't set its own cap. Read live (like the bg/scale defaults) so a
     // Settings change applies without a reload.
@@ -514,18 +528,48 @@ export default function OperatorView({
   }, [loadScenes]);
 
   useEffect(() => {
-    window.cue.services.list().then((list) => {
+    Promise.all([window.cue.services.list(), resumeRef.current ? null : window.cue.operatorSession.get().catch(() => null)]).then(([list, session]) => {
       setServices(list);
-      if (list.length > 0 && !activeServiceId) onServiceChange(list[0].id);
+      if (!resumeRef.current) resumeRef.current = { session, done: !session };
+      // After a reload mid-service, go back to the rundown that was open.
+      const resumeId = list.some((s) => s.id === session?.serviceId) ? session.serviceId : list[0]?.id;
+      if (list.length > 0 && !activeServiceId) onServiceChange(resumeId);
+      if (!list.length) resumeRef.current.done = true;
     });
     window.cue.output.channels.list().then(setChannels);
   }, [bgRefreshTick]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Pick up where the operator was after this window crashed or was reloaded: the outputs
+  // never stopped, so put the live and preview markers back on what is on air. Markers
+  // only — nothing here sends to the outputs.
+  useEffect(() => {
+    const r = resumeRef.current;
+    if (!r || r.done || !serviceData) return;
+    r.done = true;
+    window.cue.output.getState().then((state) => {
+      const plan = resumePlan(r.session, state, serviceData.id === r.session.serviceId ? serviceData.items : [], (i) => getSlides(i).length || 1);
+      if (plan.preview) { setPreviewItemId(plan.preview.itemId); setPreviewSlideIdx(plan.preview.slideIdx); }
+      if (plan.live || plan.liveScripture) resumedAtRef.current = Date.now();
+      if (plan.liveScripture) setLiveScripture(plan.liveScripture);
+      else if (plan.live) {
+        setLiveItemId(plan.live.itemId);
+        setLiveSlideIdx(plan.live.slideIdx);
+        setLiveLtPage(plan.live.ltPage);
+      }
+      if (plan.live || plan.liveScripture) toast.show({ message: 'Controls restarted. Screens kept running.', duration: 8000 });
+    }).catch(() => {});
+  }, [serviceData]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!resumeRef.current?.done) return; // never overwrite the session before it is read back
+    window.cue.operatorSession.save(makeSession({ serviceId: activeServiceId, previewItemId, previewSlideIdx, liveItemId, liveSlideIdx, liveLtPage, liveScripture }));
+  }, [activeServiceId, serviceData, previewItemId, previewSlideIdx, liveItemId, liveSlideIdx, liveLtPage, liveScripture]);
 
   // Keep the channel list (and thus the live monitor's content-mode awareness) in
   // sync when channels change anywhere — e.g. the Graphics panel's mode switcher.
   useEffect(() => {
     const off = window.cue.on('output:state-changed', () => {
       window.cue.output.channels.list().then(setChannels);
+      loadTextSizing();
     });
     return off;
   }, []);
@@ -572,8 +616,33 @@ export default function OperatorView({
     }
   }, [serviceData]);
 
+  // ⌥+ / ⌥− / ⌥0: text size of the output in the Live monitor, without leaving this view. It
+  // moves the same setting as Settings (Content Size, or the lower third's Font Size). A stage
+  // display fits its own text.
+  const sizeNoticeRef = useRef(null);
+  function handleTextSize(dir) {
+    const ch = channels[liveChannelIdx] ?? channels[0];
+    if (!ch || ch.template === 'stage') return;
+    const lt = ch.template === 'lowerthird';
+    if (!lt && textFit !== 'fixed') { // Cue sets the size, so there is nothing to change
+      toast.dismiss(sizeNoticeRef.current);
+      sizeNoticeRef.current = toast.show({ message: 'Choose Fixed size to change the text size', duration: 2500 });
+      return;
+    }
+    const pct = lt ? stepTextSize(Math.round(ltFontScale * 100), dir, 10, 150) : stepTextSize(ch.content_font_scale ?? 100, dir, 50, 200);
+    if (lt) {
+      setLtFontScale(pct / 100);
+      window.cue.output.lowerthird.setFontScale(pct);
+    } else {
+      setChannels((list) => list.map((c) => (c.id === ch.id ? { ...c, content_font_scale: pct } : c)));
+      window.cue.output.channels.update(ch.id, { content_font_scale: pct });
+    }
+    toast.dismiss(sizeNoticeRef.current); // one notice, however many presses
+    sizeNoticeRef.current = toast.show({ message: `${ch.name} text ${pct}%`, duration: 1500 });
+  }
+
   const shortcutRef = useRef({});
-  shortcutRef.current = { handleNextSlide, handlePrevSlide, handleNextLiveSlide, handlePrevLiveSlide, handleGo, handleClear, handleClearAll, handleLogo, handleLiveToggle, handleRemoteSelect, handleAutoAdvance, handleJumpLiveSlide, handleSelectAll, handleEscape, handleDuplicateSelection, handleDeleteKey };
+  shortcutRef.current = { undoLast: toast.undo, handleNextSlide, handlePrevSlide, handleNextLiveSlide, handlePrevLiveSlide, handleGo, handleClear, handleClearAll, handleLogo, handleLiveToggle, handleRemoteSelect, handleAutoAdvance, handleJumpLiveSlide, handleSelectAll, handleEscape, handleDuplicateSelection, handleDeleteKey, handleTextSize };
 
   if (transportRef) {
     transportRef.current = { go: handleGo, clear: handleClear, clearAll: handleClearAll, logo: handleLogo };
@@ -633,13 +702,13 @@ export default function OperatorView({
       // keys, same on macOS and Windows). Moved off ⌘./⌘, so ⌘, opens Settings and
       // the OS modifier is reserved entirely for standard app shortcuts.
       if (viewActiveRef.current && e.ctrlKey && !e.altKey && !e.metaKey && e.key === 'Tab') {
-        e.preventDefault(); cycleLibraryTabRef.current?.(e.shiftKey ? -1 : 1); return;
+        e.preventDefault(); foldLibrary(false); cycleLibraryTabRef.current?.(e.shiftKey ? -1 : 1); return;
       }
       // ⌃. / ⌃, — quick forward/back through the Library tabs. macOS only: there the
       // literal Ctrl key is free (⌘, opens Settings); on Windows Ctrl IS the OS
       // modifier, so Ctrl+, must stay Settings (App.jsx) — Ctrl+Tab covers it.
       if (isMac && viewActiveRef.current && e.ctrlKey && !e.altKey && !e.metaKey && (e.key === '.' || e.key === ',')) {
-        e.preventDefault(); cycleLibraryTabRef.current?.(e.key === '.' ? 1 : -1); return;
+        e.preventDefault(); foldLibrary(false); cycleLibraryTabRef.current?.(e.key === '.' ? 1 : -1); return;
       }
 
       const el = document.activeElement;
@@ -678,8 +747,13 @@ export default function OperatorView({
         }
         if (k === 'f' && !e.shiftKey) { e.preventDefault(); focusSearchRef.current?.(); return; } // find → focus search
         if (k === 'n' && !e.shiftKey) { e.preventDefault(); setPaletteOpen(true);        return; } // new → command palette
+        if (k === 'z' && !e.shiftKey) { if (h.undoLast()) e.preventDefault(); return; } // the Undo in the newest notice
         if (k === 'd' && !e.shiftKey) { e.preventDefault(); h.handleDuplicateSelection(); return; } // duplicate item(s)
         return; // any other ⌘/Ctrl combo → native (clipboard, undo, etc.)
+      }
+      if (e.altKey && !e.metaKey && !e.ctrlKey && viewActiveRef.current) {
+        const dir = textSizeKey(e);
+        if (dir != null) { e.preventDefault(); h.handleTextSize(dir); return; }
       }
       // A stray Alt / (Ctrl on macOS) modifier with no binding → let it pass so bare
       // handlers below never fire while a modifier is held.
@@ -947,7 +1021,8 @@ export default function OperatorView({
       };
     }
     // Foreground media item — full-frame video/audio/image, no text.
-    if (item.item_type === 'media' && item.asset) {
+    if (item.item_type === 'media') {
+      if (!item.asset) return null; // the file is gone: GO must not put black on air
       return {
         ...base,
         text: '', copyright: null, backgroundPath: null, styleJson: null,
@@ -1090,6 +1165,9 @@ export default function OperatorView({
     const prev = liveLookRef.current;
     if (!prev || prev.key !== key) { liveLookRef.current = { key, sig }; return; } // just aired with this look
     if (prev.sig === sig) return;                                                   // reload, same look
+    // Just resumed after an operator reload: the themes are still loading, so this is the
+    // look already on air arriving late, not a change. Re-sending would re-air the slide.
+    if (Date.now() - resumedAtRef.current < 5000) { liveLookRef.current = { key, sig }; return; }
     if (displayModeRef.current !== 'content') return; // logo/clear owns the screen; keep prev so a later change still re-sends
     liveLookRef.current = { key, sig };
     const payload = buildPayload(liveItem, liveSlideIdx);
@@ -1141,16 +1219,21 @@ export default function OperatorView({
     setSelectedIds(new Set(items.map((i) => i.id)));
   }
 
+  // Undo of a removal: the same items with every setting, back in their old places.
+  async function putItemsBack(serviceId, removed, before) {
+    const ids = await window.cue.services.addItems(serviceId, removed);
+    const back = new Map(removed.map((it, i) => [it.id, ids[i]]));
+    await window.cue.services.reorderItems(serviceId, before.map((i) => back.get(i.id) ?? i.id));
+    refreshService();
+  }
+
   // Bulk delete every selected item (one confirm lives in the bulk-action bar).
   async function handleBulkDelete() {
     const ids = [...selectedIds];
     if (!ids.length) return;
     // Snapshot the items in their original order before deleting so undo can re-add.
-    const itemsToDelete = (serviceData?.items || []).filter((i) => ids.includes(i.id));
-    const snapshot = itemsToDelete.map((it) => ({
-      item_type: it.item_type, ref_id: it.ref_id ?? null,
-      content: it.content ?? null, background_override_id: it.background_override_id ?? null,
-    }));
+    const before = serviceData?.items || [];
+    const serviceIdAtRemoval = activeServiceId;
     for (const id of ids) await window.cue.services.removeItem(id);
     if (selectedIds.has(previewItemId)) setPreviewItemId(null);
     if (selectedIds.has(liveItemId)) setLiveItemId(null);
@@ -1162,8 +1245,7 @@ export default function OperatorView({
       action: {
         label: 'Undo',
         onClick: async () => {
-          await window.cue.services.addItems(activeServiceId, snapshot);
-          refreshService();
+          await putItemsBack(serviceIdAtRemoval, before.filter((i) => ids.includes(i.id)), before);
         },
       },
     });
@@ -1198,7 +1280,7 @@ export default function OperatorView({
       setLiveItemId(item.id);
       setLiveSlideIdx(0);
       setLiveScripture(null);
-    }
+    } else warnNotReady(item);
   }
 
   function handleSelectPreviewSlide(idx) { setPreviewSlideIdx(idx); }
@@ -1256,7 +1338,13 @@ export default function OperatorView({
       setLiveSlideIdx(previewSlideIdx);
       setLiveScripture(null);
       warnIfNoOutputs();
-    }
+    } else warnNotReady(previewItem);
+  }
+
+  // GO on something that can't play says why, and leaves the screens as they are.
+  function warnNotReady(item) {
+    const why = { media: 'Missing file. Add it again from Media', youtube: 'This video isn’t ready yet', 'live-input': 'Live video is off' }[item.item_type];
+    if (why) toast.show({ message: why, kind: 'error', duration: 5000 });
   }
 
   // Show a one-per-8s toast when GO fires but no output windows are open.
@@ -1272,7 +1360,7 @@ export default function OperatorView({
         action: { label: 'Turn on outputs', onClick: () => onToggleLive?.() },
       });
     } else {
-      toast.show({ message: 'No screens are showing this. Check Settings › Output Channels.', duration: 6000 });
+      toast.show({ message: 'No screens on. Check Output Channels.', duration: 6000 });
     }
   }
 
@@ -1656,15 +1744,13 @@ export default function OperatorView({
 
   async function handleRemoveItem(itemId) {
     const items = serviceData?.items || [];
-    const idx = items.findIndex((i) => i.id === itemId);
-    const item = items[idx];
+    const item = items.find((i) => i.id === itemId);
 
     await window.cue.services.removeItem(itemId);
     if (previewItemId === itemId) setPreviewItemId(null);
     if (liveItemId === itemId) setLiveItemId(null);
     refreshService();
 
-    const remainingIds = items.filter((i) => i.id !== itemId).map((i) => i.id);
     const label = item?.song?.title || item?.asset?.filename || item?.scripture?.reference
       || item?.presentation?.title || item?.youtube?.title
       || item?.liveInput?.name || item?.liveInput?.sourceName || 'Item';
@@ -1675,21 +1761,7 @@ export default function OperatorView({
       duration: 6000,
       action: {
         label: 'Undo',
-        onClick: async () => {
-          const newItemId = await window.cue.services.addItem(serviceIdAtRemoval, {
-            item_type: item.item_type,
-            ref_id: item.ref_id,
-            content: item.content,
-            background_override_id: item.background_override_id ?? null,
-          });
-          const reordered = [
-            ...remainingIds.slice(0, idx),
-            newItemId,
-            ...remainingIds.slice(idx),
-          ];
-          await window.cue.services.reorderItems(serviceIdAtRemoval, reordered);
-          refreshService();
-        },
+        onClick: () => putItemsBack(serviceIdAtRemoval, [item], items),
       },
     });
   }
@@ -1741,8 +1813,13 @@ export default function OperatorView({
       await window.cue.services.addItems(id, items);
       window.cue.services.get(id).then(setServiceData);
     } else {
-      await window.cue.services.addItems(activeServiceId, items);
+      const ids = await window.cue.services.addItems(activeServiceId, items);
       refreshService();
+      toast.show({
+        message: `${ids.length} song${ids.length === 1 ? '' : 's'} added`,
+        kind: 'success',
+        action: { label: 'Undo', onClick: async () => { for (const id of ids) await window.cue.services.removeItem(id); refreshService(); } },
+      });
     }
   }
 
@@ -2021,10 +2098,7 @@ export default function OperatorView({
     const svc = services.find((s) => s.id === deletedId);
     const name = svc?.title || 'Rundown';
     const full = await window.cue.services.get(deletedId);
-    const snapshot = (full?.items || []).map((it) => ({
-      item_type: it.item_type, ref_id: it.ref_id ?? null,
-      content: it.content ?? null, background_override_id: it.background_override_id ?? null,
-    }));
+    const snapshot = full?.items || [];
     await window.cue.services.delete(deletedId);
     if (previewItemId) setPreviewItemId(null);
     if (liveItemId) setLiveItemId(null);
@@ -2037,7 +2111,7 @@ export default function OperatorView({
       action: {
         label: 'Undo',
         onClick: async () => {
-          const newId = await window.cue.services.create({ title: name, date: svc?.date || new Date().toISOString().split('T')[0] });
+          const newId = await window.cue.services.create({ title: name, date: svc?.date || new Date().toISOString().split('T')[0], notes: svc?.notes, theme_id: svc?.theme_id });
           if (snapshot.length) await window.cue.services.addItems(newId, snapshot);
           const restored = await window.cue.services.list();
           setServices(restored);
@@ -2097,8 +2171,17 @@ export default function OperatorView({
   })();
 
   const containerRef = useRef(null);
+  // The view stays mounted behind other tabs. Background loops would keep decoding there, so hold
+  // them until it's back. (Foreground clips follow the transport clock and have no autoplay.)
+  useEffect(() => {
+    containerRef.current?.querySelectorAll('video[autoplay]').forEach((v) => { if (viewActive) v.play().catch(() => {}); else v.pause(); });
+  }, [viewActive]);
   const [hPct, startHDrag] = useResizeH(containerRef, 'layout_h_pct', 25);
-  const [vPct, startVDrag] = useResizeV(containerRef, 'layout_v_pct', 62);
+  const [vPct, startVDrag] = useResizeV(containerRef, 'layout_v_pct', 72, (v) => foldLibrary(v));
+  const [libFolded, setLibFolded] = useState(() => localStorage.getItem('cue.library.folded') === '1');
+  const foldLibrary = (v) => { setLibFolded(v); localStorage.setItem('cue.library.folded', v ? '1' : '0'); };
+  // Folded to its tab bar, the library opens again on any click or focus inside it (tabs, search).
+  const unfoldLibrary = (e) => { if (libFolded && !e.target.closest('[data-fold]')) foldLibrary(false); };
 
   return (
     <div ref={containerRef} className="flex flex-col h-full bg-background">
@@ -2111,7 +2194,7 @@ export default function OperatorView({
         </div>
       )}
       {/* Top work area */}
-      <div style={{ height: `${vPct}%` }} className="flex shrink-0 min-h-0 p-gutter gap-gutter">
+      <div style={libFolded ? undefined : { height: `${vPct}%` }} className={`flex min-h-0 p-gutter gap-gutter ${libFolded ? 'flex-1' : 'shrink-0'}`}>
         <div style={{ width: `${hPct}%` }} className="shrink-0 min-w-0 overflow-hidden">
           <ErrorBoundary compact label="Rundown"><RundownPanel
             onOpenAdd={() => setPaletteOpen(true)}
@@ -2153,10 +2236,10 @@ export default function OperatorView({
         {/* Horizontal resize handle */}
         <div
           className="resize-h shrink-0 rounded-full transition-colors duration-100"
-          style={{ width: 3, background: '#424754', cursor: 'col-resize' }}
+          style={{ width: 3, background: 'transparent', cursor: 'col-resize' }}
           onMouseDown={startHDrag}
-          onMouseEnter={(e) => { e.currentTarget.style.background = '#adc6ff'; }}
-          onMouseLeave={(e) => { e.currentTarget.style.background = '#424754'; }}
+          onMouseEnter={(e) => { e.currentTarget.style.background = '#2869d8'; }}
+          onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
         />
 
         <div className="flex-1 min-w-0 overflow-hidden">
@@ -2183,6 +2266,7 @@ export default function OperatorView({
             onSelectLiveSlide={handleSelectLiveSlide}
             channelTemplate={channelTemplate}
             ltFontScale={ltFontScale}
+            textFit={textFit}
             allChannels={channels}
             liveChannelIdx={liveChannelIdx}
             onSetLiveChannelIdx={setLiveChannelIdx}
@@ -2219,20 +2303,16 @@ export default function OperatorView({
       )}
 
       {/* Vertical resize handle */}
-      <div
-        className="resize-v shrink-0 transition-colors duration-100"
-        style={{ height: 3, background: '#1e2024', cursor: 'row-resize' }}
-        onMouseDown={startVDrag}
-        onMouseEnter={(e) => { e.currentTarget.style.background = '#adc6ff'; }}
-        onMouseLeave={(e) => { e.currentTarget.style.background = '#1e2024'; }}
-      />
+      <div className="resize-v" title="Drag to resize" onMouseDown={startVDrag} />
 
       {/* Docked shot box: Scenes + pinned graphics, one click from any Library tab (G1) */}
       <ErrorBoundary compact label="Shot box"><ShotBox activeServiceId={activeServiceId} /></ErrorBoundary>
 
       {/* Library */}
-      <div className="flex-1 min-h-0 overflow-hidden">
+      <div className={`overflow-hidden ${libFolded ? 'h-12 shrink-0' : 'flex-1 min-h-0'}`} onClickCapture={unfoldLibrary} onFocusCapture={unfoldLibrary}>
         <ErrorBoundary compact label="Library"><LibraryPanel
+          folded={libFolded}
+          onFold={foldLibrary}
           activeServiceId={activeServiceId}
           onThemesChanged={() => setThemeTick((t) => t + 1)}
           onApplyThemeToItem={handleApplyThemeToItem}

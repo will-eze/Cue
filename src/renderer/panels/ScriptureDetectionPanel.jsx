@@ -15,7 +15,7 @@ export default function ScriptureDetectionPanel({
       <button
         onClick={onToggleArm}
         className={`btn btn-toggle btn-toggle-outline shrink-0 ${armed ? 'is-on-go' : ''}`}
-        title="Listen for spoken scripture references and quotes"
+        title="Detect spoken scripture"
       >
         <span className="material-symbols-outlined text-[16px]" style={armed ? { fontVariationSettings: "'FILL' 1" } : undefined}>
           {armed ? 'hearing' : 'hearing_disabled'}
@@ -26,7 +26,7 @@ export default function ScriptureDetectionPanel({
       {/* Live activity dot */}
       <span className="flex items-center gap-xs shrink-0">
         <span className={`w-[6px] h-[6px] rounded-full ${
-          captureError ? 'bg-error' : armed && captureActive ? 'bg-tertiary animate-pulse' : 'bg-outline-variant'
+          captureError ? 'bg-error' : armed && captureActive ? 'bg-tertiary' : 'bg-outline-variant'
         }`} />
       </span>
 
@@ -53,7 +53,7 @@ export default function ScriptureDetectionPanel({
                   ? 'border-primary/50 bg-primary/10'
                   : 'border-outline-variant/40 bg-surface-container-high'
             }`}
-            title={s.interim ? 'Hearing… (interim — confirms when the phrase completes)' : undefined}
+            title={s.interim ? 'Still listening' : undefined}
           >
             <span className={`material-symbols-outlined text-[15px] ${s.interim ? 'text-primary/70' : s.mode === 'reference' ? 'text-primary' : 'text-on-surface-variant'}`}>
               {s.interim ? 'graphic_eq' : s.mode === 'reference' ? 'menu_book' : 'format_quote'}
@@ -73,7 +73,7 @@ export default function ScriptureDetectionPanel({
             </button>
             <button
               onClick={() => onDismiss(s)}
-              className="btn-icon btn-icon-danger"
+              className="btn-icon"
               title="Dismiss"
             >
               <span className="material-symbols-outlined text-[15px]">close</span>

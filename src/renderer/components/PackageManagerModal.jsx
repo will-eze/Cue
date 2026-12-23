@@ -119,17 +119,13 @@ export default function PackageManagerModal({ onClose }) {
             onClick={onClose}
             disabled={!!busyId}
             title="Close" aria-label="Close"
-            className="ml-auto text-on-surface-variant hover:text-on-surface transition-colors disabled:opacity-30"
+            className="btn-icon ml-auto"
           >
             <span className="material-symbols-outlined text-[18px]">close</span>
           </button>
         </div>
 
         <div className="p-lg overflow-y-auto custom-scrollbar space-y-md">
-          <p className="text-body-sm text-on-surface-variant">
-            Cue ships lean — these optional modules are downloaded on demand to unlock extra
-            features. Install what you need, remove what you don't.
-          </p>
 
           {error && error.id === null && (
             <p className="text-body-sm text-error bg-error/10 border border-error/30 rounded-lg px-md py-sm">{error.msg}</p>
@@ -137,12 +133,9 @@ export default function PackageManagerModal({ onClose }) {
 
           {!hasApi ? (
             <div className="py-lg text-center space-y-xs">
-              <span className="material-symbols-outlined text-secondary text-[28px]">restart_alt</span>
+              <span className="material-symbols-outlined text-error text-[28px]">restart_alt</span>
               <p className="text-body-md text-on-surface font-bold">Restart Cue to finish loading</p>
-              <p className="text-body-sm text-on-surface-variant max-w-sm mx-auto">
-                The Package Manager was just added. Fully quit and reopen the app
-                (a dev hot-reload doesn’t refresh the background process).
-              </p>
+              <p className="text-body-sm text-on-surface-variant max-w-sm mx-auto">Quit and reopen Cue to finish</p>
             </div>
           ) : pkgs === null ? (
             <div className="py-xl text-center text-body-sm text-on-surface-variant">Loading…</div>
@@ -225,10 +218,7 @@ function PackageCard({
           )}
 
           {pkg.id === 'libreoffice' && !installed && (
-            <p className="mt-xs text-[11px] font-label-sm text-on-surface-variant/70">
-              A separate free install. Get it from the official site, then Cue detects it automatically —
-              or point Cue at an existing copy.
-            </p>
+            <p className="mt-xs text-[11px] font-label-sm text-on-surface-variant/70">Installed separately</p>
           )}
 
           {error && <p className="mt-xs text-[11px] font-label-sm text-error">{error}</p>}
@@ -273,7 +263,7 @@ function PackageCard({
                 <button
                   onClick={onAskRemove}
                   disabled={anyBusy}
-                  className="btn btn-secondary w-full"
+                  className="btn btn-danger w-full"
                 >
                   Remove
                 </button>
@@ -427,14 +417,13 @@ function GpuPackageCard({ anyBusy, onBusy, busyId }) {
           <ul className="mt-xs space-y-[2px]">
             <li className="text-body-sm text-on-surface-variant flex items-start gap-xs">
               <span className="material-symbols-outlined text-[14px] text-tertiary/70 mt-[2px]">check_small</span>
-              <span>Faster, more accurate scripture detection using your GPU</span>
+              <span>Faster scripture detection on your GPU</span>
             </li>
           </ul>
           <p className="mt-xs text-[11px] font-label-sm text-on-surface-variant/70">
             {hw === undefined ? 'Detecting GPU…'
               : hw ? `GPU: ${hw.label}`
-              : 'No compatible GPU detected — the CPU model is used instead.'}
-            {' '}Fine-tune which GPU model in Settings → Detect.
+              : 'No suitable GPU found, so the CPU is used'}
           </p>
           {error && <p className="mt-xs text-[11px] font-label-sm text-error">{error}</p>}
           {confirming && (
@@ -464,7 +453,7 @@ function GpuPackageCard({ anyBusy, onBusy, busyId }) {
               <button
                 onClick={() => setConfirming(true)}
                 disabled={anyBusy}
-                className="btn btn-secondary w-full"
+                className="btn btn-danger w-full"
               >
                 Remove
               </button>

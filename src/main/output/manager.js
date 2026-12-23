@@ -66,7 +66,13 @@ function getLtFontScalePct() {
   }
   return lowerthirdFontScale;
 }
-function ltFontScaleFraction() { return getLtFontScalePct() / 100; }
+// Text sizing carried on every content payload. textFit is how full-screen words are sized:
+// 'auto' (default, fill the text box), 'shrink' (theme size, smaller if it overflows) or 'fixed'
+// (theme size × the channel's Content Size, which goes separately on 'content:scale').
+const TEXT_FITS = ['auto', 'shrink', 'fixed'];
+function textSizing() {
+  return { ltFontScale: getLtFontScalePct() / 100, textFit: TEXT_FITS.find((f) => f === getSetting('text_fit')) || 'auto' };
+}
 
 // Per-channel content font scale (fill-target multiplier) as a fraction. 100 →
 // 1 (neutral fill). Rides the window's ?cfs= query param and the runtime
@@ -495,7 +501,7 @@ function createNdiWindow(channel) {
   // (Gating this on did-finish-load caused the sender to never be created on
   // macOS because transparent+hidden windows may not initialize a render surface.)
   ndi.createSender(channel.id, channel.name).then((err) => {
-    if (err) notifyMainWindow('output:ndi-sender-error', { channelId: channel.id, error: err });
+    if (err) notifyMainWindow('output:ndi-sender-error', { channelId: channel.id, name: channel.name, error: err });
     else notifyMainWindow('output:ndi-sender-ok', { channelId: channel.id });
   });
 
@@ -566,17 +572,26 @@ function startNdiCapture(channelId, win, channel) {
   // 1920×1080, and (b) Chromium throttles offscreen repaints for hidden windows,
   // so stale frames could linger until the compositor decided to re-render.
   //
-  // invalidate() on a setInterval drives the offscreen compositor at the target
-  // frame rate. Without it, the compositor only repaints when content changes,
-  // and may batch/defer those repaints for hidden windows. With it, every tick
-  // produces a fresh paint event — slide changes appear within one frame interval.
+  // Anything that moves (fades, video, tickers) paints by itself at the frame rate. A still
+  // picture doesn't, so invalidate() repeats it — slowly, because the NDI SDK compresses every
+  // frame on the CPU even when nothing changed or nobody is watching (~45% of a core per output
+  // at 30 fps). Unwatched channels drop to 1 fps: enough for a receiver to connect to.
   let lastSentAt = 0;
   let lastCachedAt = 0;
+  let missed = false;  // a paint arrived too soon after the last one: repaint on the next tick
+  let watched = false;
   const onPaint = (_event, _dirty, image) => {
     const now = Date.now();
     // Enforce the target frame interval in case invalidate() fires paint events
     // faster than expected (e.g. when content changes coincide with our timer tick).
-    if (now - lastSentAt < frameMs - 2) return;
+    if (now - lastSentAt < frameMs - 2) { missed = true; return; }
+    if (!watched && now - lastSentAt < 990) {
+      // Video playing to nobody: don't send it, but still read it. An unread frame's 8 MB is
+      // invisible to the garbage collector, and they piled up to 700 MB.
+      image.toBitmap();
+      return;
+    }
+    missed = false;
     const { width, height } = image.getSize();
     if (width > 0 && height > 0) {
       lastSentAt = now;
@@ -594,7 +609,11 @@ function startNdiCapture(channelId, win, channel) {
   win.webContents.on('paint', onPaint);
 
   const timer = setInterval(() => {
-    if (!win.isDestroyed()) win.webContents.invalidate();
+    if (win.isDestroyed()) return;
+    const nowWatched = ndi.viewers(channelId) > 0;
+    const joined = nowWatched && !watched;
+    watched = nowWatched;
+    if (joined || (watched && missed) || Date.now() - lastSentAt >= (watched ? 200 : 1000)) win.webContents.invalidate();
   }, frameMs);
 
   ndiCaptureLoops.set(channelId, { win, onPaint, timer });
@@ -856,6 +875,7 @@ export function setChannelContentScale(channelId) {
   for (const w of wins) {
     try { if (!w.isDestroyed()) safeSend(w, 'content:scale', frac); } catch {}
   }
+  notifyMainWindow('output:state-changed', getState()); // the operator's monitors follow it
 }
 
 export function closeChannel(channelId) {
@@ -1076,7 +1096,7 @@ function sendStateToWindow(win, channel) {
   }
 
   // content
-  safeSend(win, 'slide:update', { ...state.livePayload, type: 'content', transport: { ...transport }, ltFontScale: ltFontScaleFraction(), bgLoopMode: bgLoopMode(), bgLoopBlendSecs: bgLoopBlendSecs() });
+  safeSend(win, 'slide:update', { ...state.livePayload, type: 'content', transport: { ...transport }, ...textSizing(), bgLoopMode: bgLoopMode(), bgLoopBlendSecs: bgLoopBlendSecs() });
 }
 
 function emitSlides() {
@@ -1145,7 +1165,7 @@ function emitSlides() {
   const loopMode = bgLoopMode();
   const blendSecs = bgLoopBlendSecs();
   for (const win of getAllOutputWindows()) {
-    safeSend(win, 'slide:update', { ...state.livePayload, type: 'content', transport: { ...transport }, transition, ltFontScale: ltFontScaleFraction(), bgLoopMode: loopMode, bgLoopBlendSecs: blendSecs });
+    safeSend(win, 'slide:update', { ...state.livePayload, type: 'content', transport: { ...transport }, transition, ...textSizing(), bgLoopMode: loopMode, bgLoopBlendSecs: blendSecs });
   }
 }
 
@@ -1180,7 +1200,7 @@ function buildMirrorSlide() {
     return { type: 'logo', logoPath: resolveLogo({}).path, logoScaleMode, text: null, backgroundPath: null, copyright: null, sectionLabel: null, transition };
   }
   // content
-  return { ...state.livePayload, type: 'content', transport: { ...transport }, transition, ltFontScale: ltFontScaleFraction(), bgLoopMode: bgLoopMode(), bgLoopBlendSecs: bgLoopBlendSecs() };
+  return { ...state.livePayload, type: 'content', transport: { ...transport }, transition, ...textSizing(), bgLoopMode: bgLoopMode(), bgLoopBlendSecs: bgLoopBlendSecs() };
 }
 
 function emitProgramChange(delta) {
@@ -1565,8 +1585,9 @@ async function ensureMediaAccess() {
 // operator can configure inputs and watch the live preview before going live.
 export async function openStreamStudio() {
   streamPreviewRefCount++;
-  await ensureMediaAccess(); // prompt for camera/mic before the offscreen window taps them
-  prepareStream();
+  // The offscreen window taps the camera/mic, so it waits for the macOS prompt. The Stream
+  // screen itself must not: it stayed blank until the prompt was answered.
+  ensureMediaAccess().then(() => { if (streamPreviewRefCount > 0) prepareStream(); });
   return getStreamStudio();
 }
 export function closeStreamStudio() {
@@ -1716,7 +1737,7 @@ function startStreamCapture(win, config) {
 
   const tick = async () => {
     if (win.isDestroyed()) return;
-    win.webContents.invalidate(); // request the next paint (refreshes lastBitmap)
+    win.webContents.invalidate(); // every tick: left to paint itself, video lags sound by up to 0.5 s
     if (!lastBitmap) return;
 
     if (streaming && streamEncodeConfig) {
@@ -2062,18 +2083,31 @@ export function setLowerthirdFontScale(pct) {
   getDb().prepare(
     'INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value'
   ).run('lowerthird_font_scale', JSON.stringify(n));
-  // Re-broadcast the current slide (no transition) so live L3 windows re-style now.
-  if (state.displayMode === 'content' && state.livePayload) {
+  resendTextSizing();
+  return n;
+}
+
+export function setTextFit(fit) {
+  if (!TEXT_FITS.includes(fit)) return;
+  setSetting('text_fit', fit);
+  resendTextSizing();
+}
+
+// Re-broadcast the current slide (no transition) so live windows re-size now. Not for a clip
+// or live input: they have no words, and a re-send would restart the player.
+function resendTextSizing() {
+  const p = state.livePayload;
+  if (state.displayMode === 'content' && p && !p.media && !p.liveInput) {
     for (const win of getAllOutputWindows()) {
       if (win.isDestroyed()) continue;
       safeSend(win, 'slide:update', {
         ...state.livePayload, type: 'content',
         transport: { ...transport }, transition: { type: 'none' },
-        ltFontScale: ltFontScaleFraction(),
+        ...textSizing(),
       });
     }
   }
-  return n;
+  notifyMainWindow('output:state-changed', getState());
 }
 
 export function stageTimerCmd(action, seconds) {

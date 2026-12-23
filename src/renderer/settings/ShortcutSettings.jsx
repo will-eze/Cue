@@ -11,8 +11,8 @@ const MOD = isMac ? '⌘' : 'Ctrl';
 // off has no key on purpose: it closes every output window and NDI sender, so a stray
 // press would blank the room and the online feed. Use the Outputs button.
 const ACTIONS = [
-  { key: 'keyboard_go',   label: 'GO',            desc: 'Send preview to live output' },
-  { key: 'keyboard_logo', label: 'Logo',          desc: 'Show logo on all outputs' },
+  { key: 'keyboard_go',   label: 'GO' },
+  { key: 'keyboard_logo', label: 'Logo' },
 ];
 
 const DEFAULTS = { go: 'g', logo: 'l' };
@@ -63,11 +63,6 @@ export default function ShortcutSettings() {
           <span className="material-symbols-outlined text-primary" style={{ fontVariationSettings: "'FILL' 1" }}>keyboard</span>
           Keyboard Shortcuts
         </h2>
-        <p className="text-body-sm text-on-surface-variant mt-xs">
-          Live transport runs on <span className="text-on-surface font-medium">bare keys</span> (no modifier), active
-          whenever no text field is focused. {MOD}G (GO) and {MOD}. (Clear) always work too, even with the bare keys
-          off. The other {MOD} shortcuts stay standard: copy/paste, undo, save, formatting.
-        </p>
         </div>
         <button
           onClick={() => setShowAll(true)}
@@ -81,9 +76,7 @@ export default function ShortcutSettings() {
       {/* Configurable bare transport keys */}
       <div className="bg-surface-container-low border border-outline-variant/30 rounded-xl overflow-hidden">
         <div className="px-md py-sm border-b border-outline-variant/20">
-          <span className="text-label-sm font-label-sm text-on-surface-variant">
-            Transport Keys (bare — press without a modifier)
-          </span>
+          <span className="text-label-sm font-label-sm text-on-surface-variant">Transport keys</span>
         </div>
         {ACTIONS.map((action, i) => (
           <div
@@ -92,7 +85,6 @@ export default function ShortcutSettings() {
           >
             <div className="w-40 shrink-0">
               <p className="text-label-sm font-label-sm text-on-surface">{action.label}</p>
-              <p className="text-[11px] text-on-surface-variant mt-[2px]">{action.desc}</p>
             </div>
             <input
               value={(keys[action.key] ?? '').toUpperCase()}
@@ -120,13 +112,8 @@ export default function ShortcutSettings() {
           <span className={`absolute top-[3px] w-[18px] h-[18px] rounded-full bg-on-surface transition-all ${armBare ? 'left-[19px]' : 'left-[3px]'}`} />
         </button>
         <div className="flex-1">
-          <p className="text-label-sm font-label-sm text-on-surface">Arm bare GO / Clear</p>
-          <p className="text-[11px] text-on-surface-variant mt-[2px]">
-            When armed, a single press of the bare <span className="font-mono">GO</span> or <span className="font-mono">Esc</span> (Clear)
-            key goes straight to air. Disarm to lock those keys: a stray press is ignored, and you use {MOD}G and
-            {' '}{MOD}. or the GO and Clear buttons instead. Space, the arrows and Logo keep working.
-            Outputs on/off has no key; use the Outputs button.
-          </p>
+          <p className="text-label-sm font-label-sm text-on-surface">Hotkeys</p>
+          <p className="text-[11px] text-on-surface-variant mt-[2px]">Off: use {MOD}G and {MOD}. instead</p>
         </div>
       </div>
 
@@ -141,28 +128,17 @@ export default function ShortcutSettings() {
           <span className={`absolute top-[3px] w-[18px] h-[18px] rounded-full bg-on-surface transition-all ${armJump ? 'left-[19px]' : 'left-[3px]'}`} />
         </button>
         <div className="flex-1">
-          <p className="text-label-sm font-label-sm text-on-surface">Arm verse-jump keys</p>
-          <p className="text-[11px] text-on-surface-variant mt-[2px]">
-            When armed, the positional keys <span className="font-mono">Q W E R …</span> jump the
-            LIVE item straight to slide 1, 2, 3 … and air it — direct on-air navigation instead of
-            stepping with arrows. Each live slide shows its letter. Disarm to free those letters for other use.
-          </p>
+          <p className="text-label-sm font-label-sm text-on-surface">Jump</p>
+          <p className="text-[11px] text-on-surface-variant mt-[2px]">Q W E R go live with slide 1, 2, 3, 4</p>
         </div>
       </div>
 
-      <div className="flex items-center justify-between">
-        <p className="text-[11px] text-on-surface-variant/60 font-mono">
-          Changes take effect after returning to Operator view.
-        </p>
+      <div className="flex justify-end">
         <button
           onClick={handleSave}
-          className={`px-lg py-sm text-label-sm font-label-sm font-bold rounded-lg transition-all cursor-pointer ${
-            saved
-              ? 'bg-tertiary-container text-on-tertiary-container'
-              : 'bg-primary-container text-on-primary hover:brightness-110 active:scale-95'
-          }`}
+          className={`btn ${saved ? 'btn-go' : 'btn-primary'}`}
         >
-          {saved ? '✓ Saved' : 'Save Shortcuts'}
+          {saved ? 'Saved' : 'Save Shortcuts'}
         </button>
       </div>
     </section>
