@@ -28,3 +28,16 @@ After a new build, delete the app copy in `$CUE_BENCH`, set `CUE_APP` to the new
 - Processor use is a percentage of one core. It and dropped frames depend on what else is running, so check
   `load` in the results before comparing them. Memory is much steadier.
 - Run one situation at a time. Two copies of Cue would share the memory being measured.
+
+## The real-app checks
+
+`build.sh` builds the app and sets up a check copy in `$CUE_BENCH`. Then `node <name>-check.mjs`: stage, text, theme-flash, themes, motion,
+slides, copy, remote. Each opens Cue hidden, does the thing, and says pass or fail.
+
+## On a Windows machine without developer tools
+
+Nothing needs installing. In one folder (`C:\cue-bench`): the official Electron for Windows as `app\cue.exe`, Cue's `app.asar` from the Mac
+build repacked with the Windows versions of better-sqlite3, @grandi/win32-x64, onnxruntime-node and @img/sharp-win32-x64, this folder under
+`repo\benchmarks\memory`, the test media, and the files in `windows\`. Cue's own exe runs the scripts as Node. Over SSH, start it through a
+scheduled task (`setup-task.ps1`), because programs started over SSH don't get the desktop.
+
