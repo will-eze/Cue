@@ -26,7 +26,7 @@
     },
     "treatment": {
       "scrim": "bottom",
-      "scrimStrength": 0.55
+      "scrimStrength": 0.88
     },
     "bgMotion": {
       "design": "aurora",
@@ -37,7 +37,7 @@
         "#d3a04c"
       ],
       "y": -0.08,
-      "darkness": 0.08
+      "darkness": 0.3
     },
     "accent": {
       "enabled": true,

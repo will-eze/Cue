@@ -47,6 +47,16 @@ export const situations = {
     await step('two screens', () => screen(cue, 2));
     await step('plus stage', () => screen(cue, 3, 'stage'));
   },
+  // A motion background instead of the video. Reloads the operator page so the rundown picks it up.
+  async motion(cue, step) {
+    await cue.do(`const a = await window.cue.media.saveMotion({ name: 'Bench', settings: window.CueMotion.normalize({ design: 'waves' }) });
+      const [s] = await window.cue.services.list(); const f = await window.cue.services.get(s.id); await window.cue.services.setItemBackground(f.items[0].id, a.id);
+      setTimeout(() => location.reload(), 50);`);
+    await new Promise((r) => setTimeout(r, 6000));
+    await step('motion background, no outputs', () => live(cue, 'song'));
+    await step('one screen', () => screen(cue, 1));
+    await step('two screens', () => screen(cue, 2));
+  },
   // The same video background on more and more surfaces.
   async video(cue, step) {
     await step('video background, no outputs', () => live(cue, 'songVideo'));

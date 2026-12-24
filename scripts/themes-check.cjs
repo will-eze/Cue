@@ -1,4 +1,4 @@
-// The theme families in the real output page, with their real backgrounds, hidden.   npx electron scripts/themes-check.cjs [picture folder]
+// The theme families in the real output page, with their real backgrounds, hidden.   npx electron scripts/themes-check.cjs [picture folder] [part of a name]
 // Fails if the words aren't at least 4.5 to 1 against what is behind them (3 to 1 on photos with a shade), or don't fit.
 const { app, BrowserWindow, protocol, net } = require('electron');
 const path = require('path'), fs = require('fs'), os = require('os'), { pathToFileURL } = require('url');
@@ -6,7 +6,7 @@ const ROOT = path.resolve(__dirname, '..'), out = process.argv[2], CACHE = path.
 protocol.registerSchemesAsPrivileged([{ scheme: 'cue-media', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }]);
 app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'cue-themes-'))); app.dock?.hide(); app.on('window-all-closed', () => {});
 setTimeout(() => { console.log('TIMEOUT'); app.exit(1); }, 115000);
-const themes = fs.readdirSync(path.join(ROOT, 'resources/themes')).sort().map((f) => JSON.parse(fs.readFileSync(path.join(ROOT, 'resources/themes', f)))).filter((t) => t.style.family);
+const themes = fs.readdirSync(path.join(ROOT, 'resources/themes')).sort().map((f) => JSON.parse(fs.readFileSync(path.join(ROOT, 'resources/themes', f)))).filter((t) => t.style.family && t.name.includes(process.argv[3] || ''));
 const manifest = Object.values(JSON.parse(fs.readFileSync(path.join(ROOT, 'resources/media-manifest.json')))).find(Array.isArray);
 const WORDS = 'Amazing grace how sweet the sound\nThat saved a wretch like me\nI once was lost but now am found\nWas blind but now I see';
 const lin = (v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
@@ -16,6 +16,7 @@ app.whenReady().then(async () => {
   win.webContents.on('console-message', (e) => { if (/error|fail/i.test(e.message)) console.log('[page]', e.message.slice(0, 200)); });
   await win.loadFile(path.join(ROOT, 'src/output/fullscreen.html')); const js = (c) => win.webContents.executeJavaScript(c);
   await js('Promise.all([...document.fonts].map((f) => f.load().catch(() => 0))).then(() => 1)');
+  await js('{ const now = Date.now; window.__shift = 0; Date.now = () => now() + window.__shift; } 1'); // moving backgrounds follow the clock: this moves it
   let bad = 0; const pics = [];
   for (const t of themes) {
     const s = t.style; let bg = null;
@@ -27,11 +28,16 @@ app.whenReady().then(async () => {
     pics.push((await win.webContents.capturePage()).resize({ width: 480 }).toJPEG(88));
     if (out) { fs.mkdirSync(out, { recursive: true }); fs.writeFileSync(path.join(out, `${t.name}.jpg`), pics.at(-1)); }
     await js(`document.querySelectorAll('#text, #copyright').forEach((e) => { e.style.opacity = 0; }); 1`); await new Promise((r) => setTimeout(r, 90));
+    const c = [1, 3, 5].map((i) => parseInt(s.color.slice(i, i + 2), 16)), w = 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+    let contrast = 99; // the worst of eight moments over five minutes, for a moving background
+    for (let at = 0; at < (s.bgMotion ? 8 : 1); at++) {
+    if (at) { await js(`window.__shift = ${at * 41300}; 1`); await new Promise((r) => setTimeout(r, 110)); }
     const shot = await win.webContents.capturePage(), { width } = shot.getSize(), d = shot.toBitmap(), L = [];
     for (let y = Math.max(0, Math.round(box.t)); y < Math.min(1080, box.b); y += 5) for (let x = Math.round(box.l); x < box.r; x += 5) { const i = (y * width + x) * 4; L.push(0.2126 * lin(d[i + 2]) + 0.7152 * lin(d[i + 1]) + 0.0722 * lin(d[i])); }
-    await js(`document.querySelectorAll('#text, #copyright').forEach((e) => { e.style.opacity = ''; }); 1`);
-    L.sort((a, b) => a - b); const c = [1, 3, 5].map((i) => parseInt(s.color.slice(i, i + 2), 16)), w = 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
-    const worst = w > 0.4 ? L[Math.floor(L.length * 0.97)] : L[Math.floor(L.length * 0.03)], contrast = (Math.max(w, worst) + 0.05) / (Math.min(w, worst) + 0.05);
+    L.sort((a, b) => a - b); const worst = w > 0.4 ? L[Math.floor(L.length * 0.97)] : L[Math.floor(L.length * 0.03)];
+    contrast = Math.min(contrast, (Math.max(w, worst) + 0.05) / (Math.min(w, worst) + 0.05));
+    }
+    await js(`window.__shift = 0; document.querySelectorAll('#text, #copyright').forEach((e) => { e.style.opacity = ''; }); 1`);
     const notes = []; if (contrast < 4.5) notes.push(`contrast ${contrast.toFixed(1)}`); if (box.l < 90 || box.r > 1830 || box.t < 50 || box.b > 1032) notes.push('outside the safe area'); if (box.b > box.copy) notes.push('runs into the copyright line');
     if (notes.length) bad++;
     console.log(notes.length ? 'FAIL' : 'ok  ', t.name.padEnd(24), `contrast ${contrast.toFixed(1)}  ${Math.round(box.px)}px`, notes.join('; '));
