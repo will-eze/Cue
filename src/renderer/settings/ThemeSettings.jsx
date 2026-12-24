@@ -14,7 +14,8 @@ import {
 import MediaPickerModal from '../components/MediaPickerModal';
 import { useToast } from '../components/Toast';
 import { BackgroundBrowseModal } from './BackgroundLibrary.jsx';
-import { themeKind, filterBrowseThemes, isCuratedTheme } from '../utils/themeSort';
+import { themeKind, filterBrowseThemes, isCuratedTheme, backgroundOf } from '../utils/themeSort';
+import BackgroundFilter from '../components/BackgroundFilter';
 import { ensureThemeBg } from '../utils/ensureThemeBg';
 import { getThemeFavs, toggleThemeFav } from '../utils/themeFavorites';
 import ThemeCascadeBar from '../components/ThemeCascadeBar';
@@ -1079,6 +1080,7 @@ export default function ThemeSettings({ activeServiceId, onBackgroundDefaultChan
   const [services, setServices] = useState([]);
   const [editingTheme, setEditingTheme] = useState(null);
   const [showAll, setShowAll] = useState(false);
+  const [background, setBackground] = useState('all'); // the All Themes window
   const [showLegacy, setShowLegacy] = useState(false); // reveal hidden legacy (pre-Collections) built-ins
   const [allFilter, setAllFilter] = useState('all');   // "All Themes" modal: all | collections | mine | favorites | selected
   const [favs, setFavs] = useState(() => getThemeFavs());
@@ -1335,6 +1337,12 @@ export default function ThemeSettings({ activeServiceId, onBackgroundDefaultChan
     [defaultThemeId, songDefaultId, scriptureDefaultId, slideDefaultId, serviceThemeId],
   );
 
+  const inAllFilter = allFilter === 'mine' ? sortedThemes.filter((x) => !x.t.builtin)
+    : allFilter === 'collections' ? sortedThemes.filter((x) => x.t.builtin)
+    : allFilter === 'selected' ? sortedThemes.filter((x) => activeIds.has(Number(x.t.id)))
+    : allFilter === 'favorites' ? sortedThemes.filter((x) => favs.has(Number(x.t.id)))
+    : sortedThemes;
+
   // Render the grid, dropping a full-width "Your Themes" separator before the first
   // custom theme. In-use themes are surfaced via the "Selected" filter, not extra dividers.
   const renderThemeGrid = (list) => {
@@ -1557,19 +1565,16 @@ export default function ThemeSettings({ activeServiceId, onBackgroundDefaultChan
                 <span className="material-symbols-outlined text-[18px]">close</span>
               </button>
             </div>
+            <BackgroundFilter themes={inAllFilter.map((x) => x.t)} value={background} onChange={setBackground} className="px-lg py-sm border-b border-outline-variant/30 shrink-0" />
             <div className="flex-1 min-h-0 overflow-y-auto p-lg">
               {(() => {
-                const shown = allFilter === 'mine' ? sortedThemes.filter((x) => !x.t.builtin)
-                  : allFilter === 'collections' ? sortedThemes.filter((x) => x.t.builtin)
-                  : allFilter === 'selected' ? sortedThemes.filter((x) => activeIds.has(Number(x.t.id)))
-                  : allFilter === 'favorites' ? sortedThemes.filter((x) => favs.has(Number(x.t.id)))
-                  : sortedThemes;
+                const shown = background === 'all' ? inAllFilter : inAllFilter.filter((x) => backgroundOf(x.t) === background);
                 if (!shown.length) {
                   return (
                     <div className="h-full flex flex-col items-center justify-center gap-sm text-on-surface-variant/70 py-xl">
                       <span className="material-symbols-outlined text-5xl">palette</span>
                       <span className="text-label-sm font-label-sm">
-                        {allFilter === 'mine' ? 'No themes of your own yet' : allFilter === 'selected' ? 'No themes enabled yet' : 'No themes'}
+                        {inAllFilter.length ? 'No themes with this background here' : allFilter === 'mine' ? 'No themes of your own yet' : allFilter === 'selected' ? 'No themes enabled yet' : 'No themes'}
                       </span>
                     </div>
                   );

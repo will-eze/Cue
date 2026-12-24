@@ -354,6 +354,40 @@ Design with `impeccable`, then check with `avoid-ai-design`.
 
 ---
 
+## 6. Later: a motion background maker
+
+Asked for by Will on 24 December 2026, for a later build. Not started.
+
+**What Cue has now:** 24 finished designs. Each can be recoloured and its speed, size, softness, position, angle and grain changed. Shuffle
+picks a design and settings at random. What it can't do is make a shape or a movement that isn't one of the 24.
+
+**What the maker adds:** build one from parts, with the picture changing as you go.
+
+| Step | Choices |
+|---|---|
+| Shape | Waves, ribbons, circles, rays, clouds, lines, grid, or plain colour |
+| Movement | Drift, rise, turn, breathe, ripple. Direction and speed |
+| Second layer | Any shape over the first, with how strongly it shows |
+| Light | Glow, soft edge, darker edges, a clear area behind the words |
+| Colour | 2 to 5 colours. Pick them, use the theme's, or take them from a logo or photo |
+
+- **"More like this":** nine variations of what is on screen. Click one to go on from there. For most people this is the whole feature.
+- **Readable by default:** it checks white words against the brightest moment as you change things, and offers to darken it.
+- **Saved like any other background**, so it works in songs, themes, rundowns, NDI, the stream and backups with nothing new to build.
+- **Share:** export and import one as a small file.
+
+**How:** one shader with these parts switched on and off, beside the 24. The `.motion` file gets a `layers` list. `normalize()` already keeps
+old files working. No new package and no database change.
+
+**Limits to keep:** two layers at most, and the same speed test as the 24, so nobody can make one that stutters. No typing a description
+and having AI draw it: that needs the internet and a paid service.
+
+**Build order:** (1) the shader and one layer, (2) More like this, (3) second layer and light, (4) colours from a picture, export.
+
+**Ask Will first:** a page of its own, or inside Media › Motion? How much control: big friendly choices only, or every slider under More?
+
+---
+
 ## Starting the build
 
 1. Open the session in `.claude/worktrees/component-refresh`, not the main checkout. Read this file and start

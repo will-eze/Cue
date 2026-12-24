@@ -53,3 +53,14 @@ export function familyOf(theme) {
   if (!theme.builtin) return null;
   try { return JSON.parse(theme.style_json || '{}').family || null; } catch { return null; }
 }
+
+// What a theme shows behind the words, for the filter above every theme list. Its own background file comes first:
+// that is what it draws, whatever the theme was made from.
+export const BACKGROUNDS = [['motion', 'Motion graphics'], ['video', 'Video'], ['photo', 'Photo'], ['gradient', 'Gradient'], ['plain', 'Plain colour']];
+export function backgroundOf(theme) {
+  let s = {};
+  try { s = JSON.parse(theme.style_json || '{}') || {}; } catch {}
+  const file = theme.background_path || (s.bgMotion ? '.motion' : s.bgRef);
+  if (file) return /\.motion$/i.test(file) ? 'motion' : theme.background_type === 'video' || /\.(mp4|webm|mov|m4v|avi|mkv)$/i.test(file) ? 'video' : 'photo';
+  return /gradient\(/.test(s.bgCss || s.bg || '') ? 'gradient' : 'plain';
+}

@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { SlidePreview, DEFAULT_STYLE } from '../components/SongEditor';
 import { normalizeLookStyle } from '../utils/presentationThemes';
-import { sortThemes, filterBrowseThemes, isCuratedTheme, groupFamilies } from '../utils/themeSort';
+import { sortThemes, filterBrowseThemes, isCuratedTheme, groupFamilies, backgroundOf } from '../utils/themeSort';
+import BackgroundFilter from '../components/BackgroundFilter';
 import { ensureThemeBg } from '../utils/ensureThemeBg';
 import { getThemeFavs, toggleThemeFav } from '../utils/themeFavorites';
 import { themeSearchText } from '../utils/themeSearch';
@@ -69,6 +70,7 @@ export default function LibraryThemesTab({ activeServiceId, onThemesChanged, onA
   const [query, setQuery] = useState('');
   const [showLegacy, setShowLegacy] = useState(false);
   const [group, setGroup] = useState('all'); // all | collections | mine | favorites | selected
+  const [background, setBackground] = useState('all');
   const [favs, setFavs] = useState(() => getThemeFavs());
   const [defId, setDefId] = useState(null);
   const [songDef, setSongDef] = useState(null);
@@ -116,11 +118,12 @@ export default function LibraryThemesTab({ activeServiceId, onThemesChanged, onA
   }, [themes, query, showLegacy, group, defId, songDef, scrDef, slideDef, svcThemeId, activeIds, favs]);
   // Families show the version last chosen here, else one that is in use.
   const [picked, setPicked] = useState({});
-  const cards = useMemo(() => {
+  const allCards = useMemo(() => {
     const inUse = {};
     for (const e of groupFamilies(sorted)) { const v = e.family && e.versions.find((t) => activeIds.has(Number(t.id))); if (v) inUse[e.family] = v.id; }
     return groupFamilies(sorted, { ...inUse, ...picked });
   }, [sorted, picked, activeIds]);
+  const cards = useMemo(() => (background === 'all' ? allCards : allCards.filter(({ t }) => backgroundOf(t) === background)), [allCards, background]);
   const mineCount = useMemo(() => themes.filter((t) => !t.builtin).length, [themes]);
 
   const bgThumbFor = (t) => {
@@ -205,15 +208,16 @@ export default function LibraryThemesTab({ activeServiceId, onThemesChanged, onA
             {showLegacy ? 'Hide legacy' : 'Show legacy'}
           </button>
         )}
+        <BackgroundFilter themes={allCards.map(({ t }) => t)} value={background} onChange={setBackground} className="w-full" />
       </div>
       <div className="flex-1 min-h-0 overflow-y-auto p-md custom-scrollbar">
-        {sorted.length === 0 ? (
+        {cards.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center gap-sm text-on-surface-variant/80 px-lg text-center">
             <span className="material-symbols-outlined text-5xl">palette</span>
             <span className="text-label-sm font-label-sm">
-              {group === 'mine' ? 'No themes of your own yet' : group === 'selected' ? 'No themes in use yet' : group === 'favorites' ? 'No favourites yet. Choose the star on a theme.' : 'No themes'}
+              {allCards.length ? 'No themes with this background here' : group === 'mine' ? 'No themes of your own yet' : group === 'selected' ? 'No themes in use yet' : group === 'favorites' ? 'No favourites yet. Choose the star on a theme.' : 'No themes'}
             </span>
-            {group === 'mine' && (
+            {group === 'mine' && !allCards.length && (
               <p className="text-body-sm text-on-surface-variant/80 max-w-xs mt-xs">Make one in Settings › Themes</p>
             )}
           </div>

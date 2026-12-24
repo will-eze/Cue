@@ -570,6 +570,8 @@ src/
 │       ├── themeSort.js          themeKind(theme) + sortThemes(list): Collection → media → gradient → custom ordering.
 │       │                         v34: isCuratedTheme / filterBrowseThemes gate the gallery to Collections + user themes
 │       │                         (legacy built-ins hidden behind "Show legacy"; current selection kept via keepIds).
+│       │                         backgroundOf(theme): motion | video | photo | gradient | plain, for components/BackgroundFilter
+│       │                         above the Library, Settings and picker lists.
 │       ├── themeStyle.js         mergeSlideStyle(sectionStyle, themeStyle) — the shared live-theme merge rule (§9): a baked
 │       │                         BASE style wins, but an inline-only/null section inherits the theme with its runs on top.
 │       │                         Used by OperatorView buildPayload + the monitors.

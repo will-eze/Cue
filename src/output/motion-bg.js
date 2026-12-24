@@ -5,11 +5,13 @@
 // - A background is a small settings file in the media library: {design, colors, speed, scale, x, y, angle,
 //   softness, darkness, grain}. normalize() fills in what's missing, so old files keep working.
 // - Every window works out its picture from the clock, so screens stay in step without talking to each other.
-// - One hidden WebGL canvas per window draws them all, at 960x540 and 30 times a second. Each place that shows one
-//   is a plain canvas that takes a copy. (A page may only have about 16 WebGL canvases; the gallery shows 24.)
+// - One hidden WebGL canvas per window draws them all, 30 times a second. Each place that shows one is a plain
+//   canvas that takes a copy. (A page may only have about 16 WebGL canvases; the gallery shows 24.)
+// - Drawn at the real size of the place it shows, up to 1920x1080. A graphics chip that can't keep up gets fewer
+//   pixels, not fewer frames.
 // - No usable graphics chip: a still gradient in the same colours, never a black screen.
 (function () {
-  const W = 960, H = 540, FPS = 30;
+  const W = 1920, FPS = 30;
   const LOOP = 3600; // seconds. The clock wraps here, with a slow fade: bigger numbers make shaders stutter
   const HEAD = `#version 300 es
 precision highp float;
@@ -48,7 +50,7 @@ void main() { vec2 p = (gl_FragCoord.xy - .5 * u_resolution) / u_resolution.y; f
       vec3 c = ramp(.92 - y * 1.05) * mix(.5, .72, smoothstep(.75, -.1, y)); float sun = exp(-length((q - vec2(0., -.5)) * vec2(.7, 1.5)) * (4.2 - u_soft)); c += col(u_colorsCount - 1.) * sun * (.34 + .06 * sin(t * .25)); fragColor.rgb = c; }`,
     bokeh: `void main_(vec2 p, vec2 q, float t) { vec3 c = col(0.) * (.8 + .5 * fbm(q * 1.4 + t * .02));
       for (float i = 0.; i < 34.; i++) { float d = .35 + .65 * hash(i + .3); vec2 at = vec2(fract(hash(i) + t * .012 * d * (hash(i + 9.) - .5) * 2.) * 2.3 - 1.15, fract(hash(i + 4.) + t * .014 * d) * 1.5 - .75);
-        float r = .04 + .13 * hash(i + 7.) * d, l = length(q - at), e = .004 + .05 * u_soft; float disc = smoothstep(r + e, r - e, l) * (.62 + .38 * smoothstep(r * .5, r, l)); float away = .55 + .45 * smoothstep(.1, .5, length(at * vec2(.7, 1.)));
+        float r = .04 + .13 * hash(i + 7.) * d, l = length(q - at), e = .004 + .05 * u_soft; if (l > r + e) continue; float disc = smoothstep(r + e, r - e, l) * (.62 + .38 * smoothstep(r * .5, r, l)); float away = .55 + .45 * smoothstep(.1, .5, length(at * vec2(.7, 1.)));
         c += col(1. + mod(i, max(u_colorsCount - 1., 1.))) * disc * (.2 + .24 * hash(i + 2.)) * (.7 + .3 * sin(t * .35 * d + i)) * away; } fragColor.rgb = c; }`,
     candle: `void main_(vec2 p, vec2 q, float t) { vec3 c = col(0.) * .9;
       for (float i = 0.; i < 7.; i++) { float s = .55 + .6 * hash(i + 3.); vec2 at = vec2((i - 3.) * .31 + .16 * (hash(i) - .5), -.36 + .2 * hash(i + 5.)); float f = .84 + .16 * noise(vec2(t * .9 * s + i * 11., i));
@@ -71,7 +73,7 @@ void main() { vec2 p = (gl_FragCoord.xy - .5 * u_resolution) / u_resolution.y; f
       fragColor.rgb = c; }`,
   };
 
-  // The designs. `at` = the look at softness .5; map(s) = the shader's own settings from the operator's.
+  // The designs. map(s) = the shader's own settings from the operator's.
   const mix = (a, b, k) => a + (b - a) * k;
   const DESIGNS = [
     { id: 'soft-mesh', name: 'Soft mesh', group: 'Soft colour', shader: 'mesh-gradient', rate: 0.35, colors: [['#0b1d3a', '#1f5f8b', '#0f3d3e', '#7a3e6d'], ['#2b0f1c', '#8a2d3b', '#c2713b', '#3a1530'], ['#0d2b26', '#1f6b57', '#7fae6a', '#123a4a'], ['#101316', '#343b43', '#5a646e', '#1d2226']], map: (s) => ({ u_distortion: mix(1, 0.6, s.softness), u_swirl: 0.25, u_grainMixer: 0, u_grainOverlay: 0 }) },
@@ -102,7 +104,7 @@ void main() { vec2 p = (gl_FragCoord.xy - .5 * u_resolution) / u_resolution.y; f
   const byId = new Map(DESIGNS.map((d) => [d.id, d]));
 
   // ── Settings ────────────────────────────────────────────────────────────────
-  const LIMITS = { speed: [0, 3, 1], scale: [0.4, 3, 1], x: [-1, 1, 0], y: [-1, 1, 0], angle: [-180, 180, 0], softness: [0, 1, 0.5], darkness: [0, 0.9, 0.15], grain: [0, 1, 0] };
+  const LIMITS = { speed: [0, 3, 1], scale: [0.4, 3, 1], x: [-1, 1, 0], y: [-1, 1, 0], angle: [-180, 180, 0], softness: [0, 1, 0.25], darkness: [0, 0.9, 0.15], grain: [0, 1, 0] };
   function normalize(s) {
     s = s && typeof s === 'object' ? s : {};
     const d = byId.get(s.design) || DESIGNS[0], out = { design: d.id };
@@ -137,13 +139,17 @@ void main() { vec2 p = (gl_FragCoord.xy - .5 * u_resolution) / u_resolution.y; f
     for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
     for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR);
   }
+  // Added to the end of every design: darkness, then noise smaller than one step of colour. Without the noise, slow
+  // dark fades show as contour lines on a big screen. Both have to happen before the colour is rounded.
+  const finish = (src) => src.replace(/void main\(/, 'uniform float u_dark;\n$&').replace(/fragColor = vec4\(color, opacity\);\s*}\s*$|fragColor\.a = 1\.; }/, (end) => end.replace(/}\s*$/, `
+  fragColor.rgb = fragColor.rgb * (1. - u_dark) + (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) / 255.; }`));
   function program(d) {
     const key = d.own || d.shader;
     if (programs.has(key)) return programs.get(key);
     const shader = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`${key}: ${gl.getShaderInfoLog(s)}`); return s; };
     const p = gl.createProgram();
     gl.attachShader(p, shader(gl.VERTEX_SHADER, d.own ? '#version 300 es\nin vec4 a_position; void main() { gl_Position = a_position; }' : window.CuePaperShaders.vertex));
-    gl.attachShader(p, shader(gl.FRAGMENT_SHADER, d.own ? HEAD + OWN[d.own] : window.CuePaperShaders.fragment[d.shader]));
+    gl.attachShader(p, shader(gl.FRAGMENT_SHADER, finish(d.own ? HEAD + OWN[d.own] : window.CuePaperShaders.fragment[d.shader])));
     gl.bindAttribLocation(p, 0, 'a_position');
     gl.linkProgram(p);
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
@@ -163,9 +169,9 @@ void main() { vec2 p = (gl_FragCoord.xy - .5 * u_resolution) / u_resolution.y; f
   // One frame of settings `s` at `seconds`, w x h, onto the hidden canvas.
   function frame(s, seconds, w, h) {
     const d = byId.get(s.design), { p, at } = program(d), c = s.colors.map(rgb), t = seconds * s.speed * d.rate;
-    if (sheet.width !== w || sheet.height !== h) { sheet.width = w; sheet.height = h; }
+    if (sheet.width < w || sheet.height < h) { sheet.width = Math.max(sheet.width, w); sheet.height = Math.max(sheet.height, h); } // only grows: resizing it for every place is slow
     gl.viewport(0, 0, w, h); gl.useProgram(p);
-    const base = { u_time: t, u_resolution: [w, h] };
+    const base = { u_time: t, u_resolution: [w, h], u_dark: s.darkness };
     if (d.own) set(at, { ...base, u_colors: c.concat([c[0], c[0], c[0]]).slice(0, 4), u_colorsCount: c.length, u_scale: s.scale, u_rotation: s.angle, u_shift: [s.x, -s.y], u_soft: s.softness });
     else {
       const front = d.back === 0 ? c.slice(1) : c;
@@ -186,20 +192,38 @@ void main() { vec2 p = (gl_FragCoord.xy - .5 * u_resolution) / u_resolution.y; f
   function paint(pen, s, w, h, now = Date.now()) {
     if (!start() || gl.isContextLost()) return false;
     const t = (now / 1000) % LOOP;
-    frame(s, t, w, h); pen.globalAlpha = 1; pen.drawImage(sheet, 0, 0);
-    if (LOOP - t < 4) { frame(s, t - LOOP, w, h); pen.globalAlpha = 1 - (LOOP - t) / 4; pen.drawImage(sheet, 0, 0); pen.globalAlpha = 1; }
+    const copy = () => pen.drawImage(sheet, 0, sheet.height - h, w, h, 0, 0, w, h);
+    frame(s, t, w, h); pen.globalAlpha = 1; copy();
+    if (LOOP - t < 4) { frame(s, t - LOOP, w, h); pen.globalAlpha = 1 - (LOOP - t) / 4; copy(); pen.globalAlpha = 1; }
     if (s.grain > 0) grain(pen, s.grain, w, h);
-    if (s.darkness > 0) { pen.fillStyle = `rgba(0,0,0,${s.darkness})`; pen.fillRect(0, 0, w, h); }
     return true;
   }
 
   // ── Showing one ─────────────────────────────────────────────────────────────
   const shown = new Set();
-  let timer = null;
-  function tick() { const now = Date.now(); for (const m of shown) m.draw(now); }
-  // Fills `host` with the background. still: one frame, redrawn only when its settings change.
-  function mount(host, settings, { still: frozen = false, width = W, height = H, fps = FPS } = {}) {
-    const c = document.createElement('canvas'); c.width = width; c.height = height;
+  let timer = null, detail = 1, fence = null, late = 0;
+  function tick() {
+    const now = Date.now();
+    // Has the chip finished the last frame? If it is late for most of two seconds, everything is drawn smaller, down
+    // to 960 wide. It stays that way until the window opens again, so the picture never keeps changing.
+    if (gl && fence) {
+      late = Math.max(0, late + (gl.getSyncParameter(fence, gl.SYNC_STATUS) === gl.SIGNALED ? -1 : 1));
+      gl.deleteSync(fence); fence = null;
+      if (late > 40 && detail > 0.5) { late = 0; detail = detail > 0.7 ? 0.67 : 0.5; console.warn(`[cue-motion] drawing at ${detail} size to keep up`); for (const m of shown) m.fit(); }
+    }
+    for (const m of shown) m.draw(now);
+    if (gl && !gl.isContextLost()) { fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); }
+  }
+  // Fills `host` with the background. still: one frame, redrawn only when its settings change. width: a fixed size,
+  // for grids. Otherwise it is as sharp as the place it shows.
+  function mount(host, settings, { still: frozen = false, width: fixed = 0, fps = FPS } = {}) {
+    const c = document.createElement('canvas'); let width, height;
+    const size = () => {
+      const real = Math.max(host.clientWidth, host.clientHeight * 16 / 9) * devicePixelRatio;
+      const w = fixed || Math.min(W, Math.ceil((real || W) / 160) * 160) * detail;
+      const was = width; width = Math.round(w); height = Math.round(w * 9 / 16); return was !== width;
+    };
+    size(); c.width = width; c.height = height;
     c.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block';
     host.append(c);
     const pen = c.getContext('2d', { alpha: false });
@@ -209,13 +233,16 @@ void main() { vec2 p = (gl_FragCoord.xy - .5 * u_resolution) / u_resolution.y; f
         if (!c.isConnected) { if (last) m.destroy(); return; } // its page part was cleared
         if (now - last < 1000 / fps - 8) return;
         last = now;
+        if (!c.width) { c.width = width; c.height = height; } // the chip may be back
         try { if (paint(pen, s, width, height, now)) { broken = false; return; } } catch (e) { if (!broken) console.error('[cue-motion]', e.message); }
-        if (!broken) { broken = true; c.style.background = still(s); pen.clearRect(0, 0, width, height); c.width = 0; }
+        broken = true; c.style.background = still(s); c.width = 0;
       },
+      fit() { if (!broken && size()) { c.width = width; c.height = height; last = 0; m.draw(Date.now()); } },
       update(next) { s = normalize(next); last = 0; if (frozen) m.draw(Date.now()); },
       redraw() { last = 0; if (c.isConnected) m.draw(Date.now()); frozenOnes.delete(m); },
-      destroy() { frozenOnes.delete(m); shown.delete(m); if (!shown.size) { clearInterval(timer); timer = null; } c.remove(); },
+      destroy() { grows?.disconnect(); frozenOnes.delete(m); shown.delete(m); if (!shown.size) { clearInterval(timer); timer = null; } c.remove(); },
     };
+    const grows = fixed ? null : new ResizeObserver(() => m.fit()); grows?.observe(host);
     m.draw(Date.now());
     if (frozen && !grit) frozenOnes.add(m);
     if (!frozen) { shown.add(m); timer ??= setInterval(tick, 1000 / FPS); }

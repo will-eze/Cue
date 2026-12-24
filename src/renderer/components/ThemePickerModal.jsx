@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom';
 import { SlidePreview, DEFAULT_STYLE } from './SongEditor';
 import { useModalGuard } from '../utils/modalGuard';
 import { useFocusTrap } from '../utils/useFocusTrap';
-import { sortThemes, filterBrowseThemes, isCuratedTheme } from '../utils/themeSort';
+import { sortThemes, filterBrowseThemes, isCuratedTheme, backgroundOf } from '../utils/themeSort';
+import BackgroundFilter from './BackgroundFilter';
 import { normalizeLookStyle } from '../utils/presentationThemes';
 import { themeSearchText } from '../utils/themeSearch';
 import LazyVisible from './LazyVisible';
@@ -75,7 +76,8 @@ export default function ThemePickerModal({ onPick, onClose, category = 'song', c
   // Legacy built-ins are hidden by default (presentation decks keep theirs — they carry
   // layouts Collections don't). The current selection is always kept so it still shows.
   const hasLegacy = useMemo(() => themes.some((t) => t.builtin && !isCuratedTheme(t)), [themes]);
-  const sorted = useMemo(() => {
+  const [background, setBackground] = useState('all');
+  const listed = useMemo(() => {
     const q = query.trim().toLowerCase();
     let list = q ? themes.filter((t) => themeSearchText(t).includes(q)) : themes;
     list = filterBrowseThemes(list, { showLegacy: showLegacy || category === 'presentation', keepIds: [currentId] });
@@ -83,6 +85,7 @@ export default function ThemePickerModal({ onPick, onClose, category = 'song', c
     else if (group === 'collections') list = list.filter((t) => t.builtin);
     return sortThemes(list);
   }, [themes, query, showLegacy, group, category, currentId]);
+  const sorted = background === 'all' ? listed : listed.filter(({ t }) => backgroundOf(t) === background);
   const mineCount = useMemo(() => themes.filter((t) => !t.builtin).length, [themes]);
 
   const bgThumbFor = (theme) => {
@@ -145,6 +148,7 @@ export default function ThemePickerModal({ onPick, onClose, category = 'song', c
             <span className="material-symbols-outlined text-[18px]">close</span>
           </button>
         </div>
+        <BackgroundFilter themes={listed.map(({ t }) => t)} value={background} onChange={setBackground} className="px-lg py-sm border-b border-outline-variant/30 shrink-0" />
         <div className="flex-1 min-h-0 overflow-y-auto p-lg">
           {sorted.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center gap-sm text-on-surface-variant/70">
