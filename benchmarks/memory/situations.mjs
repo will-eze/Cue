@@ -9,8 +9,9 @@ import { fileURLToPath } from 'node:url';
 export const useTheme = (n) => `for (const detail of [1, 2]) document.querySelectorAll('[data-theme-id]')[${n}]?.dispatchEvent(new MouseEvent('click', { bubbles: true, detail }));`;
 const row = (n) => `document.querySelectorAll('[data-item-id]')[${n}]`;
 export const ROW = { song: 0, songVideo: 1, songVideo4k: 2, photo1080: 3, photo4k: 4, photo24mp: 5, photo96mp: 6, video1080: 7, video4k: 8 };
-export const preview = (cue, k) => cue.do(`${row(ROW[k])}.click();`);
-export const live = (cue, k) => cue.do(`${row(ROW[k])}.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); await wait(400); const s = await window.cue.output.getState(); if (s.displayMode !== 'content') throw new Error('nothing went live: ' + s.displayMode);`);
+const drawn = (n) => `for (let i = 0; i < 100 && !${row(n)}; i++) await wait(100);`; // a busy computer takes a moment to draw the rundown
+export const preview = (cue, k) => cue.do(`${drawn(ROW[k])} ${row(ROW[k])}.click();`);
+export const live = (cue, k) => cue.do(`${drawn(ROW[k])} ${row(ROW[k])}.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); await wait(400); const s = await window.cue.output.getState(); if (s.displayMode !== 'content') throw new Error('nothing went live: ' + s.displayMode);`);
 export const screen = (cue, n, template = 'fullscreen') => cue.do(`
   const s = (await window.cue.output.screens.list()).find((x) => x.label === 'Bench ${n}');
   const c = await window.cue.output.channels.create({ name: '${template} ${n}', type: 'screen', template: '${template}' });

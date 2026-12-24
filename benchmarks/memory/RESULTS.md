@@ -19,14 +19,16 @@ runs each, middle value. "After" is v37.3.1 on the Mac, one or two runs, and v37
 | NDI with video, nobody watching | 68 | 19 | Draws once a second until someone connects |
 | Stream tab open, not streaming | 43 | 28 | Draws as often as its preview shows, 10 a second. Full rate on Go Live |
 
-## Since v37.7.0 (Mac, one run each)
+## Since v37.7.0 (one run each)
 
 | What | Without | With | What changed |
 |---|---|---|---|
 | 4K video background, two full HD screens | 1,560 | 719 | Screens and the operator play a full HD copy, made once while nothing is live (62 s for a 60 s clip) |
 | The photo after it, 5 s later | 906 | 565 | The same |
+| Windows: the 4K background, two screens | 1,643 | 1,049 | The same. Processor 57% to 45% of a core |
 
-The copy scores 0.994 of 1 against the original scaled to full HD (SSIM). Preview is a still picture. Not measured on Windows.
+The copy scores 0.994 of 1 against the original scaled to full HD (SSIM). Preview is a still picture. GO to a video's first frame: 0.04 to 0.22 s on the Mac,
+0.06 to 0.38 s on Windows, also while a copy is being made (`go-check.mjs`).
 
 ## Windows, before and after
 

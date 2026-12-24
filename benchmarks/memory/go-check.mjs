@@ -3,7 +3,7 @@ import fs from 'node:fs'; import path from 'node:path'; import { execSync } from
 import { start, wait } from './run.mjs'; import { live, screen, ROW } from './situations.mjs';
 let bad = 0; const ok = (n, v) => { if (!v) bad++; console.log(v ? 'ok    ' : 'FAILED', n); };
 const thumbs = path.join(process.env.CUE_BENCH, 'library', 'thumbnails'), files = (ext) => (fs.existsSync(thumbs) ? fs.readdirSync(thumbs) : []).filter((f) => f.endsWith(`-1920x1080.${ext}`)); // the notes live with the thumbnails
-const making = () => { try { return execSync('pgrep -f "force_original_aspect_ratio=increase"', { encoding: 'utf8' }).trim() !== ''; } catch { return false; } };
+const making = () => { try { return (process.platform === 'win32' ? /ffmpeg/i.test(execSync('tasklist /fi "imagename eq ffmpeg.exe"', { encoding: 'utf8' })) : execSync('pgrep -f "force_original_aspect_ratio=increase"', { encoding: 'utf8' }).trim() !== ''); } catch { return false; } };
 const until = async (f, ms) => { const t = Date.now(); while (!f() && Date.now() - t < ms) await wait(100); return f(); };
 const onScreen = async (expression) => {
   const t = (await (await fetch('http://127.0.0.1:9391/json')).json()).find((x) => x.url.includes('fullscreen.html')), ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((r) => { ws.onopen = r; });

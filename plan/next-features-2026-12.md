@@ -392,6 +392,15 @@ and having AI draw it: that needs the internet and a paid service.
 
 ---
 
+## 7. Song finder: a new source
+
+Since the afternoon of 24 December 2026 Genius answers every search with an "are you a human" page, from the Mac and the laptop. Don't try to get past
+it. LRCLIB (lrclib.net) is open to apps, needs no key, and found all four songs tried (Amazing Grace, Way Maker, Goodness of God, Oceans).
+Its words have blank lines but no Verse or Chorus labels, and some entries have no blank lines at all: `src/shared/lyrics-parse.js` already splits
+on blank lines. Several copies of a song come back, so rank by artist and by how the words are laid out. Pasting a page link still works for other sites.
+
+---
+
 ## Starting the build
 
 1. Open the session in `.claude/worktrees/component-refresh`, not the main checkout. Read this file and start
