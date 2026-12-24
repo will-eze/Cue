@@ -15,6 +15,9 @@ export function mediaUrl(absPath) {
   return 'cue-media://localhost' + encoded;
 }
 
+/** A video for the operator's monitors: a 4K clip comes as its full HD copy when there is one (main/video-fit.js). */
+export const videoUrl = (absPath) => (absPath ? mediaUrl(absPath) + '?fit=1920x1080' : null);
+
 /** A picture for the operator's monitors and previews: a big photo comes as a 1080p copy (main/media-fit.js). */
 export const pictureUrl = (absPath) => (absPath ? mediaUrl(absPath) + '?fit=1920x1080' : null);
 

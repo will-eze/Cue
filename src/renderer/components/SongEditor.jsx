@@ -10,7 +10,7 @@ import ThemePickerModal from './ThemePickerModal';
 import UndoRedoButtons from './UndoRedoButtons';
 import useEditHistory, { useUndoRedoKeys } from '../utils/useEditHistory';
 import { useToast } from './Toast';
-import { mediaUrl } from '../utils/mediaUrl';
+import { mediaUrl, videoUrl } from '../utils/mediaUrl';
 import { sectionOrdinals, sectionLabels, SLIDE_BREAK, maxLinesOf } from '../utils/sectionLabels';
 import { parseLyrics, parseHeaderLine, singerNamesIn, cleanSectionText } from '../../shared/lyrics-parse.js';
 import { sectionChipClass } from '../utils/lyricsClipboard';
@@ -438,7 +438,7 @@ const TB_SNAP_TARGETS = buildSnapTargets({ contentBox: CONTENT_BOX });
 
 // A muted looping background <video> that honours a playback `speed` (theme
 // bgSpeed, default 1× = normal). Mirrors output/fullscreen.js so previews match.
-// Two monitors often show the same clip (Preview follows Live), and each <video> has its own decoder: about 100 MB
+// The editor and Live often show the same clip, and each <video> has its own decoder: about 100 MB
 // at 1080p. So the first one plays it and the others draw its frames, until it goes and one of them takes over.
 const playing = new Map(); // src + speed -> the <video> playing it
 const waiting = new Set(); // the others: called when a player goes
@@ -625,7 +625,7 @@ export function SlidePreview({ text, runs, style, backgroundPath, copyright, cop
           {backgroundPath ? (
             <div style={{ position: 'absolute', inset: 0, zIndex: 0 }}>
               {/\.(mp4|webm|mov)$/i.test(backgroundPath)
-                ? <BgVideo src={mediaUrl(backgroundPath)} speed={style?.bgSpeed} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                ? <BgVideo src={videoUrl(backgroundPath)} speed={style?.bgSpeed} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                 : <Picture path={backgroundPath} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
             </div>
           ) : style?.bgMotion ? (

@@ -209,6 +209,10 @@ its table gives, not this one.
 | Settings, Stream, editors and importers load with the app | Load on first use | None |
 | Speech and PDF readers after use | Release after a minute idle, as the sheet music reader does | A short wait next time |
 
+**Built 24 December 2026 (v37.7.0), as Will decided:** for everyone, a still Preview, the normal speech model and full HD copies of 4K clips. Lighter mode
+only picks the smaller speech model. The pop-up shows only while scripture detection is using the larger one, since nothing else would change.
+Dropped-frame triggers and naming other apps were left out. The text below is the original plan.
+
 **Lighter mode** is one switch in Settings, off until the operator turns it on. It turns on the rows that
 lose something together: still Preview, small speech model, motion backgrounds at lower detail. The rows
 that lose nothing apply to everyone.

@@ -116,9 +116,16 @@ export default function ScriptureDetectionSettings() {
           )}
         </Row>
 
+        <Row label="Lighter mode">
+          <div className="flex items-center gap-md">
+            <p className="text-body-sm text-on-surface-variant">Uses a smaller speech model to save memory. It misses more verses.</p>
+            <Toggle on={!!cfg.lighter} disabled={busy} onClick={() => apply({ lighter: !cfg.lighter })} />
+          </div>
+        </Row>
+
         <Row label="CPU Model">
           <div className="flex items-center gap-sm">
-            <select value={cfg.asrModel} onChange={(e) => apply({ asrModel: e.target.value })} className={SELECT}>
+            <select value={cfg.lighter ? ready.asr?.modelName : cfg.asrModel} disabled={!!cfg.lighter} title={cfg.lighter ? 'Set by Lighter mode' : undefined} onChange={(e) => apply({ asrModel: e.target.value })} className={SELECT}>
               {MODELS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
             </select>
             <StatusChip ok={ready.asr?.model} okText="Ready" pendingText="Download" onClick={downloadAsr} disabled={busy} />

@@ -3,6 +3,9 @@ import '../../output/motion-shaders.js';
 import '../../output/motion-bg.js';
 import { mediaUrl, pictureUrl } from '../utils/mediaUrl';
 
+const VIDEO = /\.(mp4|webm|mov|m4v|avi|mkv)$/i;
+const stills = new Map(); // clip -> its picture, a small JPEG
+
 export const isMotion = (path) => window.CueMotion.isMotion(path);
 
 // A motion background from its settings, drawn by the same code as the screens. still: one frame (grids).
@@ -30,9 +33,40 @@ export function useMotionFile(path) {
   return settings;
 }
 
-// Any still-picture file on a monitor or preview: a photo, or a motion background.
+// One picture from a clip, a second in (many start on black). A playing video keeps a decoder, about 100 MB at 1080p.
+function grab(path) {
+  return new Promise((done, fail) => {
+    const v = document.createElement('video');
+    const end = (f, x) => { v.onseeked = v.onerror = v.onloadedmetadata = null; v.removeAttribute('src'); v.load(); f(x); };
+    v.muted = true; v.crossOrigin = 'anonymous'; v.preload = 'auto';
+    v.onerror = () => end(fail, v.error);
+    v.onloadedmetadata = () => {
+      window.cue.media.sawVideo(path, v.videoWidth, v.videoHeight).catch(() => {});
+      v.currentTime = Math.min(1, (v.duration || 0) / 2) || 0;
+    };
+    v.onseeked = () => {
+      const c = document.createElement('canvas'); c.width = Math.min(960, v.videoWidth); c.height = Math.round((c.width * v.videoHeight) / v.videoWidth);
+      try { c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); end(done, c.toDataURL('image/jpeg', 0.85)); } catch (e) { end(fail, e); }
+    };
+    v.src = mediaUrl(path);
+  });
+}
+
+function VideoStill({ path, style, className, alt }) {
+  const [src, setSrc] = useState(() => stills.get(path) || null);
+  useEffect(() => {
+    let on = true;
+    if (!stills.has(path)) setSrc(null);
+    (stills.has(path) ? Promise.resolve(stills.get(path)) : grab(path)).then((s) => { stills.set(path, s); if (on) setSrc(s); }).catch(() => {});
+    return () => { on = false; };
+  }, [path]);
+  return src ? <img src={src} style={style} className={className} alt={alt} /> : <div style={style} className={className} />;
+}
+
+// Any still-picture file on a monitor or preview: a photo, a motion background, or one frame of a video.
 export default function Picture({ path, style, className, alt = '', still = false, width, fps = 30, onError }) {
   const settings = useMotionFile(path);
+  if (VIDEO.test(path)) return <VideoStill path={path} style={style} className={className} alt={alt} />;
   if (!isMotion(path)) return <img src={pictureUrl(path)} style={style} className={className} alt={alt} onError={onError} />;
   return settings ? <Motion settings={settings} still={still} width={width} fps={fps} style={style} className={className} /> : <div style={style} className={className} />;
 }

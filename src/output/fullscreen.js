@@ -39,6 +39,12 @@ function pictureUrl(p) {
   return pathToUrl(p) + (k && !window.CUE_MEDIA_BASE ? `?fit=${Math.round(1920 * k)}x${Math.round(1080 * k)}` : '');
 }
 
+// A video for this screen: up to full HD, a 4K clip comes as a full HD copy when there is one (main/video-fit.js).
+function videoUrl(p) {
+  const hd = innerWidth * devicePixelRatio <= 1921 && innerHeight * devicePixelRatio <= 1081;
+  return pathToUrl(p) + (hd && !window.CUE_MEDIA_BASE ? '?fit=1920x1080' : '');
+}
+
 function esc(str) {
   return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
@@ -503,7 +509,7 @@ function setBackground(path, bgCss) {
   destroyBgController();
   bg.style.background = '';
   if (path) {
-    const url = pathToUrl(path);
+    const url = videoUrl(path);
     const ext = path.split('.').pop().toLowerCase();
     bg.innerHTML = '';
     if (['mp4','webm','mov','avi','m4v','mkv'].includes(ext)) {
@@ -554,7 +560,7 @@ function setForegroundMedia(media, transport) {
   _bgFallbackCss = '';
   bg.innerHTML = '';
   if (!media || !media.path) return;
-  const url = pathToUrl(media.path);
+  const url = media.type === 'video' ? videoUrl(media.path) : pathToUrl(media.path);
 
   if (CueMotion.isMotion(media.path)) { _bgController = showMotion(bg, media.path); return; }
   if (media.type === 'image') {
@@ -839,7 +845,7 @@ function elementHtml(el) {
   if (el.type === 'text') {
     inner = `<div class="cue-el-text" data-base="${Number(el.style && el.style.fontSize) || 48}" style="${textInnerCss(el.style)}"><div style="width:100%">${renderTextContent(el.text || '', el.style && el.style.runs, el.style, Number(el.style && el.style.fontSize) || 48)}</div></div>`;
   } else if (el.type === 'image' && el.path) {
-    const url = pathToUrl(el.path);
+    const url = videoUrl(el.path);
     const fit = el.fit === 'cover' ? 'cover' : 'contain';
     const isVideo = el.mediaType === 'video' || ['mp4','webm','mov','avi','m4v','mkv'].includes((String(el.path).split('.').pop() || '').toLowerCase());
     inner = CueMotion.isMotion(el.path) ? `<div data-motion="${esc(el.path)}" style="position:absolute;inset:0;overflow:hidden"></div>` : isVideo

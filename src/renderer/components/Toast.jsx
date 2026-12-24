@@ -6,7 +6,7 @@ import React, { createContext, useContext, useState, useCallback, useRef } from 
 //   const toast = useToast();
 //   toast.success('Saved');                       // green
 //   toast.error('Import failed');                 // red
-//   toast.show({ message, kind, duration, action: { label, onClick } });
+//   toast.show({ message, kind, duration, action: { label, onClick }, dismissLabel }); // dismissLabel: words instead of the X
 // `action` renders a button (e.g. Undo); clicking it runs onClick then dismisses.
 // duration 0 = sticky (caller dismisses). Returns an id for manual dismiss.
 // `kind: 'pending'` renders an animated spinner (for in-flight work).
@@ -57,7 +57,7 @@ export function ToastProvider({ children }) {
     const id = ++_id;
     // An Undo stays long enough to notice the slip and reach for it.
     const duration = o.action?.label === 'Undo' ? Math.max(o.duration ?? 0, 10000) : (o.duration ?? defaultDuration(o.kind));
-    setToasts((list) => [...list, { id, message: o.message, kind: o.kind || 'info', action: o.action || null }]);
+    setToasts((list) => [...list, { id, message: o.message, kind: o.kind || 'info', action: o.action || null, dismissLabel: o.dismissLabel }]);
     if (duration > 0) {
       durations.current.set(id, duration);
       timers.current.set(id, setTimeout(() => dismiss(id), duration));
@@ -195,14 +195,14 @@ function ToastRow({ toast, onDismiss, onHold, onRelease }) {
           {toast.action.label}
         </button>
       )}
-      <button
+      {toast.dismissLabel ? <button onClick={onDismiss} className="btn btn-xs btn-ghost shrink-0">{toast.dismissLabel}</button> : <button
         onClick={onDismiss}
         className="btn-icon btn-icon-sm ml-xs"
         aria-label="Dismiss notification"
         title="Dismiss"
       >
         <span className="material-symbols-outlined text-[16px]">close</span>
-      </button>
+      </button>}
     </div>
   );
 }

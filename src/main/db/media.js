@@ -20,7 +20,7 @@ export function getThumbnailDir() {
 }
 
 export function thumbCachePath(srcPath) {
-  const hash = crypto.createHash('sha1').update(srcPath).digest('hex');
+  const hash = crypto.createHash('sha1').update(path.normalize(srcPath)).digest('hex'); // Windows: a path from a URL has / where the library has \
   return path.join(getThumbnailDir(), hash + '.jpg');
 }
 
@@ -135,6 +135,8 @@ export function saveMotion({ id = null, name, settings } = {}) {
   }
   return getById(Number(db.prepare("INSERT INTO media_assets (filename, path, type, size_bytes) VALUES (?,?,'image',?)").run(title, file, text.length).lastInsertRowid));
 }
+
+export const has = (p) => !!getDb().prepare('SELECT 1 FROM media_assets WHERE path=?').get(String(p));
 
 export function getById(id) {
   return getDb().prepare('SELECT * FROM media_assets WHERE id=?').get(id) || null;

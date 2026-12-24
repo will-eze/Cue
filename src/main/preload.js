@@ -195,6 +195,7 @@ contextBridge.exposeInMainWorld('cue', {
   },
   media: {
     import: (filePaths) => ipcRenderer.invoke('media:import', filePaths),
+    sawVideo: (p, width, height) => ipcRenderer.invoke('media:sawVideo', p, width, height), // a 4K clip gets a full HD copy
     get: (id) => ipcRenderer.invoke('media:get', id),
     list: (folderId) => ipcRenderer.invoke('media:list', folderId),
     listAll: () => ipcRenderer.invoke('media:listAll'),
@@ -358,7 +359,7 @@ contextBridge.exposeInMainWorld('cue', {
       'remote:command',
       'menu:command',
       'youtube:status',
-      'scripture:detected', 'scripture:transcript', 'scripture:status',
+      'scripture:detected', 'scripture:transcript', 'scripture:status', 'memory:low',
       'update:progress', 'update:available',
       'packages:progress',
       'stream:status', 'output:stream-preview', 'output:stream-levels',

@@ -46,7 +46,7 @@ export function useScriptureAsr(armed, cfg) {
   const pref = cfg?.asrEngine || 'auto';
   const gpuModel = cfg?.gpuModel || 'small.en';
   const gpuModelDownloaded = !!cfg?.gpuModels?.[gpuModel];
-  const wantGpu = pref !== 'cpu' && !!gpuAdapter && gpuModelDownloaded;
+  const wantGpu = !cfg?.lighter && pref !== 'cpu' && !!gpuAdapter && gpuModelDownloaded;
 
   const teardownWorker = useCallback(() => {
     const w = workerRef.current;

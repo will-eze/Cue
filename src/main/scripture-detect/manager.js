@@ -41,6 +41,7 @@ function defaults() {
     enabled: false,
     deviceId: null,
     asrModel: whisperBin.autoModel(),
+    lighter: false, // Lighter mode: the smaller speech model. Only the operator turns it on
     // ASR backend (feature: WebGPU). 'auto' = WebGPU when a hardware GPU adapter + a
     // downloaded GPU model are present, else CPU; 'cpu'/'webgpu' force it. The engine is
     // RESOLVED in the renderer (only it can probe navigator.gpu) and passed to start().
@@ -112,6 +113,16 @@ function send(channel, payload) {
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload);
 }
 
+// The model to run. Lighter mode swaps the large one for the smaller one, once that is here: until it has downloaded,
+// a large one that is already here keeps listening. The operator's own choice stays saved.
+function speechModel() {
+  if (!cfg.lighter || cfg.asrModel !== 'small.en') return cfg.asrModel;
+  return whisperBin.modelReady('base.en') || !whisperBin.modelReady('small.en') ? 'base.en' : 'small.en';
+}
+
+// Listening with a model that Lighter mode would swap for a smaller one.
+export const lighterWouldHelp = () => !cfg.lighter && (gpuRunning || (!!asr?.isRunning() && cfg.asrModel === 'small.en'));
+
 function firstVersionId() {
   return getDb().prepare('SELECT id FROM bible_versions ORDER BY id LIMIT 1').get()?.id ?? null;
 }
@@ -119,7 +130,7 @@ function firstVersionId() {
 function readiness() {
   const vid = cfg.matchVersionId ?? firstVersionId();
   return {
-    asr: { bin: whisperBin.binReady(), model: whisperBin.modelReady(cfg.asrModel), modelName: cfg.asrModel },
+    asr: { bin: whisperBin.binReady(), model: whisperBin.modelReady(speechModel()), modelName: speechModel() },
     embed: { model: embedBin.isReady() },
     vectors: {
       versionId: vid,
@@ -151,6 +162,7 @@ export function setConfig(patch = {}) {
   settings.set(CONFIG_KEY, cfg);
   // Re-arm ASR if anything that shapes the VAD/interim loop or the model changed.
   const armChanged = patch.asrModel
+    || (patch.lighter != null && patch.lighter !== prev.lighter)
     || (patch.responsiveness && patch.responsiveness !== prev.responsiveness)
     || patch.endSilenceMs != null
     || patch.interim != null;
@@ -226,15 +238,16 @@ export function start(engine = 'cpu') {
   activeEngine = 'cpu';
   gpuRunning = false;
   if (asr?.isRunning()) return { ok: true };
+  const model = speechModel();
   const interimModel = cfg.interim?.enabled && cfg.interim.model !== 'off' ? (cfg.interim.model || 'tiny.en') : null;
-  whisperBin.retain(interimModel ? [cfg.asrModel, interimModel] : [cfg.asrModel]);
+  whisperBin.retain(interimModel ? [model, interimModel] : [model]);
   // Ensure the resident ASR pipeline is loaded. The disk marker only tells us the
   // weights are present — it does NOT mean the model is loaded in memory, which it
   // never is on a fresh app launch. Loading here (reload from cache, or download on
   // a brand-new machine) is the single robust entry point; the ASR loop below idles
   // (transcribe → null) until this resolves. Progress is surfaced as status.
   whisperBin
-    .ensureModel(cfg.asrModel, (p) => send('scripture:status', { ...getConfig(), download: { kind: 'asr', ...p } }), { intraOpNumThreads: whisperBin.commitThreads() })
+    .ensureModel(model, (p) => send('scripture:status', { ...getConfig(), download: { kind: 'asr', ...p } }), { intraOpNumThreads: whisperBin.commitThreads() })
     .then((r) => {
       if (!r?.ok) send('scripture:status', { ...getConfig(), error: r?.error || 'ASR model failed to load' });
       pushStatus(); // clears download field, reflects readiness
@@ -242,15 +255,15 @@ export function start(engine = 'cpu') {
   // Two-tier interims: keep a fast model resident for live partials alongside the
   // commit model. Provision it in the background (a different repo from asrModel);
   // until it's ready, interim decodes idle (transcribe → null) like the commit does.
-  if (interimModel && interimModel !== cfg.asrModel) {
+  if (interimModel && interimModel !== model) {
     // A small thread budget — interims run on spare CPU and must not starve the commit.
     whisperBin.ensureModel(interimModel, undefined, { intraOpNumThreads: whisperBin.interimThreads() }).then(() => pushStatus());
   }
-  dbg('start: arming VAD/ASR, model =', cfg.asrModel, 'interim =', interimModel || 'off');
+  dbg('start: arming VAD/ASR, model =', model, 'interim =', interimModel || 'off');
   warmLexicalIndex();
   audioFrames = 0; audioSamples = 0;
   asr = createAsr({
-    modelName: cfg.asrModel,
+    modelName: model,
     config: {
       endSilenceMs: cfg.endSilenceMs,
       interimEnabled: !!cfg.interim?.enabled,
@@ -264,6 +277,11 @@ export function start(engine = 'cpu') {
     onError: (e) => { dbg('ASR error:', e); send('scripture:status', { ...getConfig(), error: e }); },
   });
   asr.start();
+  if (cfg.lighter && model === 'small.en') { // the smaller model isn't here yet: fetch it, then change over
+    const mine = asr;
+    whisperBin.ensureModel('base.en', (p) => send('scripture:status', { ...getConfig(), download: { kind: 'asr', ...p } }))
+      .then((r) => { if (r?.ok && asr === mine && cfg.lighter) { stopSession(); start(); } else pushStatus(); });
+  }
   pushStatus();
   return { ok: true };
 }
@@ -442,7 +460,7 @@ function fireDetected(mode, ref, confidence, action, interim, hit) {
 
 // ── provisioning ─────────────────────────────────────────────────────────────
 export async function ensureAsrModel() {
-  const r = await whisperBin.ensureModel(cfg.asrModel, (p) => send('scripture:status', { ...getConfig(), download: { kind: 'asr', ...p } }), { intraOpNumThreads: whisperBin.commitThreads() });
+  const r = await whisperBin.ensureModel(speechModel(), (p) => send('scripture:status', { ...getConfig(), download: { kind: 'asr', ...p } }), { intraOpNumThreads: whisperBin.commitThreads() });
   pushStatus(); // clears the download field + reflects new model readiness
   return r;
 }

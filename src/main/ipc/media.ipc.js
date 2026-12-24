@@ -1,5 +1,6 @@
 import { ipcMain } from 'electron';
 import * as media from '../db/media.js';
+import { wantCopy } from '../video-fit.js';
 
 const h = (fn) => async (e, ...args) => {
   try { return await fn(e, ...args); } catch (err) { throw new Error(err.message); }
@@ -8,6 +9,7 @@ const h = (fn) => async (e, ...args) => {
 export function registerMediaIpc() {
   ipcMain.handle('media:import', h((_e, filePaths) => media.importFiles(filePaths)));
   ipcMain.handle('media:saveMotion', h((_e, m) => media.saveMotion(m)));
+  ipcMain.handle('media:sawVideo', h((_e, p, width, height) => { if (media.has(p)) wantCopy(p, width, height); }));
   ipcMain.handle('media:get', h((_e, id) => media.getById(id)));
   ipcMain.handle('media:list', h((_e, folderId) => media.list(folderId)));
   ipcMain.handle('media:listAll', h(() => media.listAll()));

@@ -70,6 +70,7 @@ const gc = vm.runInNewContext('gc');
 http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   if (url.pathname === '/heap') { res.end(v8.writeHeapSnapshot(url.searchParams.get('to'))); return; }
+  if (url.pathname === '/tell') { electron.webContents.getAllWebContents().find((w) => w.getURL().includes('index.html'))?.send(url.searchParams.get('what')); res.end(); return; } // as if main sent it
   if (url.searchParams.get('gc')) gc();
   const pages = electron.webContents.getAllWebContents().map((w) => ({
     pid: w.getOSProcessId(), role: role.get(w) || 'other', url: w.getURL().split('/').pop().slice(0, 60),

@@ -599,8 +599,8 @@ function mount(host, { synced = true } = {}) {
     clearStageVideo();
     const node = nodesOf('currentText')[0];
     if (!node) return;
-    const url = pathToUrl(mediaPath);
-    if (!url) return;
+    if (!mediaPath) return;
+    const url = pathToUrl(mediaPath) + (window.CUE_MEDIA_BASE ? '' : '?fit=1920x1080'); // a small box: the full HD copy will do
     const v = document.createElement('video');
     v.src = url;
     v.setAttribute('playsinline', '');

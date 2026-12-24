@@ -19,6 +19,15 @@ runs each, middle value. "After" is v37.3.1 on the Mac, one or two runs, and v37
 | NDI with video, nobody watching | 68 | 19 | Draws once a second until someone connects |
 | Stream tab open, not streaming | 43 | 28 | Draws as often as its preview shows, 10 a second. Full rate on Go Live |
 
+## Since v37.7.0 (Mac, one run each)
+
+| What | Without | With | What changed |
+|---|---|---|---|
+| 4K video background, two full HD screens | 1,560 | 719 | Screens and the operator play a full HD copy, made once while nothing is live (62 s for a 60 s clip) |
+| The photo after it, 5 s later | 906 | 565 | The same |
+
+The copy scores 0.994 of 1 against the original scaled to full HD (SSIM). Preview is a still picture. Not measured on Windows.
+
 ## Windows, before and after
 
 | What | Memory | Processor |
@@ -57,9 +66,8 @@ The two windows alone, without Cue: 19 MB more than an empty page for a moving g
 | What | How much | Why | Options |
 |---|---|---|---|
 | Windows, just opened | 600 to 700, against 185 on the Mac | About 340 is the graphics process, 150 the main process starting up, gone once in use. A trace accounts for only about 200 of the 340, mostly pictures and drawing buffers of 40 MB or so each. The rest is probably Intel's driver | Smaller pictures in the operator might save some. Not tried |
-| A decoder per screen | About 190 a screen at 1080p, 460 at 4K | Each window plays its own video | Motion backgrounds don't need one. Or smaller copies of 4K clips on 1080p screens |
-| Preview playing its own video | About 100 at 1080p | It shows a different clip from Live | Lighter mode: a still picture |
-| Speech models while detection is on | About 520 | The larger model is used on every Apple Silicon Mac | Lighter mode: the smaller one (78% against 90% on 60 recordings) |
+| A decoder per screen | About 190 a screen at 1080p, 460 at 4K | Each window plays its own video | Motion backgrounds don't need one. 4K clips now play as full HD copies |
+| Speech models while detection is on | About 520 | The larger model is used on every Apple Silicon Mac | Lighter mode picks the smaller one (78% against 90% on 60 recordings). Saving not measured |
 
 ## Looked at, not a problem
 

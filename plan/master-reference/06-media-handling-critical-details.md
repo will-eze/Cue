@@ -109,6 +109,9 @@ Media › Motion opens `MotionStudio.jsx`: 24 designs in five groups, 3 or 4 col
 ### Screen-sized copies of big photos
 `cue-media://localhost/<path>?fit=1920x1080` asks for a picture to fill a screen that size. `main/media-fit.js` answers with a copy made by `sharp` when the photo is over 1 MB and at least 1.25 times too big: JPEG stays JPEG (quality 95), PNG and WebP become lossless WebP, the camera's orientation is applied, colours are converted to sRGB. Copies live beside the thumbnails as `<sha1>-<size>.jpg|webp`, are remade if missing or older than the photo, and go when the asset is deleted. If a copy takes longer than 400 ms the original is served once (`no-store`) and the copy is ready for next time, so GO never waits. Operator monitors ask for 1920x1080, screens for their own size plus 15% for the slow zoom. Remote Output still gets the original.
 
+### Full HD copies of 4K videos
+Every window decodes its own video: about 460 MB each at 4K, 190 at 1080p. `main/video-fit.js` makes a full HD copy (H.264, sound untouched) with ffmpeg. Preview reports a clip's size when it takes its still (`media.sawVideo`), which leaves a `.want` note beside the thumbnails. A 20-second timer does the work while nothing is live, not streaming and not listening for scripture. If something goes live it stops and starts again later. Kept original: HDR, see-through, over 10 minutes, or less than 2 GB of disk to spare (`.skip`, except for disk). A copy whose length differs by over 0.05 s is thrown away, because screens keep time by the clip's length. 4K screens and Remote Output play the original. Measured on the M1 Air, two screens: 1,560 MB down to 719.
+
 ### Thumbnails — the `cue-thumb://` protocol
 
 Media grids/lists never load the full-resolution original (an 8 MB photo decoded into a 100px tile is what made the Media tab slow). They use a second privileged protocol, registered alongside `cue-media` before `app.whenReady()`:

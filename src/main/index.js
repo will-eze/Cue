@@ -36,6 +36,8 @@ import * as graphicsDb from './db/graphics.js';
 import { isAvailable as ndiAvailable } from './output/ndi.js';
 import { thumbCachePath, getThumbnailDir, fittedCachePath } from './db/media.js';
 import { fittedPicture } from './media-fit.js';
+import { initVideoFit, screenVideo, stopVideoFit } from './video-fit.js';
+import { watchMemory } from './memory-watch.js';
 import { ffmpegPath, installBinary, ensureBinaries } from './youtube/bin.js';
 import * as whisperBin from './scripture-detect/whisper-bin.js';
 import * as embedBin from './scripture-detect/embed-bin.js';
@@ -110,6 +112,8 @@ app.on('before-quit', () => { if (gotInstanceLock) quitting = true; });
 // userData, so a decoded path that resolves OUTSIDE userData is a traversal attempt
 // (e.g. cue-media://localhost/etc/passwd) — reject it. path.resolve normalises any
 // `..` segments, so this can't be walked around.
+const VIDEO_FILE = /\.(mp4|webm|mov|m4v|avi|mkv)$/i;
+
 function isUnderUserData(p) {
   const root = path.resolve(app.getPath('userData'));
   const resolved = path.resolve(p);
@@ -309,11 +313,12 @@ async function boot() {
       console.error('[cue-media] Blocked out-of-bounds path:', filePath);
       return new Response('Forbidden', { status: 403 });
     }
+    const [, w, h] = /^(\d+)x(\d+)$/.exec(searchParams.get('fit') || '') || [];
     try {
+      if (w && VIDEO_FILE.test(filePath)) filePath = screenVideo(filePath);
       let stat = await fs.promises.stat(filePath);
       let full = false; // asked for a smaller copy, got the original: maybe not next time, so don't keep the answer
-      const [, w, h] = /^(\d+)x(\d+)$/.exec(searchParams.get('fit') || '') || [];
-      if (w) { // a picture for a screen this big
+      if (w && !VIDEO_FILE.test(filePath)) { // a picture for a screen this big
         const fitted = await fittedPicture(filePath, stat, Number(w), Number(h), fittedCachePath);
         if (fitted !== filePath) { filePath = fitted; stat = await fs.promises.stat(filePath); }
         else full = true;
@@ -590,6 +595,13 @@ async function boot() {
   // Non-critical: a detector/remote failure must not take the whole app down at boot.
   try { await scriptureDetect.init(); } catch (e) { console.error('[Cue] scripture detect init failed:', e); }
 
+  initVideoFit({
+    file: (src, ext) => fittedCachePath(src, '1920x1080', ext), dir: getThumbnailDir(),
+    ffmpeg: ffmpegPath, getFfmpeg: async () => { ensureFfmpegForThumbs(); await ffmpegThumbInstall; return !!ffmpegPath(); },
+    busy: () => !['idle', 'logo'].includes(outputManager.getState().displayMode) || outputManager.getStreamStatus().active || scriptureDetect.getConfig().running,
+  });
+  watchMemory({ canHelp: scriptureDetect.lighterWouldHelp, tell: () => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('memory:low'); } });
+
   // Network control API: read state from the manager, forward transport commands
   // to the renderer (which owns rundown/preview/live and resolves GO payloads),
   // and push STATE on every output change. Start it from saved settings.
@@ -695,6 +707,7 @@ app.on('will-quit', () => {
   outputManager.closeAll();
   remoteServer.stop();
   scriptureDetect.dispose();
+  stopVideoFit();
   // Single-use clips: delete every downloaded YouTube file on quit.
   youtube.wipeCache();
 });

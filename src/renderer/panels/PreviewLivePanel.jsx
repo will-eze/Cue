@@ -13,7 +13,7 @@ import AnchoredMenu from '../components/AnchoredMenu';
 import { Icon } from '../ui/kit';
 import TreatmentOverlays, { glassBoxStyle } from '../components/TreatmentOverlays';
 import { flatTextCss, buildBarBg as buildGraphicBarBg, fmtDuration as fmtGfxDuration, fmtClock as fmtGfxClock, CD_DEFAULT_BOX, TIME_BASE as GFX_TIME_BASE, MSG_BASE as GFX_MSG_BASE } from '../components/GraphicsEditor';
-import { mediaUrl } from '../utils/mediaUrl';
+import { mediaUrl, videoUrl } from '../utils/mediaUrl';
 import { mergeSlideStyle } from '../utils/themeStyle';
 import { safeParse } from '../utils/safeParse';
 import { resolveLtPages } from '../../shared/presentation-lt-text';
@@ -290,15 +290,15 @@ function StageMonitor({ channelId, ...frame }) {
 // Presentation slide — a multi-element canvas, rendered at native 1920×1080 inside
 // MonitorFrame's already-scaled box. JSX mirror of fullscreen.js renderElements (the
 // React monitor and plain-DOM output template intentionally keep parallel renderers).
-function PresentationCanvas({ elements, backgroundPath, hideText, contentScale = 1 }) {
+function PresentationCanvas({ elements, backgroundPath, hideText, contentScale = 1, still = false }) {
   const sorted = [...(elements || [])].sort((a, b) => (a.z || 0) - (b.z || 0));
   return (
     <>
       {backgroundPath && (
         <div style={{ position: 'absolute', inset: 0 }}>
-          {/\.(mp4|webm|mov|m4v|avi|mkv)$/i.test(backgroundPath)
-            ? <video src={mediaUrl(backgroundPath)} style={{ width: '100%', height: '100%', objectFit: 'cover' }} autoPlay loop muted />
-            : <Picture path={backgroundPath} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
+          {!still && /\.(mp4|webm|mov|m4v|avi|mkv)$/i.test(backgroundPath)
+            ? <video src={videoUrl(backgroundPath)} style={{ width: '100%', height: '100%', objectFit: 'cover' }} autoPlay loop muted />
+            : <Picture path={backgroundPath} still={still} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
         </div>
       )}
       {!hideText && sorted.map((el, i) => {
@@ -343,9 +343,9 @@ function PresentationCanvas({ elements, backgroundPath, hideText, contentScale =
           const isVideo = el.mediaType === 'video' || /\.(mp4|webm|mov|m4v|avi|mkv)$/i.test(el.path);
           return (
             <div key={el.id || i} style={box}>
-              {isVideo
-                ? <video src={mediaUrl(el.path)} style={{ width: '100%', height: '100%', objectFit: fit }} autoPlay loop muted />
-                : <Picture path={el.path} style={{ width: '100%', height: '100%', objectFit: fit }} />}
+              {isVideo && !still
+                ? <video src={videoUrl(el.path)} style={{ width: '100%', height: '100%', objectFit: fit }} autoPlay loop muted />
+                : <Picture path={el.path} still={still} style={{ width: '100%', height: '100%', objectFit: fit }} />}
             </div>
           );
         }
@@ -598,6 +598,7 @@ function MonitorFrame({ item, slideIdx, getSlides, buildPayload, emptyLabel, isL
                     backgroundPath={slide.background_path || backgroundPath}
                     hideText={hideText}
                     contentScale={contentScale}
+                    still={!isLive}
                   />
                 ) : (
                 <>
@@ -610,15 +611,15 @@ function MonitorFrame({ item, slideIdx, getSlides, buildPayload, emptyLabel, isL
                   }} />
                 ) : backgroundPath ? (
                   <div style={{ position: 'absolute', inset: 0 }}>
-                    {/\.(mp4|webm|mov|m4v|avi|mkv)$/i.test(backgroundPath)
+                    {isLive && /\.(mp4|webm|mov|m4v|avi|mkv)$/i.test(backgroundPath) // Preview shows a still: it costs no decoder
                       ? (transport?.active
-                        ? <SyncedVideo src={mediaUrl(backgroundPath)} transport={transport} loop={item?.item_type === 'media' && !!item?.media_loop} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                        : <BgVideo src={mediaUrl(backgroundPath)} speed={style?.bgSpeed} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />)
+                        ? <SyncedVideo src={videoUrl(backgroundPath)} transport={transport} loop={item?.item_type === 'media' && !!item?.media_loop} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                        : <BgVideo src={videoUrl(backgroundPath)} speed={style?.bgSpeed} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />)
                       : /\.(mp3|wav|aac|flac|ogg|m4a)$/i.test(backgroundPath)
                       ? <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                           <span className="material-symbols-outlined" style={{ fontSize: 220, color: '#4ae176' }}>volume_up</span>
                         </div>
-                      : <Picture path={backgroundPath} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
+                      : <Picture path={backgroundPath} still={!isLive} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
                   </div>
                 ) : style?.bgCss ? (
                   // Theme CSS gradient/solid background (no media asset) — matches fullscreen.js setBackground

@@ -55,6 +55,12 @@ export default function App() {
   // live/preview monitors render custom families (refreshed after a font import).
   useEffect(() => { injectUserFontFaces(); }, [bgRefreshTick]);
 
+  // The computer is short of memory. Lighter mode is only ever suggested, never turned on by itself.
+  useEffect(() => window.cue.on('memory:low', () => toastRef.current.show({
+    message: 'This computer is low on memory. Lighter mode can help.', duration: 0, dismissLabel: 'Not now',
+    action: { label: 'Switch to Lighter mode', onClick: () => window.cue.scriptureDetect.setConfig({ lighter: true }) },
+  })), []);
+
   // Stage panel keyboard shortcut (backtick)
   useEffect(() => {
     const onKey = (e) => {
