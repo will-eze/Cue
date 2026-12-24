@@ -496,6 +496,10 @@ function isPrimaryAudioMonitor(channelId, monitorId) {
   return !!monitor && monitor.id === monitorId;
 }
 
+// Windows trims a new window to the desktop less the taskbar, hidden ones too: NDI went out at 1920x1008 on a
+// 1080p laptop, and a 4K stream would be cut to the laptop's own screen. Setting the size again isn't trimmed.
+const fullSize = (win, width, height) => { if (process.platform === 'win32') win.setBounds({ width, height }); };
+
 function createNdiWindow(channel) {
   // Create the NDI sender immediately — the source appears on the NDI network as
   // soon as grandi.send() resolves, independently of the window render lifecycle.
@@ -526,6 +530,7 @@ function createNdiWindow(channel) {
       autoplayPolicy: 'no-user-gesture-required',
     },
   });
+  fullSize(win, channel.ndi_width || 1920, channel.ndi_height || 1080);
   win.loadFile(getTemplatePath(channel.template || 'fullscreen'), {
     query: {
       alpha: '1',
@@ -1660,6 +1665,7 @@ function createStreamWindow(config) {
       backgroundThrottling: false,
     },
   });
+  fullSize(win, config.width || 1920, config.height || 1080);
   // stream=1 turns on the compositor (external feed base + Cue program + PiP/cut).
   // mute=1: locally silent; its audio is its OWN tap (external feed + Cue media),
   // never the in-room program tap. program+graphics on = full Cue program available.

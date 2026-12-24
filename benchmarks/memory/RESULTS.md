@@ -1,7 +1,7 @@
 # What uses the memory, and why
 
 Measured 24 December 2026 on an 8 GB MacBook Air (M1) and a 16 GB Windows laptop (i5-1335U, Intel graphics). "Before" is v37.2.0, three
-runs each, middle value. "After" is v37.3.1 on the Mac, one or two runs. Total for the whole app, in MB. How to repeat it: README.md.
+runs each, middle value. "After" is v37.3.1 on the Mac, one or two runs, and v37.5.1 to v37.6.1 on Windows, two to four runs, average. Total for the whole app, in MB. How to repeat it: README.md.
 
 ## Fixed, nothing lost (worst first)
 
@@ -19,22 +19,44 @@ runs each, middle value. "After" is v37.3.1 on the Mac, one or two runs. Total f
 | NDI with video, nobody watching | 68 | 19 | Draws once a second until someone connects |
 | Stream tab open, not streaming | 43 | 28 | Draws as often as its preview shows, 10 a second. Full rate on Go Live |
 
+## Windows, before and after
+
+| What | Memory | Processor |
+|---|---|---|
+| 24-megapixel photo | 968 to 699 | same |
+| Small photo, 30 s after a big one | 750 to 636 | same |
+| 4K video, then a photo, after 30 s | 939 to 844 | same |
+| 1080p video background, two screens | 991 to 968 | 78% to 88% |
+| NDI with video, nobody watching | 907 to 963 | 113% to 49% |
+| NDI with video, watched | 915 to 929 | 167% to 57% |
+| Stream tab open, not streaming | 792 to 764 | 73% to 40% |
+| Streaming | 772 to 747 | 74% to 79% |
+
+- **Video costs about 10% of a core more than before**, nearly all in the operator window. Likely cause, not confirmed: Preview now copies
+  Live's picture instead of decoding the clip again. The Mac doesn't show it.
+- **The first Windows video figures were wrong.** The test clip was damaged and restarted every 1.7 s, which looked like a busy main process
+  (80% or more). With a good clip it uses about 5%. The 1 MB pieces made no difference that shows.
+- **NDI and streams went out at 1920x1008** on a 1080p Windows laptop: Windows trims a new window to fit above the taskbar. Fixed in v37.6.1,
+  checked at 1920x1080 and 3840x2160 (`ndi-check.mjs`). NDI video at 1080p arrives at 27 to 30 frames a second, at 4K about 5 on this laptop.
+
 ## Motion backgrounds against video
 
 | Two screens, 1080p | Memory | Processor |
 |---|---|---|
 | Video background, before | 797 | 30% |
 | Video background, after | 726 | 28% |
-| Motion background | 497 | 43% |
+| Motion background, 960x540 (v37.4) | 497 | 43% |
+| Motion background, full HD (v37.6) | 547 | 30% |
+| Windows: video | 968 | 88% |
+| Windows: motion, full HD | 784 | 92% |
 
-The two windows alone, without Cue: 19 MB more than an empty page for a moving gradient, 203 for a video. On Windows not measured yet.
+The two windows alone, without Cue: 19 MB more than an empty page for a moving gradient, 203 for a video.
 
 ## Not fixed
 
 | What | How much | Why | Options |
 |---|---|---|---|
-| Video backgrounds on Windows | Two 1080p screens: 1.6 cores. Cue's main process alone 0.5 to 1.5 | It hands the video file over in 64 KB pieces | Now 1 MB pieces. **Not measured on Windows yet** |
-| Windows, just opened | 510 to 690, against 185 on the Mac | About 330 to 390 of it is the graphics process. 150 more is the main process starting up, gone within seconds | Needs a look on the laptop |
+| Windows, just opened | 600 to 700, against 185 on the Mac | About 340 is the graphics process, 150 the main process starting up, gone once in use. A trace accounts for only about 200 of the 340, mostly pictures and drawing buffers of 40 MB or so each. The rest is probably Intel's driver | Smaller pictures in the operator might save some. Not tried |
 | A decoder per screen | About 190 a screen at 1080p, 460 at 4K | Each window plays its own video | Motion backgrounds don't need one. Or smaller copies of 4K clips on 1080p screens |
 | Preview playing its own video | About 100 at 1080p | It shows a different clip from Live | Lighter mode: a still picture |
 | Speech models while detection is on | About 520 | The larger model is used on every Apple Silicon Mac | Lighter mode: the smaller one (78% against 90% on 60 recordings) |

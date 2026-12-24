@@ -351,7 +351,7 @@ async function boot() {
         // A lazy read stream serves ANY range with bounded memory and lets Chromium
         // read, seek and cancel freely. Chromium cancels the open-ended request and
         // re-asks for specific windows as it plays, so the full file is never read.
-        const stream = fs.createReadStream(filePath, { start, end, highWaterMark: 1 << 20 }); // 1 MB at a time: 64 KB pieces kept this process busy during video
+        const stream = fs.createReadStream(filePath, { start, end, highWaterMark: 1 << 20 }); // 1 MB at a time: fewer reads
         stream.on('error', () => {}); // file vanished mid-stream (e.g. cache wiped) — drop quietly
         return new Response(Readable.toWeb(stream), {
           status: 206,

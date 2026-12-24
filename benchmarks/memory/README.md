@@ -33,7 +33,8 @@ After a new build, delete the app copy in `$CUE_BENCH`, set `CUE_APP` to the new
 
 `build.sh` builds the app and sets up a check copy in `$CUE_BENCH`. Then `node <name>-check.mjs`: stage, text, theme-flash, themes, motion,
 slides, copy, remote. Each opens Cue hidden, does the thing, and says pass or fail. `sweep-check.mjs` runs a whole service: songs, scripture,
-slides, media, graphics, scenes, stage, phone remote, then quits and reopens. `--online` adds the parts that need the internet. Not covered:
+slides, media, graphics, scenes, stage, phone remote, then quits and reopens. `--online` adds the parts that need the internet. `ndi-check.mjs`
+checks the size and frame rate of NDI (`--4k` for a 4K one). Not covered:
 anything behind a file picker, YouTube, PowerPoint, microphone, camera, and how it looks on a real second screen.
 
 ## On a Windows machine without developer tools

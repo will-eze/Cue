@@ -1,7 +1,7 @@
 // Unit tests for the lyric scraper's offline pieces (HTML extraction, cleaning,
 // section parsing of a re-parsed edit). No network.
 //   node --experimental-detect-module src/main/songs/song-scrape.test.mjs
-import { extractGeniusLyrics, extractGeneric, cleanLyrics, fetchLyrics } from './song-scrape.js';
+import { extractGeniusLyrics, extractGeneric, cleanLyrics, fetchLyrics, searchSongs } from './song-scrape.js';
 
 let pass = 0, fail = 0;
 const ok = (label, cond) => { if (cond) pass++; else { fail++; console.error(`âœ— ${label}`); } };
@@ -52,6 +52,14 @@ const ok = (label, cond) => { if (cond) pass++; else { fail++; console.error(`âœ
 {
   const t = extractGeneric('<html><body><div class="post-content"><p>This hymn has been loved by churches for many years, and in this post we share the full words so that your choir can learn it before Sunday morning.</p><p>Verse 1<br>Line one here<br>Line two here</p><p>Chorus<br>Sing it out<br>Sing it loud</p></div></body></html>');
   ok('blog introduction is not lyrics', !/churches/.test(t) && /^Verse 1/.test(t));
+}
+
+{
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => new Response('no', { status: 403 });
+  const said = await searchSongs('Amazing Grace').then((r) => JSON.stringify(r), (e) => e.message);
+  globalThis.fetch = real;
+  ok('a refused search says so, never "no matches"', /reach the lyrics site/.test(said));
 }
 
 console.log(`\nsong-scrape: ${pass} passed, ${fail} failed`);

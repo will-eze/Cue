@@ -25,6 +25,7 @@ Unified single-process Electron app. Replaces EasyWorship/ProPresenter (worship 
 - **Grid/list thumbnails use `thumbUrl()` / `<MediaThumb>` (`cue-thumb://`), never full-res `mediaUrl()`** — `cue-thumb` serves a small OS-generated JPEG cached in `userData/thumbnails`. It's a regenerable derived cache: NOT a media reference (skip `findUnused`), excluded from backups, cleared on asset delete/wipe. Keep `mediaUrl()` only for live output, full-size previews, and playing video.
 
 ### Output & NDI
+- **Offscreen windows (NDI, stream) need `fullSize()` after they are made** (`output/manager.js`): Windows trims a new window to the desktop less the taskbar, hidden ones too, so NDI went out at 1920x1008. `benchmarks/memory/ndi-check.mjs` checks the size and frame rate.
 - **Never `capturePage()` on NDI windows** — 4s+ latency. NDI uses the `paint` event; moving content paints itself at the frame rate, and `invalidate()` only repeats a STILL picture (5 fps watched, 1 fps with no receivers). Don't go back to `invalidate()` every frame: the NDI SDK compresses every frame on the CPU, ~45% of a core per idle output. Don't change `setFrameRate` when receivers come and go either: the next slide change then arrives late with no fade.
 - **Do not reintroduce a per-frame operator capture loop.** The live monitor renders from the payload, not screen capture.
 - **Offscreen windows draw only as fast as someone looks:** NDI with no viewer runs at 1 fps, the stream window at the preview's 10 fps until Go Live. Both go to full rate the moment that changes.

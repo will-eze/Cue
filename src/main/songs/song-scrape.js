@@ -101,7 +101,9 @@ async function geniusSearch(query) {
   // leads with a trending "top hit" that is often unrelated to the query).
   const url = `https://genius.com/api/search/song?q=${encodeURIComponent(query)}`;
   let data;
-  try { data = await httpGet(url, { json: true }); } catch { return []; }
+  try { data = await httpGet(url, { json: true }); } catch {
+    throw new Error('Couldn\u2019t reach the lyrics site. Try again later, or paste a lyrics page link.'); // not "no matches"
+  }
   const out = [];
   const seen = new Set();
   const hits = [
