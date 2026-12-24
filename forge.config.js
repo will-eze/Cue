@@ -20,7 +20,7 @@ const path = require('path');
 // by the asar.unpack rule. @huggingface/transformers is the Whisper ASR runtime
 // (dynamic-imported in main; depends on onnxruntime-node) — its dependency closure
 // is copied the same way so the auto-download ASR pipeline resolves in a packaged app.
-const NATIVE_EXTERNALS = ['better-sqlite3', 'grandi', 'tar', 'onnxruntime-node', '@huggingface/transformers'];
+const NATIVE_EXTERNALS = ['better-sqlite3', 'grandi', 'tar', 'onnxruntime-node', '@huggingface/transformers', 'sharp'];
 
 function resolvePkgDir(name, fromDir) {
   let dir = fromDir;

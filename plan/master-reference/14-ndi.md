@@ -44,3 +44,5 @@ Receives network NDI sources (cameras, ATEM/OBS/vMix) and routes them to the pro
 **Remote Output mirror:** live-input frames never cross the network mirror (`onLiveFrame`/`onLiveAudio`: unsub in the output-page shim) — a browser viewer shows black for a live-input payload.
 
 ---
+
+**Nobody watching:** `startNdiCapture` checks the sender's connection count every frame. At zero the offscreen window's frame rate drops to 1, and it goes back to the channel's rate as soon as a receiver joins.

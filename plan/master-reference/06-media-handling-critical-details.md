@@ -99,6 +99,9 @@ A pasted YouTube URL is resolved by **yt-dlp** into a local video file, which th
 
 **Clipboard detection.** On entering the Media tab, `LibraryPanel` reads the OS clipboard once via `window.cue.youtube.readClipboard()` (Electron main-process `clipboard.readText()` over the `clipboard:readText` IPC — silent, no permission prompt, never polled). If it holds a YouTube link (`utils/youtube.js → looksLikeYouTube`), a one-click chip offers to add it; clicking opens `AddYouTubeModal` with `initialUrl` pre-filled and already resolving. The link is offered once per distinct clipboard value (a `clipboardSeenRef` marks add/dismiss) so re-entering the tab does not re-nag. Editing/pasting a different URL in the modal cancels the in-flight resolve and switches to the new one (`startSpeculative`).
 
+### Screen-sized copies of big photos
+`cue-media://localhost/<path>?fit=1920x1080` asks for a picture to fill a screen that size. `main/media-fit.js` answers with a copy made by `sharp` when the photo is over 1 MB and at least 1.25 times too big: JPEG stays JPEG (quality 95), PNG and WebP become lossless WebP, the camera's orientation is applied, colours are converted to sRGB. Copies live beside the thumbnails as `<sha1>-<size>.jpg|webp`, are remade if missing or older than the photo, and go when the asset is deleted. If a copy takes longer than 400 ms the original is served once (`no-store`) and the copy is ready for next time, so GO never waits. Operator monitors ask for 1920x1080, screens for their own size plus 15% for the slow zoom. Remote Output still gets the original.
+
 ### Thumbnails — the `cue-thumb://` protocol
 
 Media grids/lists never load the full-resolution original (an 8 MB photo decoded into a 100px tile is what made the Media tab slow). They use a second privileged protocol, registered alongside `cue-media` before `app.whenReady()`:

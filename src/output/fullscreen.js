@@ -30,6 +30,14 @@ function pathToUrl(p) {
   return base + pathPart.split('/').map(encodeURIComponent).join('/') + suffix;
 }
 
+// A picture for this screen: a photo far bigger than it comes as a copy its size (main/media-fit.js).
+// The preloader and the page must ask for the same URL, or the picture is unpacked twice.
+function pictureUrl(p) {
+  const need = Math.max((innerWidth * devicePixelRatio) / 1920, (innerHeight * devicePixelRatio) / 1080) * 1.15; // room for the slow zoom
+  const k = [1.15, 1.55, 2.3].find((v) => v >= need - 0.01);
+  return pathToUrl(p) + (k && !window.CUE_MEDIA_BASE ? `?fit=${Math.round(1920 * k)}x${Math.round(1080 * k)}` : '');
+}
+
 function esc(str) {
   return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
@@ -502,7 +510,7 @@ function setBackground(path, bgCss) {
       }
     } else {
       const kb = KB_CLASS[_kenBurns] || '';
-      bg.innerHTML = `<img class="${kb}" src="${url}" alt="" />`;
+      bg.innerHTML = `<img class="${kb}" src="${pictureUrl(path)}" alt="" />`;
     }
     return;
   }
@@ -535,7 +543,7 @@ function setForegroundMedia(media, transport) {
   const url = pathToUrl(media.path);
 
   if (media.type === 'image') {
-    bg.innerHTML = `<img src="${url}" alt="" />`;
+    bg.innerHTML = `<img src="${pictureUrl(media.path)}" alt="" />`;
     return;
   }
 
@@ -820,7 +828,7 @@ function elementHtml(el) {
     const isVideo = el.mediaType === 'video' || ['mp4','webm','mov','avi','m4v','mkv'].includes((String(el.path).split('.').pop() || '').toLowerCase());
     inner = isVideo
       ? `<video autoplay loop muted playsinline src="${url}" style="object-fit:${fit}"></video>`
-      : `<img src="${url}" alt="" style="object-fit:${fit}" />`;
+      : `<img src="${pictureUrl(el.path)}" alt="" style="object-fit:${fit}" />`;
   } else if (el.type === 'shape') {
     inner = `<div style="${shapeInnerCss(el)}"></div>`;
   }
@@ -1025,9 +1033,9 @@ function decodeImg(url) {
 function payloadImageUrls(p) {
   if (!p) return [];
   if (p.type === 'logo') return p.logoPath && !isVideoPath(p.logoPath) ? [pathToUrl(p.logoPath)] : [];
-  if (p.media) return p.media.type === 'image' && p.media.path ? [pathToUrl(p.media.path)] : [];
+  if (p.media) return p.media.type === 'image' && p.media.path ? [pictureUrl(p.media.path)] : [];
   if (p.liveInput || p.elements) return []; // live NDI / presentation canvas: not gated here
-  return p.backgroundPath && !isVideoPath(p.backgroundPath) ? [pathToUrl(p.backgroundPath)] : [];
+  return p.backgroundPath && !isVideoPath(p.backgroundPath) ? [pictureUrl(p.backgroundPath)] : [];
 }
 function imagesCached(urls) {
   return urls.every((u) => { const c = _imgReady.get(u); return c && c.complete && c.naturalWidth; });

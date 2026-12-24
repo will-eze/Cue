@@ -9,7 +9,7 @@ import ThemePickerModal from './ThemePickerModal';
 import UndoRedoButtons from './UndoRedoButtons';
 import useEditHistory, { useUndoRedoKeys } from '../utils/useEditHistory';
 import { useToast } from './Toast';
-import { mediaUrl } from '../utils/mediaUrl';
+import { mediaUrl, pictureUrl } from '../utils/mediaUrl';
 import { sectionOrdinals, sectionLabels, SLIDE_BREAK, maxLinesOf } from '../utils/sectionLabels';
 import { parseLyrics, parseHeaderLine, singerNamesIn, cleanSectionText } from '../../shared/lyrics-parse.js';
 import { sectionChipClass } from '../utils/lyricsClipboard';
@@ -436,17 +436,52 @@ const TB_SNAP_TARGETS = buildSnapTargets({ contentBox: CONTENT_BOX });
 
 // A muted looping background <video> that honours a playback `speed` (theme
 // bgSpeed, default 1× = normal). Mirrors output/fullscreen.js so previews match.
+// Two monitors often show the same clip (Preview follows Live), and each <video> has its own decoder: about 100 MB
+// at 1080p. So the first one plays it and the others draw its frames, until it goes and one of them takes over.
+const playing = new Map(); // src + speed -> the <video> playing it
+const waiting = new Set(); // the others: called when a player goes
 export function BgVideo({ src, speed = 1, style, className }) {
   const ref = useRef(null);
-  useEffect(() => {
+  const key = `${speed} ${src}`;
+  const [copyOf, setCopyOf] = useState(() => playing.get(key) || null);
+  useLayoutEffect(() => {
+    const look = () => { const v = playing.get(key); setCopyOf(v && v !== ref.current ? v : null); };
+    look();
+    waiting.add(look);
+    return () => { waiting.delete(look); };
+  }, [key]);
+  useLayoutEffect(() => {
+    if (copyOf) return;
     const v = ref.current;
-    if (!v) return;
+    if (playing.has(key)) { setCopyOf(playing.get(key)); return; } // both mounted together: the first one won
+    playing.set(key, v);
     const apply = () => { try { v.playbackRate = Math.max(0.1, Math.min(2, Number(speed) || 1)); } catch {} };
     apply();
     v.addEventListener('loadedmetadata', apply);
-    return () => v.removeEventListener('loadedmetadata', apply);
-  }, [speed, src]);
-  return <video ref={ref} src={src} style={style} className={className} autoPlay loop muted playsInline />;
+    return () => {
+      v.removeEventListener('loadedmetadata', apply);
+      playing.delete(key);
+      waiting.forEach((look) => look());
+    };
+  }, [copyOf, key, speed]);
+  useEffect(() => {
+    if (!copyOf) return;
+    const c = ref.current, pen = c.getContext('2d');
+    let id;
+    const draw = () => {
+      if (copyOf.videoWidth) {
+        const w = Math.min(1280, copyOf.videoWidth), h = Math.round((w * copyOf.videoHeight) / copyOf.videoWidth);
+        if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+        pen.drawImage(copyOf, 0, 0, w, h);
+      }
+      id = copyOf.requestVideoFrameCallback(draw);
+    };
+    draw();
+    return () => copyOf.cancelVideoFrameCallback(id);
+  }, [copyOf]);
+  return copyOf
+    ? <canvas ref={ref} style={style} className={className} />
+    : <video ref={ref} src={src} style={style} className={className} autoPlay loop muted playsInline />;
 }
 
 export function SlidePreview({ text, runs, style, backgroundPath, copyright, copyrightAlign, copyrightStyle, onTextBoxChange, onRefPosChange, onCanvasTextChange }) {
@@ -589,7 +624,7 @@ export function SlidePreview({ text, runs, style, backgroundPath, copyright, cop
             <div style={{ position: 'absolute', inset: 0, zIndex: 0 }}>
               {/\.(mp4|webm|mov)$/i.test(backgroundPath)
                 ? <BgVideo src={mediaUrl(backgroundPath)} speed={style?.bgSpeed} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                : <img src={mediaUrl(backgroundPath)} style={{ width: '100%', height: '100%', objectFit: 'cover' }} alt="" />}
+                : <img src={pictureUrl(backgroundPath)} style={{ width: '100%', height: '100%', objectFit: 'cover' }} alt="" />}
             </div>
           ) : style?.bgThumb ? (
             <div style={{ position: 'absolute', inset: 0, zIndex: 0 }}>
@@ -2865,7 +2900,7 @@ export default function SongEditor({ song, onClose: closeNow, onSave }) {
                       {effectiveBgPath ? (
                         /\.(mp4|webm|mov)$/i.test(effectiveBgPath)
                           ? <video src={mediaUrl(effectiveBgPath)} className="w-full h-full object-cover" muted />
-                          : <img src={mediaUrl(effectiveBgPath)} className="w-full h-full object-cover" alt="" />
+                          : <img src={pictureUrl(effectiveBgPath)} className="w-full h-full object-cover" alt="" />
                       ) : (
                         <div className="w-full h-full flex items-center justify-center">
                           <span className="material-symbols-outlined text-on-surface-variant/70 text-base">wallpaper</span>

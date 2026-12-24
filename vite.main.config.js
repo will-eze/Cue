@@ -12,6 +12,7 @@ export default defineConfig({
         'tar',
         'onnxruntime-node',
         '@huggingface/transformers',
+        'sharp',
         ...builtinModules,
         ...builtinModules.map((m) => `node:${m}`),
       ],

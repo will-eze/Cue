@@ -34,7 +34,8 @@ import { seedBundledThemes, preloadPresentationThemeBgs, ensureDefaultTheme } fr
 import * as outputManager from './output/manager.js';
 import * as graphicsDb from './db/graphics.js';
 import { isAvailable as ndiAvailable } from './output/ndi.js';
-import { thumbCachePath, getThumbnailDir } from './db/media.js';
+import { thumbCachePath, getThumbnailDir, fittedCachePath } from './db/media.js';
+import { fittedPicture } from './media-fit.js';
 import { ffmpegPath, installBinary, ensureBinaries } from './youtube/bin.js';
 import * as whisperBin from './scripture-detect/whisper-bin.js';
 import * as embedBin from './scripture-detect/embed-bin.js';
@@ -297,7 +298,7 @@ async function boot() {
   // (e.g. the same clip decoded by both an output window and the operator
   // preview) never stall the main thread mid-playback.
   protocol.handle('cue-media', async (request) => {
-    const { pathname } = new URL(request.url);
+    const { pathname, searchParams } = new URL(request.url);
     let filePath = decodeURIComponent(pathname);
     // On Windows, URL pathname is /C:/... — strip the leading slash before the drive letter
     if (process.platform === 'win32' && /^\/[A-Za-z]:\//.test(filePath)) {
@@ -308,7 +309,14 @@ async function boot() {
       return new Response('Forbidden', { status: 403 });
     }
     try {
-      const stat = await fs.promises.stat(filePath);
+      let stat = await fs.promises.stat(filePath);
+      let full = false; // asked for a smaller copy, got the original: maybe not next time, so don't keep the answer
+      const [, w, h] = /^(\d+)x(\d+)$/.exec(searchParams.get('fit') || '') || [];
+      if (w) { // a picture for a screen this big
+        const fitted = await fittedPicture(filePath, stat, Number(w), Number(h), fittedCachePath);
+        if (fitted !== filePath) { filePath = fitted; stat = await fs.promises.stat(filePath); }
+        else full = true;
+      }
       const ext = path.extname(filePath).slice(1).toLowerCase();
       const mimeType = MEDIA_MIME[ext] || 'application/octet-stream';
       const rangeHeader = request.headers.get('range');
@@ -317,7 +325,7 @@ async function boot() {
       // output window tap program audio via Web Audio (captureStream) without the
       // cross-origin (file:// → cue-media://) media tainting the stream.
       const cacheHeaders = {
-        'Cache-Control': 'public, max-age=31536000, immutable',
+        'Cache-Control': full ? 'no-store' : 'public, max-age=31536000, immutable',
         'Access-Control-Allow-Origin': '*',
       };
 
@@ -342,7 +350,7 @@ async function boot() {
         // A lazy read stream serves ANY range with bounded memory and lets Chromium
         // read, seek and cancel freely. Chromium cancels the open-ended request and
         // re-asks for specific windows as it plays, so the full file is never read.
-        const stream = fs.createReadStream(filePath, { start, end });
+        const stream = fs.createReadStream(filePath, { start, end, highWaterMark: 1 << 20 }); // 1 MB at a time: 64 KB pieces kept this process busy during video
         stream.on('error', () => {}); // file vanished mid-stream (e.g. cache wiped) — drop quietly
         return new Response(Readable.toWeb(stream), {
           status: 206,

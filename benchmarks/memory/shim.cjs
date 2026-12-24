@@ -1,0 +1,81 @@
+// Runs the real packaged Cue with three things changed, so it can be measured on a machine
+// somebody is using: pretend 1080p screens exist, no window is ever on the visible desktop or
+// takes focus, and http://127.0.0.1:$CUE_BENCH_PORT/stats reports what each process holds.
+// run.mjs copies this in as the app's entry point; Cue itself is untouched in cue.asar.
+const Module = require('module');
+const path = require('path');
+const http = require('http');
+const v8 = require('v8');
+const vm = require('vm');
+const electron = require('electron');
+const { app } = electron;
+
+const OFF = 20000; // far right of any real desktop
+const real = path.join(process.resourcesPath, 'cue.asar');
+const role = new WeakMap();
+
+class BrowserWindow extends electron.BrowserWindow {
+  constructor(o = {}) {
+    const screenOut = !!o.fullscreen;
+    const osr = !!o.webPreferences?.offscreen;
+    super({
+      ...o,
+      fullscreen: false, alwaysOnTop: false, show: false, ...(screenOut ? { thickFrame: false } : {}), // no invisible border on Windows
+      ...(osr ? {} : { x: screenOut ? o.x : OFF, y: screenOut ? o.y : 0, enableLargerThanScreen: true }),
+    });
+    role.set(this.webContents, osr ? 'offscreen' : screenOut ? 'screen' : 'operator');
+    if (!osr) super.showInactive();
+    if (screenOut) super.setBounds({ x: o.x, y: o.y, width: o.width, height: o.height }); // Windows trims it to leave room for a taskbar
+  }
+  show() { super.showInactive(); }
+  focus() {}
+  maximize() {}
+  setFullScreen() {}
+  isFullScreen() { return role.get(this.webContents) === 'screen'; }
+}
+
+const screens = [1, 2, 3].map((n) => {
+  const b = { x: OFF + n * 2000, y: 0, width: 1920, height: 1080 };
+  return { id: 9000 + n, label: `Bench ${n}`, bounds: b, workArea: b, size: { width: 1920, height: 1080 }, workAreaSize: { width: 1920, height: 1080 }, scaleFactor: 1, rotation: 0 };
+});
+const screen = new Proxy({}, {
+  get(_t, k) {
+    if (k === 'getAllDisplays') return () => [electron.screen.getPrimaryDisplay(), ...screens];
+    const v = electron.screen[k];
+    return typeof v === 'function' ? v.bind(electron.screen) : v;
+  },
+});
+// No camera or microphone prompt in front of whoever is using the machine.
+const systemPreferences = new Proxy({}, {
+  get(_t, k) {
+    if (k === 'askForMediaAccess') return async () => false;
+    const v = electron.systemPreferences[k];
+    return typeof v === 'function' ? v.bind(electron.systemPreferences) : v;
+  },
+});
+const patched = new Proxy({}, {
+  get: (_t, k) => ({ BrowserWindow, screen, systemPreferences })[k] ?? electron[k],
+  has: (_t, k) => k in electron,
+});
+const load = Module._load;
+Module._load = function (id, ...rest) { return id === 'electron' ? patched : load.call(this, id, ...rest); };
+
+app.setActivationPolicy?.('accessory'); // no dock icon
+app.commandLine.appendSwitch('mute-audio');
+app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
+
+v8.setFlagsFromString('--expose_gc');
+const gc = vm.runInNewContext('gc');
+http.createServer((req, res) => {
+  const url = new URL(req.url, 'http://x');
+  if (url.pathname === '/heap') { res.end(v8.writeHeapSnapshot(url.searchParams.get('to'))); return; }
+  if (url.searchParams.get('gc')) gc();
+  const pages = electron.webContents.getAllWebContents().map((w) => ({
+    pid: w.getOSProcessId(), role: role.get(w) || 'other', url: w.getURL().split('/').pop().slice(0, 60),
+  }));
+  res.end(JSON.stringify({ t: Date.now(), metrics: app.getAppMetrics(), pages, main: process.memoryUsage() }));
+}).listen(Number(process.env.CUE_BENCH_PORT), '127.0.0.1');
+
+app.setAppPath(real);
+require(path.join(real, '.vite/build/index.js'));

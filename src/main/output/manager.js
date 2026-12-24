@@ -580,7 +580,13 @@ function startNdiCapture(channelId, win, channel) {
   let lastSentAt = 0;
   let lastCachedAt = 0;
   let missed = false;  // a paint arrived too soon after the last one: repaint on the next tick
-  let watched = false;
+  let watched = true;
+  // Nobody watching: draw once a second too. A video drawn at 30 fps for nobody cost half a core here.
+  const setWatched = (on) => {
+    if (on === watched) return;
+    watched = on;
+    win.webContents.setFrameRate(on ? fps : 1);
+  };
   const onPaint = (_event, _dirty, image) => {
     const now = Date.now();
     // Enforce the target frame interval in case invalidate() fires paint events
@@ -613,7 +619,7 @@ function startNdiCapture(channelId, win, channel) {
     if (win.isDestroyed()) return;
     const nowWatched = ndi.viewers(channelId) > 0;
     const joined = nowWatched && !watched;
-    watched = nowWatched;
+    setWatched(nowWatched);
     if (joined || (watched && missed) || Date.now() - lastSentAt >= (watched ? 200 : 1000)) win.webContents.invalidate();
   }, frameMs);
 
@@ -1731,8 +1737,15 @@ function startStreamCapture(win, config) {
   };
   win.webContents.on('paint', onPaint);
 
+  let lastDrawAt = 0;
+  let drawFps = fps;
   const tick = async () => {
     if (win.isDestroyed()) return;
+    // Off air, only the Stream tab's preview looks at this: draw as often as that does.
+    const wantFps = streaming ? fps : Math.min(fps, 1000 / PREVIEW_MS);
+    if (wantFps !== drawFps) { drawFps = wantFps; win.webContents.setFrameRate(drawFps); }
+    if (!streaming && Date.now() - lastDrawAt < PREVIEW_MS - frameMs / 2) return;
+    lastDrawAt = Date.now();
     win.webContents.invalidate(); // every tick: left to paint itself, video lags sound by up to 0.5 s
     if (!lastBitmap) return;
 

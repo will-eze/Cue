@@ -17,6 +17,8 @@
 import os from 'os';
 import path from 'path';
 import fs from 'fs';
+import v8 from 'v8';
+import vm from 'vm';
 import { userDir, dirSizeBytes } from './provision.js';
 
 // transformers.js model repos (Xenova ONNX exports) per size.
@@ -232,6 +234,13 @@ export async function transcribe(float32, name) {
   return run;
 }
 
+// A full garbage collection, about 20 ms here.
+let gc;
+function collect() {
+  if (!gc) { v8.setFlagsFromString('--expose_gc'); gc = vm.runInNewContext('gc'); }
+  gc();
+}
+
 async function decodeOne(entry, float32) {
   // Whisper's encoder pads every input to a `chunk_length_s` window before running.
   // The ONNX encoder's mel axis is dynamic, so padding a short VAD utterance to just
@@ -245,7 +254,12 @@ async function decodeOne(entry, float32) {
   const chunkLengthS = Math.min(30, Math.max(8, Math.ceil(durSec) + 2));
   const opts = { chunk_length_s: chunkLengthS };
   if (entry.promptIds) opts.prompt_ids = entry.promptIds; // bias toward book names (see BOOK_PROMPT)
+  // Preparing the sound leaves about 1.2 GB of finished buffers behind, and Node doesn't clear them by itself once
+  // people stop talking: small.en sat at 2.9 GB. Clear them before the first word is decoded, and again at the end.
+  let begun = false;
+  opts.streamer = { put() { if (!begun) { begun = true; collect(); } }, end() {} };
   const r = await entry.pipe(float32, opts);
+  setImmediate(collect);
   return (r?.text || '').replace(/\s+/g, ' ').trim();
 }
 

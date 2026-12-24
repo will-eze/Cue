@@ -24,6 +24,11 @@ export function thumbCachePath(srcPath) {
   return path.join(getThumbnailDir(), hash + '.jpg');
 }
 
+// A screen-sized copy of a big photo (media-fit.js). Same folder as the thumbnails: made again when missing.
+export function fittedCachePath(srcPath, size, ext) {
+  return thumbCachePath(srcPath).replace(/\.jpg$/, `-${size}.${ext}`);
+}
+
 function ensureMediaDir() {
   const dir = getMediaDir();
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
@@ -139,7 +144,10 @@ export function del(id) {
   if (!asset) return;
   db.prepare('DELETE FROM media_assets WHERE id=?').run(id);
   try { if (fs.existsSync(asset.path)) fs.unlinkSync(asset.path); } catch {}
-  try { fs.unlinkSync(thumbCachePath(asset.path)); } catch {}
+  try {
+    const poster = path.basename(thumbCachePath(asset.path), '.jpg'); // and its screen-sized copies
+    for (const f of fs.readdirSync(getThumbnailDir())) if (f.startsWith(poster)) fs.unlinkSync(path.join(getThumbnailDir(), f));
+  } catch {}
 }
 
 export function deleteMany(ids) {

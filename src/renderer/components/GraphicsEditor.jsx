@@ -9,7 +9,7 @@ import useEditHistory, { useUndoRedoKeys } from '../utils/useEditHistory';
 import { useFonts } from '../utils/fonts';
 import MediaPickerModal from './MediaPickerModal';
 import MediaThumb from './MediaThumb';
-import { mediaUrl } from '../utils/mediaUrl';
+import { mediaUrl, pictureUrl } from '../utils/mediaUrl';
 import { buildSnapTargets, snapMove, snapResizeBox, SnapGuides } from '../utils/snapping';
 
 function esc(s) {
@@ -213,7 +213,7 @@ function ScaledFrame({ children, wrapRef, scale, contentGuide = false, bgMedia =
       {bgPath && (
         bgIsVideo
           ? <video src={mediaUrl(bgPath)} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: bgFit }} autoPlay loop muted playsInline />
-          : <img src={mediaUrl(bgPath)} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: bgFit }} alt="" />
+          : <img src={pictureUrl(bgPath)} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: bgFit }} alt="" />
       )}
       <div style={{ width: FRAME_W, height: FRAME_H, transform: `scale(${scale})`, transformOrigin: 'top left', position: 'absolute', inset: 0 }}>
         {/* Content-window safe-area guide — boxes align within it (drag goes anywhere). */}

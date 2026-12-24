@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { mediaUrl } from '../utils/mediaUrl';
+import { mediaUrl, pictureUrl } from '../utils/mediaUrl';
 import { renderTextContent, buildDecorationCss, buildBoxFillCss } from './SongEditor';
 
 // Shared read-only renderer for presentation slide elements (the §21 elements_json
@@ -42,7 +42,7 @@ export function elementInner(el) {
     const isVideo = el.mediaType === 'video' || /\.(mp4|webm|mov|m4v|avi|mkv)$/i.test(el.path);
     return isVideo
       ? <video src={mediaUrl(el.path)} style={{ width: '100%', height: '100%', objectFit: fit }} autoPlay loop muted />
-      : <img src={mediaUrl(el.path)} style={{ width: '100%', height: '100%', objectFit: fit }} alt="" />;
+      : <img src={pictureUrl(el.path)} style={{ width: '100%', height: '100%', objectFit: fit }} alt="" />;
   }
   if (el.type === 'shape') {
     const stroke = el.stroke || {};

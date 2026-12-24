@@ -15,6 +15,9 @@ export function mediaUrl(absPath) {
   return 'cue-media://localhost' + encoded;
 }
 
+/** A picture for the operator's monitors and previews: a big photo comes as a 1080p copy (main/media-fit.js). */
+export const pictureUrl = (absPath) => (absPath ? mediaUrl(absPath) + '?fit=1920x1080' : null);
+
 /**
  * Convert an absolute media path to a cue-thumb:// URL — a small, cached,
  * OS-generated JPEG poster of the asset (see the cue-thumb protocol handler in
