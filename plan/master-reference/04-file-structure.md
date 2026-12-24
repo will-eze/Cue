@@ -432,6 +432,7 @@ src/
 │   │   ├── TreatmentOverlays.jsx   Pure builders for the theme TREATMENT layer (§9): treatmentLayers/scrimBackground/
 │   │   │                          glassBoxStyle/hasTreatment + the React <TreatmentOverlays>. MIRRORED VERBATIM in
 │   │   │                          output/fullscreen.js. Used by SlidePreview + PreviewLivePanel monitors.
+│   │   ├── NumberSlider.jsx     A setting as slider + number (drag across it, arrow keys, type) + reset. MotionStudio (§6).
 │   │   ├── ThemeCascadeBar.jsx     The inline "Theme: X · from {rundown|app default}" chip — shows where the effective
 │   │   │                          theme is inherited from + change/reset actions (the visible-inheritance glue, §9).
 │   │   ├── LazyVisible.jsx         IntersectionObserver wrapper — defers rendering an off-screen theme card's live
@@ -622,6 +623,8 @@ src/
 │   │                         native loop, el.muted = baseMuted || transport.muted. Subscribes to onMediaTransport.
 │   │                         Applies the in-room audio output device (setSinkId, audible window only) + offers each
 │   │                         element to CueAudioTap (§13 In-room device / Program-audio tap).
+│   ├── motion-layers.js      The parts of motion backgrounds: layers, filters, colour sets, ready-made ones (§6).
+│   ├── motion-bg.js          Draws them: window.CueMotion (§6).
 │   ├── audio-tap.js          In-room program-audio tap (NDI only). captureStream → 48k AudioContext → cue-pcm-tap worklet →
 │   │                         output:audio-pcm. Worklet loaded from a blob: URL (asar-proof). Gated by audio:tap. (Stream
 │   │                         audio is a separate tap in stream-feed.js → output:stream-audio-pcm.)

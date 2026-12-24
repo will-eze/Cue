@@ -9,16 +9,16 @@ ok('red to green', turnColours(['#ff0000'], 120)[0] === '#00ff00'); ok('all the 
 const sets = [['#0a1424', '#1d4a7a', '#3a8fa3'], ['#1a0b14', '#6b2340', '#c0583f'], ['#0f1013', '#33373f', '#6a717d']];
 ok('dark stays dark', turnColours(sets[0], 77).every((c, i) => Math.abs(light(c) - light(sets[0][i])) <= 3));
 
-const shapes = ['waves', 'rays', 'dots', 'lines'].map((id) => ({ id })), moves = ['drift', 'rise', 'turn'].map((id) => ({ id })), from = { sets, shapes, moves };
-const base = { speed: 1, scale: 1, x: 0, y: 0, angle: 0, softness: 0.2, darkness: 0.1, grain: 0 };
-const kinds = { 'a design': { ...base, design: 'silk', colors: sets[0] }, 'one shape': { ...base, design: 'maker', colors: sets[0], layers: [{ shape: 'waves', move: 'drift', back: false }] },
-  'two shapes, grey': { ...base, design: 'maker', colors: sets[2], layers: [{ shape: 'waves', move: 'drift' }, { shape: 'rays', move: 'rise', size: 1, strength: 0.5 }] } };
-for (const [name, s] of Object.entries(kinds)) for (let i = 0; i < 200; i++) {
+const layer = (type, extra) => ({ type, on: true, opacity: 100, scale: 100, turn: 0, x: 0, y: 0, seed: 0, amount: 50, count: 3, ...extra });
+const own = [['amount', 'Amount', 0, 100, 50], ['count', 'Count', 1, 7, 3, '']], layers = ['cross', 'dust', 'haze', 'rays', 'stars', 'bokeh', 'embers', 'beams', 'leak'].map((id) => ({ id, own })), filters = ['ribbed', 'ripple', 'blur', 'mirror', 'tiles', 'prism'].map((id) => ({ id, own: own.slice(0, 1) }));
+const from = { sets, layers, filters, most: 6 }, kinds = { 'one layer': { colors: sets[0], layers: [layer('cross')], filters: [] }, 'full, with a filter, grey': { colors: sets[2], layers: ['cross', 'dust', 'haze', 'rays', 'stars', 'bokeh'].map((t) => layer(t)), filters: [{ type: 'ribbed', amount: 50 }] } };
+const right = (l) => l.opacity <= 100 && l.scale <= 400 && Math.abs(l.turn) <= 180 && (l.amount == null || (l.amount >= 0 && l.amount <= 100 && l.count >= 1 && l.count <= 7 && Number.isInteger(l.count)));
+for (const [name, s] of Object.entries(kinds)) for (let i = 0; i < 300; i++) {
   const nine = moreLike(s, from), seen = new Set([s, ...nine].map((v) => JSON.stringify(v)));
-  if (nine.length !== 9 || seen.size !== 10 || nine.some((v) => v.design !== s.design || !v.colors.every((c) => HEX.test(c)) || (s.layers ? v.layers.length < 1 || v.layers.length > 2 || v.layers[0].shape !== 'waves' : v.layers))) { ok(`nine of ${name}`, false, JSON.stringify(nine)); break; }
-  if (i === 199) ok(name, true);
+  if (nine.length !== 9 || seen.size !== 10 || nine.some((v) => !v.colors.every((c) => HEX.test(c)) || v.layers.length < 1 || v.layers.length > 6 || v.layers[0].type !== 'cross' || !v.layers.every((l) => l.scale == null || right(l)))) { ok(`nine of ${name}`, false, JSON.stringify(nine)); break; }
+  if (i === 299) ok(name, true);
 }
-for (let i = 0; i < 200; i++) { const s = surprise(from); if (s.layers.length > 2 || !s.layers.every((l) => shapes.some((x) => x.id === l.shape))) ok('shuffle', false, JSON.stringify(s)); }
+for (let i = 0; i < 200; i++) { const { settings: s } = surprise(Object.values(kinds).map((settings) => ({ settings })), from); if (!s.layers.every(right) || !s.colors.every((c) => HEX.test(c))) { ok('shuffle', false, JSON.stringify(s)); break; } }
 
 const pixels = (...runs) => runs.flatMap(([n, ...c]) => Array(n).fill(c.length > 3 ? c : [...c, 255]).flat());
 const logo = pictureColours(pixels([900, 255, 255, 255], [60, 214, 40, 50], [40, 20, 60, 140])); // red and navy on white

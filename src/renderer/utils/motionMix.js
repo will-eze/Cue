@@ -9,30 +9,29 @@ const hex = (h, s, l) => '#' + [0, 8, 4].map((n) => { const k = (n + h / 30) % 1
 // Every colour moved the same way round the wheel, so they still go together and dark ones stay dark.
 export const turnColours = (colors, degrees) => colors.map((c) => { const [h, s, l] = hsl(c); return hex((h + degrees + 360) % 360, s, l); });
 
-// Nine versions of `s`. The first shape never changes: that is what makes them "like this". sets: ready colour sets
-// for this design. shapes and moves: the maker's, only used when `s` was built from parts.
-export function moreLike(s, { sets, shapes, moves }, random = Math.random) {
-  const between = (a, b) => a + (b - a) * random(), pick = (list) => list[Math.floor(random() * list.length)];
-  const others = sets.filter((c) => c.join() !== s.colors.join()), grey = s.colors.every((c) => hsl(c)[1] < 0.12);
-  const wheel = between(0, 360), tint = (by) => s.colors.map((c) => hex((wheel + by * 3.5 + 720) % 360, 0.35, hsl(c)[2])); // turning grey round the wheel gives the same grey
-  const colour = (from, to) => ({ colors: grey ? tint(between(from, to)) : turnColours(s.colors, between(from, to)) });
-  const size = (from, to) => ({ scale: s.scale * between(from, to) }), angle = (by) => ({ angle: ((s.angle + between(by / 2, by) * pick([-1, 1]) + 540) % 360) - 180 });
-  const soft = () => ({ softness: s.softness > 0.5 ? between(0, 0.3) : between(0.6, 1) });
-  const nine = [colour(20, 45), colour(-45, -20), { colors: pick(others) }, { ...size(1.4, 1.9), ...angle(20) }, { ...size(0.55, 0.75), ...soft() }];
-  if (!s.layers) return [...nine, { x: s.x + between(-0.25, 0.25), y: s.y + between(-0.2, 0.2), ...size(0.8, 1.3) }, { ...angle(25), ...colour(50, 90) }, { ...soft(), ...colour(-90, -50) }, { colors: pick(others), ...size(0.7, 1.5), ...angle(15) }].map((v) => ({ ...s, ...v }));
-  const [first, second] = s.layers;
-  const move = () => ({ ...first, move: pick(moves.filter((m) => m.id !== first.move)).id, back: random() > 0.5 });
-  const over = () => ({ shape: pick(shapes.filter((x) => x.id !== first.shape && x.id !== second?.shape)).id, move: pick(moves).id, back: random() > 0.5, size: between(0.5, 1.4), turn: 0, strength: between(0.3, 0.6) });
-  return [...nine, { layers: [move(), second].filter(Boolean) }, { layers: [first, over()] }, second ? { layers: [first], ...colour(50, 90) } : { layers: [first, over()], ...colour(50, 90) },
-    { layers: [move(), second].filter(Boolean), colors: pick(others), ...size(0.7, 1.5), ...angle(40), glow: between(0, 0.5), edges: between(0.2, 0.6) }].map((v) => ({ ...s, ...v }));
+const between = (a, b, random) => a + (b - a) * random(), pick = (list, random) => list[Math.floor(random() * list.length)];
+// Every setting of a layer's or filter's own moved by up to `by` of its range.
+const nudge = (item, own, by, random) => ({ ...item, ...Object.fromEntries(own.map(([id, , lo, hi, , unit]) => { const v = Math.min(hi, Math.max(lo, item[id] + (hi - lo) * by * (random() * 2 - 1))); return [id, unit === '' || hi - lo > 20 ? Math.round(v) : v]; })) });
+const UPRIGHT = ['Faith', 'Church', 'Words', 'Sky and water']; // a cross, a window or the sea doesn't get tipped over
+const OVER = ['dust', 'haze', 'bokeh', 'embers', 'stars', 'rays', 'beams', 'leak']; // what sits well on top of anything
+
+// Nine versions of `s`. What it is made of stays, with at most one thing added or taken away. sets: colour sets.
+// layers and filters: CueMotion.LAYERS and FILTERS. most: how many layers there may be.
+export function moreLike(s, { sets, layers, filters, most }, random = Math.random) {
+  const others = sets.filter((c) => c.join() !== s.colors.join()), grey = s.colors.every((c) => hsl(c)[1] < 0.12), own = (list, type) => list.find((x) => x.id === type).own;
+  const wheel = between(0, 360, random), tint = (by) => s.colors.map((c) => hex((wheel + by * 3.5 + 720) % 360, 0.35, hsl(c)[2])); // turning grey round the wheel gives the same grey
+  const colour = (from, to) => ({ colors: grey ? tint(between(from, to, random)) : turnColours(s.colors, between(from, to, random)) });
+  const shape = (by, more = {}) => ({ layers: s.layers.map((l) => ({ ...nudge(l, own(layers, l.type), by, random), seed: Math.floor(random() * 101), ...more })) });
+  const extra = () => { const type = pick(OVER.filter((t) => !s.layers.some((l) => l.type === t)), random); return s.layers.length < most ? { layers: [...s.layers, { type, opacity: Math.round(between(35, 70, random)), seed: Math.floor(random() * 101) }] } : { layers: s.layers.slice(0, -1) }; };
+  const seen = () => (s.filters.length ? { ...shape(0.12), filters: s.filters.map((f) => nudge(f, own(filters, f.type), 0.4, random)) } : { filters: [{ type: pick(['ribbed', 'ripple', 'blur', 'mirror', 'tiles', 'prism'], random) }] });
+  const place = () => ({ layers: s.layers.map((l) => { const k = between(0.7, 1.5, random), by = pick([-1, 1], random) * between(8, 25, random); return { ...l, scale: Math.min(400, Math.round(l.scale * k)), turn: UPRIGHT.includes(layers.find((x) => x.id === l.type).group) ? l.turn : Math.round(((l.turn + by + 540) % 360) - 180), seed: Math.floor(random() * 101) }; }) });
+  return [colour(20, 45), colour(-45, -20), { colors: pick(others, random) }, shape(0.2), shape(0.45), extra(), seen(), place(), { ...shape(0.35), colors: pick(others, random) }].map((v) => ({ ...s, ...v }));
 }
 
-// Shuffle, for one built from parts.
-export function surprise({ sets, shapes, moves }, random = Math.random) {
-  const pick = (list) => list[Math.floor(random() * list.length)];
-  const layer = () => ({ shape: pick(shapes).id, move: pick(moves).id, back: random() > 0.5 }), first = layer();
-  return { design: 'maker', colors: pick(sets), layers: random() > 0.5 ? [first] : [first, { ...layer(), size: 0.5 + random() * 0.9, strength: 0.3 + random() * 0.35 }],
-    scale: 0.7 + random() * 0.9, softness: random() * 0.8, angle: pick([0, 0, 0, -20, 15, 30]), edges: random() * 0.5, glow: random() > 0.7 ? 0.35 : 0 };
+// Shuffle: a ready-made one, in other colours and moved about.
+export function surprise(looks, { sets, layers }, random = Math.random) {
+  const look = pick(looks, random), s = look.settings;
+  return { look, settings: { ...s, colors: random() > 0.35 ? pick(sets, random) : s.colors, layers: s.layers.map((l) => ({ ...nudge(l, layers.find((x) => x.id === l.type).own, 0.25, random), seed: Math.floor(random() * 101) })) } };
 }
 
 // The main colours of a picture (RGBA bytes), darkest first, for a background: the first one is always dark.

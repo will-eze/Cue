@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import '../../output/motion-shaders.js';
+import '../../output/motion-layers.js';
 import '../../output/motion-bg.js';
 import { mediaUrl, pictureUrl } from '../utils/mediaUrl';
 

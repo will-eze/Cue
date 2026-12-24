@@ -361,6 +361,12 @@ Design with `impeccable`, then check with `avoid-ai-design`.
 
 ## 6. A motion background maker
 
+**Rebuilt 24 December 2026 (v37.10.0).** Will tried 37.9.0: the backgrounds weren't worship backgrounds, looked low-res on a big screen, and needed
+more settings with a number beside each slider, like DaVinci Resolve. His editor reference was the "Backdrops" reel by worshipmetrics: a big picture, a
+strip of layers, filters and colours under it, and the settings on the right. The 24 designs, Paper Shaders and the shape-and-movement maker are gone.
+How it works now is in `plan/master-reference/06`. Not done from the reference: reacting to sound, and video inside a layer. Not tried on Windows yet.
+What follows is the plan and result of the version before.
+
 **Built 24 December 2026 (v37.9.0).** Will agreed the layout below, wanted "More like this" on the 24 designs too, and asked for all of it in one go.
 How it works is in `plan/master-reference/06`. Two things differ from the plan: the grid became dots, and each pair of shapes gets its own small
 shader, which is why two layers cost no more than one of the 24 (521 MB with two screens, against 524). Not tried on Windows yet.

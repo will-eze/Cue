@@ -13,10 +13,10 @@ export async function exportMotion(asset) {
 
 // {name, settings} from a file someone sent, or null if it isn't one this Cue can draw.
 export async function readMotion(file) {
-  if (file.size > 10000) return null;
+  if (file.size > 40000) return null;
   try {
     const raw = JSON.parse(await file.text()), settings = window.CueMotion.normalize(raw);
-    return raw.design === settings.design ? { name: String(raw.name || file.name.replace(/\.[^.]+$/, '')).slice(0, 80), settings } : null;
+    return window.CueMotion.known(raw) ? { name: String(raw.name || file.name.replace(/\.[^.]+$/, '')).slice(0, 80), settings } : null;
   } catch { return null; }
 }
 

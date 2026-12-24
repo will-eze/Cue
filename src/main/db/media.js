@@ -128,7 +128,7 @@ export function importBuffer(bytes, filename, ext) {
 // over one writes a new file, so nothing keeps showing the old look from a cache.
 export function saveMotion({ id = null, name, settings } = {}) {
   const text = JSON.stringify(settings);
-  if (!settings || typeof settings !== 'object' || text.length > 4000) throw new Error('Not a motion background');
+  if (!settings || typeof settings !== 'object' || text.length > 20000) throw new Error('Not a motion background');
   const file = path.join(ensureMediaDir(), crypto.randomUUID() + '.motion'), title = String(name || '').trim().slice(0, 80) || 'Motion background';
   fs.writeFileSync(file, text);
   const db = getDb(), old = id == null ? null : getById(id);

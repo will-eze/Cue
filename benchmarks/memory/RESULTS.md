@@ -62,6 +62,7 @@ The copy scores 0.994 of 1 against the original scaled to full HD (SSIM). Previe
 | Made from two shapes, full HD (v37.9), two rounds | 521 | 22% |
 | One of the 24 in the same build, two rounds | 524 | 27% |
 | Windows: motion, full HD | 784 | 92% |
+| Worship backgrounds from layers, full HD (v37.10): Silk, Northern lights | 595, 630 | 51%, 55% |
 
 The two windows alone, without Cue: 19 MB more than an empty page for a moving gradient, 203 for a video.
 
