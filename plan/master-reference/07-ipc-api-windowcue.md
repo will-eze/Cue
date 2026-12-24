@@ -105,7 +105,7 @@ All renderer↔main communication is via `ipcRenderer.invoke` / `ipcMain.handle`
 | `stage.getMessage()` | `{text}` | Read the current stage message (e.g. on Settings→Stage open, to prepopulate the field). |
 | `stage.timer(action, seconds?)` | void | Presenter countdown: `action` ∈ `'set'(seconds) \| 'start' \| 'pause' \| 'reset'`. |
 | `stage.getTimer()` | `{state, remaining, target}` | Read the current timer state (e.g. on Settings→Stage open). |
-| `stage.getLayout(channelId)` | `{elements:[…]}` | Per-channel WYSIWYG stage element layout. `NULL` column → returns the built-in `DEFAULT_STAGE_LAYOUT`. |
+| `stage.getLayout(channelId)` | `{elements:[…]}` | Per-channel WYSIWYG stage element layout. `NULL` column → returns the default in `shared/stage-layout.js`. Cleaned by `normalizeStageLayout` on read and on save. |
 | `stage.setLayout(channelId, layout)` | void | Persist `{elements:[…]}` to `output_channels.stage_layout_json` and broadcast `stage:layout` to every open window for that channel. |
 | `stage.getPresets()` | `[{id,name,elements:[…]}]` | Saved named stage layouts from the `stage_presets` setting. |
 | `stage.savePreset(preset)` | `{presets,id}` | Upsert a preset by `id` (omit to create). Returns the updated list + the assigned `id`. |

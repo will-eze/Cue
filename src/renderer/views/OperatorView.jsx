@@ -2257,6 +2257,7 @@ export default function OperatorView({
             liveMediaStartAt={liveMediaStartAt}
             onRestartMedia={handleRestartMedia}
             getSlides={getSlides}
+            buildPayload={buildPayload}
             previewBgPath={previewBgPath}
             liveBgPath={liveBgPath}
             previewThemeStyle={previewThemeStyle}

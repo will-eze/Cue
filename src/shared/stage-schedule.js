@@ -4,7 +4,7 @@
 // by BOTH the main process (anchor resolution + pruning) and the operator renderer
 // (live preview + collision flags) — guaranteeing the operator's preview resolves
 // to exactly the same instants main will use. The plain-DOM output template
-// (`src/output/stage.js`) cannot import (it loads as a classic <script>), so it
+// (`src/output/stage-core.js`) cannot import (it loads as a classic <script>), so it
 // mirrors `resolveActive()` inline — keep the two in sync.
 //
 // A scheduled message is `{ id, text, showAt, clearAt }` where showAt/clearAt are

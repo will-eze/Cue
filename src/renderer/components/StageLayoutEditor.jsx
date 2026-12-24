@@ -1,12 +1,13 @@
 import React, { useState, useCallback, useRef, useEffect, useLayoutEffect } from 'react';
 import { buildSnapTargets, snapMove, snapEdge, nudgeFromKey, SnapGuides } from '../utils/snapping';
 import AnchoredMenu from './AnchoredMenu';
+import StageFrame from './StageFrame';
+import { DEFAULT_STAGE_LAYOUT } from '../../shared/stage-layout.js';
 
 // ── Stage Layout Editor ───────────────────────────────────────────────────────
 // A WYSIWYG editor for the free-form stage/confidence display. Elements are
 // drag/resizable boxes on a 16:9 canvas (each box in % of the 1920×1080 frame) that
-// renders a faithful stand-in of its on-screen appearance, so the canvas matches the
-// stage output. Controlled component: `value` is the layout, `onChange` fires on every
+// sits over the real stage drawing (StageFrame), so the canvas is what the screen shows. Controlled component: `value` is the layout, `onChange` fires on every
 // edit (the parent debounces the live apply to the channel). Mirrors the drag/resize
 // math + handle pattern of StreamLayoutEditor, generalised from 2 fixed layers to an
 // arbitrary element list. Smart-snap/guides come from the shared utils/snapping.js
@@ -46,7 +47,7 @@ export const ELEMENT_CATALOG = {
   timer:          { label: 'Timer',           icon: 'timer',         defaults: { w: 34,  h: 12, label: '', showBar: true, fontPx: 48 } },
   elapsedTimer:   { label: 'Elapsed',         icon: 'timelapse',     defaults: { w: 33,  h: 12, label: '', fontPx: 48 } },
   videoCountdown: { label: 'Video Countdown', icon: 'smart_display', defaults: { w: 33,  h: 12, label: '', fontPx: 48 } },
-  message:        { label: 'Message Bar',     icon: 'campaign',      defaults: { w: 100, h: 10, align: 'center', fontPx: 36 } },
+  message:        { label: 'Message Bar',     icon: 'campaign',      defaults: { w: 100, h: 10, align: 'center', fontPx: 28 } },
   staticText:     { label: 'Static Text',     icon: 'text_fields',   defaults: { w: 30,  h: 10, text: 'Label', fontPx: 32, color: '#e2e2e8', align: 'center' } },
 };
 const TYPE_ORDER = ['currentText', 'nextText', 'clock', 'timer', 'elapsedTimer', 'videoCountdown', 'message', 'staticText'];
@@ -58,10 +59,7 @@ const mkEl = (type, x, y, w, h, extra) => ({ id: newId(), type, ...ELEMENT_CATAL
 // fresh layout (new element ids). Boxes are inset ~2.5% from the frame edges with ~1.5%
 // gutters between them, so every preset looks intentional (not full-bleed).
 export const TEMPLATES = [
-  { id: 'classic', name: 'Classic', icon: 'dashboard', make: () => ({ elements: [
-    mkEl('clock', 2.5, 2.5, 30.5, 12), mkEl('timer', 34.5, 2.5, 31, 12), mkEl('videoCountdown', 67, 2.5, 30.5, 12),
-    mkEl('currentText', 2.5, 16, 95, 54), mkEl('nextText', 2.5, 71.5, 95, 14), mkEl('message', 2.5, 87.5, 95, 10),
-  ] }) },
+  { id: 'classic', name: 'Classic', icon: 'dashboard', make: () => ({ elements: DEFAULT_STAGE_LAYOUT.elements.map((e) => mkEl(e.type, e.x, e.y, e.w, e.h)) }) },
   { id: 'lyrics', name: 'Lyrics Focus', icon: 'subtitles', make: () => ({ elements: [
     mkEl('currentText', 2.5, 2.5, 95, 76, { showRef: true }), mkEl('nextText', 2.5, 80, 95, 17.5),
   ] }) },
@@ -82,7 +80,13 @@ export const TEMPLATES = [
   ] }) },
 ];
 
-export default function StageLayoutEditor({ value, onChange }) {
+// Shown while nothing with words is on the screens.
+const SAMPLE = {
+  type: 'content', text: 'Amazing grace how sweet the sound\nThat saved a wretch like me\nI once was lost but now am found\nWas blind but now I see',
+  nextText: "'Twas grace that taught my heart to fear\nAnd grace my fears relieved", copyright: 'John 3:16 (NIV)', copyrightAlign: 'right',
+};
+
+export default function StageLayoutEditor({ value, onChange, payload }) {
   const elements = (value && value.elements) || [];
   const [sel, setSel] = useState(null);          // selected element id
   const [addOpen, setAddOpen] = useState(false);
@@ -92,16 +96,6 @@ export default function StageLayoutEditor({ value, onChange }) {
   const dragRef = useRef(null);
   const addRef = useRef(null);
   const box = useFitBox(fitRef);
-
-  // Keep a live clock for the WYSIWYG clock preview.
-  const [clock, setClock] = useState('');
-  useEffect(() => {
-    const fmt = () => setClock(new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true }));
-    fmt();
-    const id = setInterval(fmt, 1000);
-    return () => clearInterval(id);
-  }, []);
-
 
   const setElements = useCallback((next) => onChange({ ...value, elements: next }), [onChange, value]);
   const patchEl = useCallback((id, patch) => setElements(elements.map((e) => (e.id === id ? { ...e, ...patch } : e))), [elements, setElements]);
@@ -217,10 +211,11 @@ export default function StageLayoutEditor({ value, onChange }) {
           <div ref={canvasRef} className="relative bg-[#0c0e12] rounded-lg overflow-hidden border border-outline-variant/40 select-none"
             style={{ width: box.w || '100%', height: box.h || undefined, aspectRatio: box.w ? undefined : '16 / 9' }}
             onPointerDown={() => setSel(null)}>
+            <StageFrame elements={elements} payload={payload || SAMPLE} />
             {/* faint thirds grid */}
             <div className="absolute inset-0 pointer-events-none opacity-[0.06]" style={{ backgroundImage: 'linear-gradient(to right, #fff 1px, transparent 1px), linear-gradient(to bottom, #fff 1px, transparent 1px)', backgroundSize: '33.333% 33.333%' }} />
             {elements.map((el, i) => (
-              <ElementBox key={el.id} el={el} z={i + 1} selected={sel === el.id} clock={clock}
+              <ElementBox key={el.id} el={el} z={i + 1} selected={sel === el.id}
                 onSelect={() => setSel(el.id)} onPointerDown={onPointerDown} />
             ))}
             {/* Alignment guides (only while dragging) */}
@@ -244,8 +239,8 @@ export default function StageLayoutEditor({ value, onChange }) {
   );
 }
 
-// ── Canvas element box (drag/resize + WYSIWYG content) ────────────────────────
-function ElementBox({ el, z, selected, clock, onSelect, onPointerDown }) {
+// ── A box to drag and resize, over the drawing ────────────────────────────────
+function ElementBox({ el, z, selected, onSelect, onPointerDown }) {
   const handles = ['nw', 'ne', 'sw', 'se'];
   const hPos = {
     nw: 'top-0 left-0 -translate-x-1/2 -translate-y-1/2 cursor-nwse-resize',
@@ -256,64 +251,15 @@ function ElementBox({ el, z, selected, clock, onSelect, onPointerDown }) {
   return (
     <div
       className={`absolute border ${selected ? 'border-primary' : 'border-white/20 hover:border-white/40'}`}
-      style={{ left: el.x + '%', top: el.y + '%', width: el.w + '%', height: el.h + '%', zIndex: z + (selected ? 100 : 0), containerType: 'size' }}
+      style={{ left: el.x + '%', top: el.y + '%', width: el.w + '%', height: el.h + '%', zIndex: z + (selected ? 100 : 0) }}
       onPointerDown={(e) => onPointerDown(e, el.id, 'move')}
       onClick={(e) => { e.stopPropagation(); onSelect(); }}
     >
-      <ElementContent el={el} clock={clock} />
       {selected && handles.map((h) => (
         <div key={h} onPointerDown={(e) => onPointerDown(e, el.id, h)} className={`absolute w-3 h-3 rounded-sm bg-primary border border-white/80 ${hPos[h]}`} style={{ zIndex: 200 }} />
       ))}
     </div>
   );
-}
-
-// flex justify value for an element's horizontal alignment.
-const justify = (a) => (a === 'left' ? 'flex-start' : a === 'right' ? 'flex-end' : 'center');
-
-// A faithful (approximate) stand-in for how the element renders on the stage output.
-function ElementContent({ el, clock }) {
-  const bar = (label, value, valColor) => (
-    <div className="w-full h-full flex flex-col justify-center gap-[2px] bg-[#1a1c20] overflow-hidden px-1" style={{ alignItems: justify(el.align) }}>
-      {label && <div className="text-[11px] font-medium text-[#424754] truncate max-w-full">{label}</div>}
-      <div className="font-bold tabular-nums leading-none" style={{ color: valColor, fontSize: (el.fit ?? 'auto') !== 'auto' ? `${el.fontPx}px` : 'clamp(10px,4cqw,40px)' }}>{value}</div>
-    </div>
-  );
-  switch (el.type) {
-    case 'clock':          return bar(el.label, el.hour12 === false ? '13:45' + (el.showSeconds === false ? '' : ':00') : '01:45' + (el.showSeconds === false ? '' : ':00') + ' PM', '#adc6ff');
-    case 'timer':          return (
-      <div className="w-full h-full flex flex-col justify-center gap-[2px] bg-[#1a1c20] px-1" style={{ alignItems: justify(el.align) }}>
-        {el.label && <div className="text-[11px] font-medium text-[#424754] truncate">{el.label}</div>}
-        <div className="font-bold tabular-nums leading-none text-[#c2c6d6]" style={{ fontSize: (el.fit ?? 'auto') !== 'auto' ? `${el.fontPx}px` : 'clamp(10px,4cqw,40px)' }}>05:00</div>
-        {el.showBar !== false && <div className="w-[65%] h-[3px] rounded-full bg-white/10 overflow-hidden"><div className="h-full w-[60%] bg-[#a40217]" /></div>}
-      </div>
-    );
-    case 'elapsedTimer':   return bar(el.label, '02:30', '#c2c6d6');
-    case 'videoCountdown': return bar(el.label, '--:--', '#4ae176');
-    case 'message':        return (
-      <div className="w-full h-full flex items-center bg-[#1a1c20] px-2" style={{ justifyContent: justify(el.align) }}>
-        <span className="text-[11px] font-medium text-white/25">No messages</span>
-      </div>
-    );
-    case 'currentText':    return (
-      <div className="w-full h-full relative flex items-center justify-center bg-[#0c0e12] overflow-hidden px-2">
-        {el.showRef !== false && <div className="absolute top-1 left-0 right-0 text-center text-[11px] font-semibold text-[#adc6ff] truncate px-2">John 3:16 (NIV)</div>}
-        <div className="w-full font-bold leading-tight" style={{ color: el.color || '#fff', textAlign: el.align || 'center', fontSize: 'clamp(12px, 9cqw, 90px)' }}>Current slide text</div>
-      </div>
-    );
-    case 'nextText':       return (
-      <div className="w-full h-full flex items-baseline gap-2 bg-[#0c0e12] px-2 overflow-hidden">
-        {el.label && <span className="text-[11px] font-medium text-[#4d8eff] whitespace-nowrap shrink-0">{el.label}</span>}
-        <span className="flex-1 min-w-0" style={{ color: el.color || 'rgba(255,255,255,0.4)', textAlign: el.align || 'left', fontSize: (el.fit ?? 'auto') !== 'auto' ? `${el.fontPx}px` : 'clamp(9px,2.5cqw,26px)' }}>Next slide preview…</span>
-      </div>
-    );
-    case 'staticText':     return (
-      <div className="w-full h-full flex items-center overflow-hidden px-1" style={{ justifyContent: el.align === 'left' ? 'flex-start' : el.align === 'right' ? 'flex-end' : 'center', color: el.color || '#e2e2e8', textAlign: el.align || 'center', fontSize: (el.fit ?? 'auto') !== 'auto' ? `${el.fontPx}px` : 'clamp(10px, 3cqw, 36px)', fontWeight: 600 }}>
-        {el.text || 'Label'}
-      </div>
-    );
-    default: return null;
-  }
 }
 
 // ── Inspector (type-specific controls) ────────────────────────────────────────

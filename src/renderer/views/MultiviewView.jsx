@@ -257,7 +257,7 @@ function ScreenMonitorTile({ channel, monitor, isLive }) {
       <div className="relative w-full bg-black" style={{ paddingBottom: '56.25%' }}>
         <div className="absolute inset-0">
           {hasCapture
-            ? <img src={monitor.dataUrl} alt="" className="w-full h-full object-cover" draggable={false} />
+            ? <img src={monitor.dataUrl} alt="" className="w-full h-full object-contain" draggable={false} />
             : <NoSignal />}
         </div>
         {tallyLive && (

@@ -228,7 +228,7 @@ src/
 │       │                     v32: contentFontScaleFrac/setChannelContentScale — per-channel fullscreen font-size multiplier,
 │                     pushed live via content:scale (?cfs= at window creation, no window recreate). §13.
 │                     v27 Stage layout: getStageLayout/setStageLayout (reads/writes output_channels.stage_layout_json;
-│       │                     NULL → DEFAULT_STAGE_LAYOUT mirrored verbatim from stage.js). getStagePresets/saveStagePreset/
+│       │                     NULL → the default in shared/stage-layout.js). getStagePresets/saveStagePreset/
 │       │                     deleteStagePreset (stage_presets setting). sendStageState() broadcasts stage:layout to every
 │       │                     open window for the channel on setLayout + on window open.
 │       │                     NDI: ndiCaptureLoops Map, ndiLastFrames Map (1fps JPEG cache for multiview).
@@ -255,7 +255,7 @@ src/
 ├── shared/
 │   ├── stage-schedule.js     Pure scheduled-stage-message logic (no electron/DOM) shared by main + renderer:
 │   │                         resolveAnchors (spec→{showAt,clearAt}), collides/overlapIds (true-conflict detection),
-│   │                         resolveActive (which message owns the bar), pruneExpired, nextPruneDelay. stage.js
+│   │                         resolveActive (which message owns the bar), pruneExpired, nextPruneDelay. stage-core.js
 │   │                         mirrors resolveActive inline (classic <script>). Tested by stage-schedule.test.mjs.
 │   ├── stage-schedule.test.mjs  Node assertion test (in `npm test`) — anchor/collision/active/prune edge cases.
 │   ├── lyrics-parse.js       THE lyrics → sections parser (Song Editor paste, file/EasyWorship/GHS import, web scraper,
@@ -329,7 +329,7 @@ src/
 │   │   │                          CSS transform — pixel-accurate match of the output template at any container size.
 │   │   │                          Supports fullscreen (textBox positioning), lowerthird (bottom-anchored bar), and
 │   │   │                          stage layouts. When the selected channel template is 'stage', the live monitor renders
-│   │   │                          StageMonitor — a layout-driven React mirror of stage.js. StageMonitor subscribes to
+│   │   │                          StageMonitor — a StageFrame (output/stage-core.js) with this channel's layout. StageMonitor subscribes to
 │   │   │                          `stage:layout` per channelId and renders a `StageElement` per-type component for each
 │   │   │                          element in the layout (same % positioning), with live content bound in from props.
 │   │   │                          Video backgrounds use SyncedVideo — locked to the shared `transport` via the same
@@ -458,7 +458,7 @@ src/
 │   │   │                          → opens the PresentationEditor for the new deck on success. See §22.
 │   │   ├── StageLayoutEditor.jsx  WYSIWYG stage-display layout editor (used in StageView.jsx). Drag/resize elements on
 │   │   │                          a 1920×1080 canvas (% box model); type-specific inspector (label, color, fit, showBar,
-│   │   │                          showRef…); named presets. DEFAULT_STAGE_ELEMENTS mirrors manager.js DEFAULT_STAGE_LAYOUT.
+│   │   │                          showRef…); named presets. Drag boxes over a StageFrame, so it shows the real drawing.
 │   │   ├── AddYouTubeModal.jsx    Paste-a-URL modal (Media tab). Speculative prefetch on paste; Confirm adds the cue
 │   │   │                          (if the URL was edited, abandons the speculative download); shows live youtube:status.
 │   │   │                          `initialUrl` pre-fills + auto-resolves (clipboard chip); "Use my browser's YouTube
@@ -657,23 +657,12 @@ src/
 │   │                         ?program=0 / content:mode toggle the lyric band live (caches lastPayload to restore).
 │   │                         onSlideUpdate routes the band through CueTransitions (whole #lowerthird, no fgSel); the
 │   │                         content:mode path snaps (no transition). The graphics overlay is separate (graphics-overlay.js).
-│   ├── stage.html            Confidence monitor shell. Just `#stage-root` — the DOM is built entirely by stage.js
-│   │                         from the per-channel layout spec (v27). No fixed top-bar/content/bottom-bar structure.
-│   ├── stage.css             Stage monitor styles — `.stage-el` absolute positioning, per-type classes (el-current /
-│   │                         el-next / el-clock / el-timer / el-elapsed / el-video / el-message / el-static),
-│   │                         progress track/bar, countdown colour states, message alert.
-│   └── stage.js              v27: WYSIWYG layout-driven. Receives `stage:layout` → `buildLayout(elements)` tears down
-│                             the existing node registry and rebuilds #stage-root into one absolutely-positioned div per
-│                             element; re-applies all live state to the new nodes. BUILDERS map (per-type DOM constructor)
-│                             + nodes registry (byId / byType). Receives slide:update + stage:timer + stage:message +
-│                             stage:schedule. Video preview via CueMediaPlayer (always baseMuted). VIDEO countdown
-│                             derives remaining from transport + clip duration — loops with the clip, freezes on pause.
-│                             Presenter timer counts past zero into overrun (negative fmtTime, .timer-overrun steady
-│                             red, no auto-stop — §13); Presenter countdown + message: resolveMessage() picks immediate (precedence) else the active
-│                             scheduled one, re-ticked every 1s against Date.now() anchors (mirrors resolveActive in
-│                             src/shared/stage-schedule.js — plain <script>, can't import). DEFAULT_ELEMENTS (the classic
-│                             3-bar layout) is mirrored verbatim as DEFAULT_STAGE_LAYOUT in manager.js — they MUST stay
-│                             identical; the window shows DEFAULT_ELEMENTS before stage:layout arrives.
+│   ├── stage.html            Stage display shell: loads media-player.js, stage-core.js and stage.js.
+│   ├── stage-core.js         THE stage display. window.CueStage.mount(host, {synced}) → {layout, slide, transport, timer,
+│   │                       message, schedule, destroy}. A 1920x1080 frame in a shadow root, scaled by a transform. Mounted by
+│   │                       stage.js and by the renderer's StageFrame.jsx.
+│   └── stage.js              The real stage window: passes what main sends (slide, layout, transport, timer, message,
+│                           schedule) to the shared drawing code. Nothing is drawn here.
 │
 └── fonts/
     ├── fonts.css             All @font-face declarations. font-display: block.

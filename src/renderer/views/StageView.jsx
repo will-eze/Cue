@@ -22,6 +22,7 @@ export default function StageView() {
   const [presets, setPresets] = useState([]);
   const [presetName, setPresetName] = useState('');
   const [saving, setSaving] = useState(false);
+  const [live, setLive] = useState(null); // the words on the screens now, or null
   const applyTimer = useRef(null);
   const dirty = useRef(false);
 
@@ -37,6 +38,12 @@ export default function StageView() {
       setPresets(await window.cue.output.stage.getPresets());
     })();
     return () => { alive = false; };
+  }, []);
+
+  useEffect(() => {
+    const use = (s) => setLive(s.displayMode === 'content' && s.livePayload?.text ? s.livePayload : null);
+    window.cue.output.getState().then(use);
+    return window.cue.on('output:state-changed', use);
   }, []);
 
   // Load the selected channel's layout whenever it changes.
@@ -112,7 +119,7 @@ export default function StageView() {
 
       {/* Editor */}
       {layout ? (
-        <StageLayoutEditor value={layout} onChange={onChange} />
+        <StageLayoutEditor value={layout} onChange={onChange} payload={live} />
       ) : (
         <div className="flex-1 flex items-center justify-center text-on-surface-variant/60 text-label-sm">Loading layout…</div>
       )}

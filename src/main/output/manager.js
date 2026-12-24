@@ -7,6 +7,7 @@ import * as ndiInput from './ndi-input.js';
 import * as rtmp from '../stream/rtmp.js';
 import { ensureBinaries } from '../youtube/bin.js';
 import { resolveAnchors, pruneExpired, nextPruneDelay } from '../../shared/stage-schedule.js';
+import { normBox, normalizeStageLayout } from '../../shared/stage-layout.js';
 import { nextClearMode } from '../../shared/program-mode.js';
 
 // windows keyed by monitor.id (integer) for screen monitors,
@@ -1437,11 +1438,6 @@ const DEFAULT_LAYOUT = {
   front: 'program',
   lyricsOverFeed: false,
 };
-const clampPct = (v, d) => { const n = Number(v); return Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : d; };
-function normBox(b, def) {
-  b = b || {};
-  return { x: clampPct(b.x, def.x), y: clampPct(b.y, def.y), w: clampPct(b.w, def.w || 100), h: clampPct(b.h, def.h || 100) };
-}
 // Accept the new box model OR migrate the legacy {mode,lyricsOverFeed,pip} shape.
 function normalizeLayout(L) {
   L = L || {};
@@ -2152,63 +2148,7 @@ export function getStageTimer() {
 // Reusable named layouts live in the `stage_presets` setting. Clock/timer/elapsed/video/
 // message elements tick LOCALLY in the output template (resolved against Date.now()) — no
 // per-second IPC. Same WYSIWYG-box discipline as the stream layout above.
-// Insets ~2.5% from the frame edges with ~1.5% gutters between elements, so a fresh
-// stage channel looks intentional (not full-bleed). Mirrors the "Classic" template in
-// StageLayoutEditor.jsx — keep the two in sync.
-const DEFAULT_STAGE_LAYOUT = {
-  elements: [
-    { id: 'clock',   type: 'clock',          x: 2.5, y: 2.5,  w: 30.5, h: 12, hour12: true, showSeconds: true },
-    { id: 'timer',   type: 'timer',          x: 34.5, y: 2.5, w: 31,   h: 12, showBar: true },
-    { id: 'video',   type: 'videoCountdown', x: 67,  y: 2.5,  w: 30.5, h: 12 },
-    { id: 'current', type: 'currentText',    x: 2.5, y: 16,   w: 95,   h: 54, align: 'center', color: '#ffffff', fit: 'auto', showRef: true },
-    { id: 'next',    type: 'nextText',       x: 2.5, y: 71.5, w: 95,   h: 14, color: 'rgba(255,255,255,0.4)', align: 'center' },
-    { id: 'message', type: 'message',        x: 2.5, y: 87.5, w: 95,   h: 10, align: 'center' },
-  ],
-};
-const STAGE_ELEMENT_TYPES = new Set(['currentText', 'nextText', 'clock', 'timer', 'elapsedTimer', 'videoCountdown', 'message', 'staticText']);
-let stageElSeq = 1;
-function normStageElement(e) {
-  if (!e || !STAGE_ELEMENT_TYPES.has(e.type)) return null;
-  const box = normBox(e, { x: 0, y: 0, w: 30, h: 12 });
-  const out = { id: typeof e.id === 'string' && e.id ? e.id : `el_${Date.now()}_${stageElSeq++}`, type: e.type, ...box };
-  const S = (v, d) => (typeof v === 'string' ? v : d);
-  const B = (v, d) => (typeof v === 'boolean' ? v : d);
-  const N = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
-  const A = (v) => (['left', 'center', 'right'].includes(v) ? v : 'center');
-  out.align = A(e.align); // alignment is a universal control on every element
-  switch (e.type) {
-    case 'currentText':
-      out.color = S(e.color, '#ffffff');
-      out.fit = e.fit === 'fixed' ? 'fixed' : 'auto'; out.fontPx = N(e.fontPx, 88); out.showRef = B(e.showRef, true);
-      break;
-    case 'nextText':
-      out.label = S(e.label, ''); out.color = S(e.color, 'rgba(255,255,255,0.4)'); out.fontPx = N(e.fontPx, 26);
-      break;
-    case 'clock':
-      out.label = S(e.label, ''); out.hour12 = B(e.hour12, true); out.showSeconds = B(e.showSeconds, true);
-      break;
-    case 'timer':
-      out.label = S(e.label, ''); out.showBar = B(e.showBar, true);
-      break;
-    case 'elapsedTimer':
-      out.label = S(e.label, '');
-      break;
-    case 'videoCountdown':
-      out.label = S(e.label, '');
-      break;
-    case 'message':
-      break;
-    case 'staticText':
-      out.text = S(e.text, 'Text'); out.color = S(e.color, '#e2e2e8'); out.fontPx = N(e.fontPx, 32);
-      break;
-  }
-  return out;
-}
-function normalizeStageLayout(L) {
-  const src = (L && Array.isArray(L.elements)) ? L.elements : DEFAULT_STAGE_LAYOUT.elements;
-  const els = src.map(normStageElement).filter(Boolean);
-  return { elements: els.length ? els : DEFAULT_STAGE_LAYOUT.elements.map(normStageElement) };
-}
+// The defaults and the clean-up rules are in shared/stage-layout.js, the drawing in output/stage-core.js.
 
 // Resolve every open stage window belonging to a channel (screen windows are keyed by
 // monitor id, NDI by `ndi-<id>` — mirror setChannelContentMode's lookup).

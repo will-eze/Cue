@@ -6,6 +6,7 @@ import { combo } from '../utils/shortcuts';
 const MOD_GO = combo('mod', 'G');
 const MOD_CLEAR = combo('mod', '.');
 import { renderWithRuns, renderTextContent, copyrightCss, buildDecorationCss, buildBoxFillCss, resolveLtStyle, accentRuleStyle, BgVideo } from '../components/SongEditor';
+import StageFrame from '../components/StageFrame';
 import FittedText, { TEXT_FITS, AUTO_MAX } from '../components/FittedText';
 import AnchoredMenu from '../components/AnchoredMenu';
 import { Icon } from '../ui/kit';
@@ -273,148 +274,16 @@ function SyncedVideo({ src, transport, loop, style }) {
   return <video ref={ref} src={src} loop={loop} style={style} muted playsInline />;
 }
 
-// Confidence-monitor — a layout-driven mirror of the customisable stage display
-// (output/stage.js). Reads the selected channel's per-channel layout (subscribing to
-// stage:layout) and renders the same positioned elements at native 1920×1080, binding
-// the live slide / next / transport it already receives. The timer/message tickers show
-// their idle state here (the operator doesn't track stage timer/message state in this
-// panel). Parallel renderer to the plain-DOM template, same as StreamLayoutEditor.
-const STAGE_DEFAULT_ELEMENTS = [
-  { id: 'clock',   type: 'clock',          x: 2.5, y: 2.5,  w: 30.5, h: 12, hour12: true, showSeconds: true },
-  { id: 'timer',   type: 'timer',          x: 34.5, y: 2.5, w: 31,   h: 12, showBar: true },
-  { id: 'video',   type: 'videoCountdown', x: 67,  y: 2.5,  w: 30.5, h: 12 },
-  { id: 'current', type: 'currentText',    x: 2.5, y: 16,   w: 95,   h: 54, align: 'center', color: '#ffffff', fit: 'auto', showRef: true },
-  { id: 'next',    type: 'nextText',       x: 2.5, y: 71.5, w: 95,   h: 14, color: 'rgba(255,255,255,0.4)', align: 'center' },
-  { id: 'message', type: 'message',        x: 2.5, y: 87.5, w: 95,   h: 10, align: 'center' },
-];
-const alignJustify = (a) => (a === 'left' ? 'flex-start' : a === 'right' ? 'flex-end' : 'center');
-
-function StageMonitor({ slide, item, slides, slideIdx, copyrightText, copyrightRight, transport, hideText, channelId }) {
+// A stage channel's monitor: its own layout, drawn by the same code as the real window.
+function StageMonitor({ channelId, ...frame }) {
   const [elements, setElements] = useState(null);
-  const [clock, setClock] = useState('');
   useEffect(() => {
-    const fmt = () => setClock(new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true }));
-    fmt();
-    const id = setInterval(fmt, 1000);
-    return () => clearInterval(id);
-  }, []);
-
-  // Load + live-subscribe to this channel's layout.
-  useEffect(() => {
-    if (channelId == null) { setElements(STAGE_DEFAULT_ELEMENTS); return; }
     let alive = true;
     window.cue.output.stage.getLayout(channelId).then((l) => { if (alive) setElements(l.elements); });
     const off = window.cue.on('stage:layout', (p) => { if (p && p.channelId === channelId) setElements(p.elements); });
-    return () => { alive = false; if (off) off(); };
+    return () => { alive = false; off(); };
   }, [channelId]);
-
-  const els = elements || STAGE_DEFAULT_ELEMENTS;
-  const isMediaItem = item?.item_type === 'media';
-  const mediaPath   = isMediaItem ? item?.asset?.path : null;
-  const isVideo     = mediaPath && /\.(mp4|webm|mov|m4v|avi|mkv)$/i.test(mediaPath);
-  const live = {
-    clock,
-    currentText: slide?.content || '',
-    nextText:    slides[slideIdx + 1]?.content || '',
-    refText:     copyrightRight ? copyrightText : null,
-    isVideo, mediaPath, transport, item, hideText,
-  };
-
-  return (
-    <div style={{ width: NATIVE_W, height: NATIVE_H, position: 'relative', background: '#0c0e12', fontFamily: 'Inter, sans-serif', color: '#e2e2e8' }}>
-      {els.map((el, i) => (
-        <div key={el.id} style={{ position: 'absolute', left: `${el.x}%`, top: `${el.y}%`, width: `${el.w}%`, height: `${el.h}%`, zIndex: i + 1, overflow: 'hidden' }}>
-          <StageElement el={el} live={live} />
-        </div>
-      ))}
-    </div>
-  );
-}
-
-// Auto-fit mirror of stage.js fitNode() for the currentText element.
-// Binary-searches the largest font-px that fits vertically — identical algorithm.
-function StageCurrentText({ el, live }) {
-  const boxRef  = useRef(null);
-  const textRef = useRef(null);
-  const refRef  = useRef(null);
-
-  useLayoutEffect(() => {
-    const box    = boxRef.current;
-    const textEl = textRef.current;
-    if (!box || !textEl) return;
-    if (el.fit === 'fixed') { textEl.style.fontSize = (el.fontPx || 88) + 'px'; return; }
-
-    const cs     = getComputedStyle(box);
-    let availH   = box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - 4;
-    if (refRef.current) availH -= refRef.current.offsetHeight + 8;
-    if (availH <= 10) return;
-
-    const wCap  = box.clientWidth * 0.6;
-    const hiCap = Math.min(availH * 0.88, wCap, 400);
-
-    textEl.style.fontSize = hiCap + 'px';
-    if (textEl.scrollHeight <= availH) return;
-
-    let lo = 8, hi = hiCap;
-    while (hi - lo > 1) {
-      const mid = (lo + hi) / 2;
-      textEl.style.fontSize = mid + 'px';
-      if (textEl.scrollHeight <= availH) lo = mid; else hi = mid;
-    }
-    textEl.style.fontSize = lo + 'px';
-  }, [live.currentText, live.refText, el.fit, el.fontPx]);
-
-  return (
-    <div ref={boxRef} style={{ width: '100%', height: '100%', position: 'relative', background: '#0c0e12', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '2% 4%', overflow: 'hidden', textAlign: 'center' }}>
-      {live.isVideo ? (
-        live.transport?.active
-          ? <SyncedVideo src={mediaUrl(live.mediaPath)} transport={live.transport} loop={!!live.item?.media_loop} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain', background: '#000' }} />
-          : <video src={mediaUrl(live.mediaPath)} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain', background: '#000' }} autoPlay loop muted />
-      ) : !live.hideText && (
-        <>
-          {live.refText && el.showRef !== false && (
-            <div ref={refRef} style={{ position: 'absolute', top: 0, left: 0, right: 0, padding: '1.5% 6% 0', textAlign: 'center', fontSize: 34, fontWeight: 600, letterSpacing: '0.04em', color: '#adc6ff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{live.refText}</div>
-          )}
-          <div ref={textRef} style={{ fontWeight: 700, lineHeight: 1.15, color: el.color || '#ffffff', whiteSpace: 'pre-wrap', wordBreak: 'break-word', textAlign: el.align || 'center', width: '100%', overflow: 'hidden' }}>{live.currentText}</div>
-        </>
-      )}
-    </div>
-  );
-}
-
-// One positioned stage element, rendered at native scale with live content bound in.
-function StageElement({ el, live }) {
-  const Bar = ({ label, value, valColor, children }) => (
-    <div style={{ width: '100%', height: '100%', background: '#1a1c20', border: '1px solid rgba(255,255,255,0.07)', display: 'flex', flexDirection: 'column', alignItems: alignJustify(el.align), justifyContent: 'center', gap: 8, overflow: 'hidden', padding: '0 2%' }}>
-      {label && <div style={{ fontSize: 13, fontWeight: 500, letterSpacing: '0.2em', textTransform: 'uppercase', color: '#424754', whiteSpace: 'nowrap' }}>{label}</div>}
-      <div style={{ fontSize: 48, fontWeight: 700, lineHeight: 1, fontVariantNumeric: 'tabular-nums', color: valColor }}>{value}</div>
-      {children}
-    </div>
-  );
-  switch (el.type) {
-    case 'clock':          return <Bar label={el.label} value={live.clock} valColor="#adc6ff" />;
-    case 'timer':          return <Bar label={el.label} value="00:00" valColor="#2a2e38">{el.showBar !== false && <div style={{ width: '65%', height: 4, background: 'rgba(255,255,255,0.07)', borderRadius: 99, overflow: 'hidden' }}><div style={{ height: '100%', width: '100%', background: '#2a2e38' }} /></div>}</Bar>;
-    case 'elapsedTimer':   return <Bar label={el.label} value="00:00" valColor="#2a2e38" />;
-    case 'videoCountdown': return <Bar label={el.label} value="--:--" valColor="#2a2e38" />;
-    case 'message':        return (
-      <div style={{ width: '100%', height: '100%', background: '#1a1c20', border: '1px solid rgba(255,255,255,0.07)', display: 'flex', alignItems: 'center', justifyContent: el.align === 'left' ? 'flex-start' : el.align === 'right' ? 'flex-end' : 'center', padding: '0 4%' }}>
-        <div style={{ fontSize: 14, fontWeight: 500, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'rgba(140,144,159,0.25)' }}>NO MESSAGES</div>
-      </div>
-    );
-    case 'staticText':     return (
-      <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: el.align === 'left' ? 'flex-start' : el.align === 'right' ? 'flex-end' : 'center', color: el.color || '#e2e2e8', fontSize: (el.fontPx || 32), fontWeight: 600, textAlign: el.align || 'center', whiteSpace: 'pre-wrap', wordBreak: 'break-word', overflow: 'hidden', padding: '0 2%' }}>
-        {el.text || ''}
-      </div>
-    );
-    case 'nextText':       return (
-      <div style={{ width: '100%', height: '100%', background: '#0c0e12', display: 'flex', alignItems: 'baseline', gap: '1.5%', padding: '1.2% 4%', overflow: 'hidden' }}>
-        {el.label && <span style={{ flexShrink: 0, fontSize: 13, fontWeight: 500, letterSpacing: '0.18em', textTransform: 'uppercase', color: '#4d8eff', whiteSpace: 'nowrap' }}>{el.label}</span>}
-        <span style={{ flex: 1, minWidth: 0, fontSize: (el.fontPx || 26), fontWeight: 400, lineHeight: 1.3, color: el.color || 'rgba(255,255,255,0.4)', whiteSpace: 'pre-wrap', wordBreak: 'break-word', overflow: 'hidden', textAlign: el.align || 'center' }}>{live.nextText || '—'}</span>
-      </div>
-    );
-    case 'currentText':    return <StageCurrentText el={el} live={live} />;
-    default: return null;
-  }
+  return <StageFrame elements={elements} {...frame} />;
 }
 
 // Presentation slide — a multi-element canvas, rendered at native 1920×1080 inside
@@ -615,7 +484,7 @@ function LogoMonitor({ logo, isLT }) {
   );
 }
 
-function MonitorFrame({ item, slideIdx, getSlides, emptyLabel, isLive, contentScale = 1, textFit = 'auto', backgroundPath, themeStyle = null, displayMode, channelTemplate, stageChannelId, ltFontScale = 1, transport, overlay, hideProgram, logo = null, ltPage = 0, ltPageDefaults = null }) {
+function MonitorFrame({ item, slideIdx, getSlides, buildPayload, emptyLabel, isLive, contentScale = 1, textFit = 'auto', backgroundPath, themeStyle = null, displayMode, channelTemplate, stageChannelId, ltFontScale = 1, transport, overlay, hideProgram, logo = null, ltPage = 0, ltPageDefaults = null }) {
   const wrapRef = useRef(null);
   const footerRef = useRef(null);
   const [scale, setScale] = useState(0.5);
@@ -712,12 +581,15 @@ function MonitorFrame({ item, slideIdx, getSlides, emptyLabel, isLive, contentSc
       }`}
     >
       {/* Scaled 1920×1080 canvas — pixel-accurate match of the output template */}
-      {isLive && displayMode === 'logo' && !isStage ? (
+      {isStage && (isLive || slide) ? (
+        <StageMonitor channelId={stageChannelId} payload={slide ? buildPayload(item, slideIdx) : null}
+          mode={isLive ? displayMode : 'content'} transport={transport} live={isLive} />
+      ) : isLive && displayMode === 'logo' ? (
         <LogoMonitor logo={logo} isLT={isLT} />
       ) : slide ? (
         <div style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}>
           <div style={{ width: NATIVE_W, height: NATIVE_H, transform: `scale(${scale})`, transformOrigin: 'top left', position: 'relative' }}>
-                {isLiveInput && !isStage ? (
+                {isLiveInput ? (
                   <LiveInputMonitor liveInput={slide.liveInput || item.liveInput} />
                 ) : (isPresentation && !isLT) ? (
                   <PresentationCanvas
@@ -725,18 +597,6 @@ function MonitorFrame({ item, slideIdx, getSlides, emptyLabel, isLive, contentSc
                     backgroundPath={slide.background_path || backgroundPath}
                     hideText={hideText}
                     contentScale={contentScale}
-                  />
-                ) : isStage ? (
-                  <StageMonitor
-                    slide={slide}
-                    item={item}
-                    slides={slides}
-                    slideIdx={slideIdx}
-                    copyrightText={copyrightText}
-                    copyrightRight={copyrightRight}
-                    transport={transport}
-                    hideText={hideText}
-                    channelId={stageChannelId}
                   />
                 ) : (
                 <>
@@ -943,7 +803,7 @@ export default function PreviewLivePanel({
   previewFollowsLive = false,
   spaceHint = null,
   previewSettings = null,
-  displayMode, getSlides, previewBgPath, liveBgPath,
+  displayMode, getSlides, buildPayload, previewBgPath, liveBgPath,
   previewThemeStyle = null, liveThemeStyle = null,
   onSelectPreviewSlide, onGoAtPreviewSlide, onSelectLiveSlide,
   channelTemplate,
@@ -1093,6 +953,7 @@ export default function PreviewLivePanel({
             item={previewItem}
             slideIdx={previewSlideIdx}
             getSlides={getSlides}
+            buildPayload={buildPayload}
             emptyLabel="Nothing in preview"
             isLive={false}
             backgroundPath={previewBgPath}
@@ -1149,6 +1010,7 @@ export default function PreviewLivePanel({
             item={liveItem}
             slideIdx={liveSlideIdx}
             getSlides={getSlides}
+            buildPayload={buildPayload}
             emptyLabel="Nothing live"
             isLive={true}
             backgroundPath={liveBgPath}
