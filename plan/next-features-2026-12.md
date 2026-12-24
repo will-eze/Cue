@@ -1,6 +1,7 @@
 # Next features: plan, 23 December 2026
 
-Work from the `component-refresh` branch (v37.2.0, local only). Nothing here is built yet.
+**Where it stands (24 December 2026, v37.8.0):** parts 0 to 5 and 7 are built. Part 6, the motion background maker, is next. Work from the
+`component-refresh` branch (local only).
 Nothing goes to GitHub until Will says so.
 
 Build order: **0 Benchmark, 1 Stage, 2 Text size, 3 Memory, 4 Motion backgrounds, 5 Themes.**
@@ -360,7 +361,12 @@ Design with `impeccable`, then check with `avoid-ai-design`.
 
 ## 6. Later: a motion background maker
 
-Asked for by Will on 24 December 2026, for a later build. Not started.
+Asked for by Will on 24 December 2026. Not started: Will is doing it in a new session.
+
+**Start here:** `src/output/motion-shaders.js` (the 24 designs), `src/output/motion-bg.js` (draws them, `DESIGNS`, `LIMITS`, `normalize()`),
+`src/renderer/components/MotionStudio.jsx` (today's editor, with the sliders and Shuffle). Checks: `npm run check:motion` (look and speed of each
+design), `benchmarks/memory/motion-check.mjs` (in the finished app, after `build.sh`). Will doesn't like any of Pew Beam's backgrounds, and found the
+first set not sharp enough: they are drawn in full HD since v37.6.0, so keep that.
 
 **What Cue has now:** 24 finished designs. Each can be recoloured and its speed, size, softness, position, angle and grain changed. Shuffle
 picks a design and settings at random. What it can't do is make a shape or a movement that isn't one of the 24.
@@ -388,7 +394,9 @@ and having AI draw it: that needs the internet and a paid service.
 
 **Build order:** (1) the shader and one layer, (2) More like this, (3) second layer and light, (4) colours from a picture, export.
 
-**Ask Will first:** a page of its own, or inside Media › Motion? How much control: big friendly choices only, or every slider under More?
+**Suggested to Will, not answered yet, so confirm it first:** inside Media › Motion, not a page of its own. A few big choices (shape, movement, colour)
+and a "More like this" button with nine variations. The finer sliders sit under "More". He has seen "More like this" suggested as the first
+thing to build.
 
 ---
 

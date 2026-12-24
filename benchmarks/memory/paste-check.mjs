@@ -20,6 +20,11 @@ try {
   await cue.do(`${BOX}.querySelectorAll('button[title="Preview lyrics"]')[2].click(); return true;`); await wait(400);
   const words = await cue.do(`return [...${BOX}.querySelectorAll('[data-sec-body]')].map((p) => p.textContent).join(' ').slice(0, 90);`); ok('its words can be read first', words.length > 40, words); await shot('found');
   ok('nothing is saved yet', await count() === had);
+  await cue.do(`[...${BOX}.querySelectorAll('button[title^="Edit the words"]')].at(-1).click(); return true;`);
+  const edit = await until(`const h = document.querySelectorAll('[data-head]').length; return h > 1 && { heads: h, title: [...document.querySelectorAll('input')].some((i) => i.value === 'Holy Spirit') };`, 24);
+  ok('the pencil opens the words in the song editor, split up', edit?.title, JSON.stringify(edit)); await shot('edit');
+  await cue.do(`const b = [...document.querySelectorAll('button')].filter((x) => x.offsetWidth && /^(close|cancel)$/i.test((x.title || x.textContent).trim())).at(-1); b.click(); return true;`); await until(`return !document.querySelector('[data-head]');`, 12);
+  ok('closing it saves nothing', await count() === had && await cue.do(`return !!${BOX};`));
   await cue.do(`const c = [...${BOX}.querySelectorAll('.space-y-xs input[type=checkbox]')].slice(1); c[0].click(); return true;`); await cue.do(`const c = [...${BOX}.querySelectorAll('.space-y-xs input[type=checkbox]')].slice(1); c[2].click(); return true;`); await wait(200);
   await cue.do(press('to rundown', BOX)); await until(`return !${BOX};`, 40);
   const end = await cue.do(`const [s] = await window.cue.services.list(); const l = (await window.cue.services.get(s.id)).items.slice(-3); const f = await window.cue.songs.get(l[2].ref_id); return { n: (await window.cue.services.get(s.id)).items.length, titles: l.map((i) => i.song?.title || i.title), sections: f.sections.length };`);
