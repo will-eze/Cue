@@ -1,7 +1,7 @@
 // Unit tests for the lyric scraper's offline pieces (HTML extraction, cleaning,
 // section parsing of a re-parsed edit). No network.
 //   node --experimental-detect-module src/main/songs/song-scrape.test.mjs
-import { extractGeniusLyrics, extractGeneric, cleanLyrics, fetchLyrics, searchSongs } from './song-scrape.js';
+import { extractGeniusLyrics, extractGeneric, cleanLyrics, fetchLyrics, searchSongs, pickSongs, labelSections } from './song-scrape.js';
 
 let pass = 0, fail = 0;
 const ok = (label, cond) => { if (cond) pass++; else { fail++; console.error(`âœ— ${label}`); } };
@@ -59,7 +59,27 @@ const ok = (label, cond) => { if (cond) pass++; else { fail++; console.error(`âœ
   globalThis.fetch = async () => new Response('no', { status: 403 });
   const said = await searchSongs('Amazing Grace').then((r) => JSON.stringify(r), (e) => e.message);
   globalThis.fetch = real;
-  ok('a refused search says so, never "no matches"', /reach the lyrics site/.test(said));
+  ok('a refused search says so, never "no matches"', /reach the lyrics service/.test(said));
+}
+
+{
+  const words = 'I love You Lord\nYour mercy never fails me\n\nAll my life\nYou have been faithful', run = words.replace('\n\n', '\n');
+  const row = (id, trackName, artistName, plainLyrics, instrumental = false) => ({ id, trackName, artistName, plainLyrics, instrumental });
+  const got = pickSongs([row(1, 'Goodness of God', 'Bethel Music', run), row(2, 'Goodness of God', 'Bethel Music', words), row(3, 'Goodness Of God!', 'bethel music', `${words}\nextra`), row(4, 'Goodness of God (Live)', 'Bethel', words), row(5, 'Goodness of God', 'Karaoke', '', true), row(6, 'Other', 'Someone', `${run}\nmore`), null]);
+  ok('one copy of each song, the one with blank lines, no instrumentals', got.map((g) => g.id).join() === 'lrclib-2,lrclib-6');
+  const title = (t, a) => pickSongs([row(9, t, a, words)])[0].title;
+  ok('tidy titles', title('SINACH | WAY MAKER - OFFICIAL VIDEO', 'SINACH') === 'WAY MAKER' && title('Leeland - Way Maker (Official Live Video)', 'Leeland') === 'Way Maker' && title('10,000 Reasons (Bless the Lord)', 'Matt Redman') === '10,000 Reasons (Bless the Lord)' && title('Alive', 'Alive') === 'Alive' && title('Live Like That', 'Sidewalk Prophets') === 'Live Like That');
+  const song = 'one line\ntwo line\n\nsing it out\nsing it loud\nsing it now\n\nthree line\nfour line\n\nsing it out\nsing it loud\nsing it now oh\n\nmy bridge\ngoes here\n\nmy bridge\ngoes here\n\nsing it out\nsing it loud\nsing it now';
+  const lab = await fetchLyrics({ provider: 'text', title: 'X', text: labelSections(song) });
+  ok('works out the chorus, the bridge and the order', lab.sections.map((x) => x.type).join() === 'verse,chorus,verse,bridge' && lab.arrangement.join() === '0,1,2,1,3,3,1' && !/oh/.test(lab.sections[1].content));
+  ok('labels already there are left alone', labelSections('[Chorus]\na b\nc d\n\ne f\n\ng h').startsWith('[Chorus]'));
+  ok('the best match comes first', pickSongs([row(1, 'Oceans (Hillsong United Remix)', 'FOA', song), row(2, 'Oceans', 'Hillsong United', words)], 'oceans hillsong united')[0].id === 'lrclib-2');
+  const small = (t) => pickSongs([row(1, 'T', 'A', t)])[0].text;
+  ok('a lone i is a capital, in English only', small("when i sing\ni'm with you\nli i-da\nthe end") === "when I sing\nI'm with you\nli i-da\nthe end" && small('i ragazzi\nvanno\ncon\ni fiori').startsWith('i ragazzi'));
+  ok('a strange answer is no songs', pickSongs({ error: 1 }).length === 0);
+  const p = await fetchLyrics(got[0]); ok('its words split at the blank line', p.sections.length === 2 && p.title === 'Goodness of God');
+  const g = await fetchLyrics({ provider: 'text', title: 'Way Maker', artist: 'Sinach', text: '[Verse 1: Sinach]\nYou are here\nMoving in our midst\n\n[Chorus]\nWay maker\nMiracle worker\n\n[Verse 2]\nYou are here\nTouching every heart' });
+  ok('copied Genius lyrics keep their labels', g.sections.map((x) => x.type).join() === 'verse,chorus,verse' && !/Sinach/.test(g.sections[0].content));
 }
 
 console.log(`\nsong-scrape: ${pass} passed, ${fail} failed`);

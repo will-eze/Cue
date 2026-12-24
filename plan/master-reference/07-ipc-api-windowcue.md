@@ -28,8 +28,8 @@ All renderer↔main communication is via `ipcRenderer.invoke` / `ipcMain.handle`
 | `forgetAlias(songId, alias)` | void | Removes one learned alias. |
 | `scanSingerNotes()` | `[{id, title, changes…}]` | Library tool: dry-run of `lyrics-parse cleanSectionText` over every song — lists songs whose sections still carry singer names / directive lines (pre-parser imports). No DB write. |
 | `applySingerNotes(ids)` | `{count}` | Applies that cleanup to the chosen songs (runs re-aligned so styling survives). |
-| `scrapeSearch(query)` | `{ok, results:[{title,artist,url,provider}]}\|{ok:false,error}` | Online Song Finder — search Genius by title/artist; runs in main (no CSP/CORS issue). |
-| `scrapeFetch(candidate)` | `{ok,title,artist,sections:[…]}\|{ok:false,error}` | Fetch + clean lyrics for one search result (Genius / AZLyrics / arbitrary `url`); returns parsed sections ready for an editable preview before saving. |
+| `scrapeSearch(query)` | `{ok, results:[{provider:'text',id,title,artist,text,url}]}\|{ok:false,error}` | Online Song Finder — search LRCLIB by title/artist, best match first; runs in main (no CSP/CORS issue). |
+| `scrapeFetch(candidate)` | `{ok,title,artist,sections:[…]}\|{ok:false,error}` | Fetch + clean lyrics for one search result (`text`, or a pasted page `url`); returns parsed sections ready for an editable preview before saving. |
 | `applyStyleToSong(songId, styleJson)` | void | Merges `styleJson` into every section of a song (preserving inline runs). |
 | `logUsage(songId)` | void | CCLI usage log. Fired by `OperatorView` on live-song change; dedupes per song within ~12h and snapshots title/author/copyright (v31, §05 `song_usage`). |
 | `usageReport(fromIso, toIso)` | `{rows:[{title, author, copyright, times_used, first_used, last_used}], total}` | Grouped play counts over a date range (inclusive) for the CCLI report (`SongUsageSettings.jsx`). |

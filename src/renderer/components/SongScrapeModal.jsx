@@ -3,8 +3,8 @@ import { createPortal } from 'react-dom';
 import { useModalGuard } from '../utils/modalGuard';
 import { useFocusTrap } from '../utils/useFocusTrap';
 
-// Online Song Finder — search the web by title/artist, fetch + clean the lyrics,
-// edit them in place, then save into the library. All scraping happens in main
+// Online Song Finder — search by title/artist, clean the lyrics, edit them in place, then save into the
+// library. Genius opens in the operator's own browser: they copy the lyrics, and coming back here picks them up. All scraping happens in main
 // (window.cue.songs.scrape*); this is purely the search → pick → edit → save UI.
 export default function SongScrapeModal({ onClose, onSaved }) {
   useModalGuard();
@@ -25,6 +25,9 @@ export default function SongScrapeModal({ onClose, onSaved }) {
   const [draftLyrics, setDraftLyrics] = useState('');
   const [saving, setSaving] = useState(false);
 
+  const [onGenius, setOnGenius] = useState(false);  // sent to the browser, waiting for copied lyrics
+  const copiedBefore = useRef('');
+
   const titleRef = useRef(null);
   const panelRef = useRef(null);
   useFocusTrap(panelRef);
@@ -33,23 +36,25 @@ export default function SongScrapeModal({ onClose, onSaved }) {
   const runSearch = useCallback(async () => {
     const q = `${title} ${artist}`.trim();
     if (!q) return;
-    setSearching(true); setError(''); setResults(null);
+    setSearching(true); setError(''); setResults(null); setLoaded(null); setOnGenius(false);
     try {
       const res = await window.cue.songs.scrapeSearch(q);
       if (!res.ok) { setError(res.error || 'Search failed.'); setResults([]); return; }
       setResults(res.results || []);
-      if (!res.results?.length) setError('No matches found. Try a different title, or paste a lyrics URL.');
+      if (res.results?.length) loadCandidate(res.results[0]); // the best match opens by itself; the list is there to swap
+      if (!res.results?.length) setError('No matches found. Try a different title, or use Find on Genius.');
     } finally {
       setSearching(false);
     }
   }, [title, artist]);
 
   async function loadCandidate(candidate) {
+    setOnGenius(false);
     setFetching(true); setError(''); setLoaded(null);
     try {
       const res = await window.cue.songs.scrapeFetch(candidate);
       if (!res.ok) { setError(res.error || 'Could not fetch the lyrics.'); return; }
-      setLoaded({ source: res.source });
+      setLoaded({ source: res.source, id: candidate.id });
       setDraftTitle(res.title || candidate.title || '');
       setDraftAuthor(res.author || candidate.artist || '');
       setDraftLyrics(res.raw || '');
@@ -57,6 +62,25 @@ export default function SongScrapeModal({ onClose, onSaved }) {
       setFetching(false);
     }
   }
+
+  async function openGenius() {
+    copiedBefore.current = await window.cue.youtube.readClipboard();
+    setError(''); setUrlMode(false); setLoaded(null); setOnGenius(true);
+    window.cue.openExternal(`https://genius.com/search?q=${encodeURIComponent(`${title} ${artist}`.trim())}`);
+  }
+
+  // Back from the browser with lyrics copied: show them.
+  useEffect(() => {
+    if (!onGenius) return undefined;
+    const look = async () => {
+      const text = await window.cue.youtube.readClipboard();
+      if (text === copiedBefore.current || text.split('\n').filter((l) => l.trim()).length < 4) return;
+      setOnGenius(false);
+      loadCandidate({ provider: 'text', text, title: title.trim(), artist: artist.trim(), url: 'Genius' });
+    };
+    window.addEventListener('focus', look);
+    return () => window.removeEventListener('focus', look);
+  }, [onGenius, title, artist]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function loadFromUrl() {
     const url = pageUrl.trim();
@@ -130,7 +154,7 @@ export default function SongScrapeModal({ onClose, onSaved }) {
                 <span className="text-label-sm font-label-sm text-on-surface-variant">Lyrics page URL</span>
                 <input value={pageUrl} onChange={(e) => setPageUrl(e.target.value)}
                   onKeyDown={(e) => { if (e.key === 'Enter') loadFromUrl(); }}
-                  placeholder="https://…  (Genius, AZLyrics, hymn sites, any lyrics page)"
+                  placeholder="https://…  (AZLyrics, hymn sites, most lyrics pages)"
                   className="bg-surface-container-lowest border border-outline-variant/30 rounded px-sm py-1 text-body-md text-on-surface focus:outline-none focus:border-primary" />
               </label>
               <button onClick={loadFromUrl} disabled={fetching}
@@ -139,11 +163,17 @@ export default function SongScrapeModal({ onClose, onSaved }) {
               </button>
             </div>
           )}
+          <div className="flex items-center gap-xs">
+          <button onClick={openGenius} disabled={!`${title}${artist}`.trim()} className="btn btn-xs btn-ghost">
+            <span className="material-symbols-outlined text-[14px]">open_in_new</span>
+            Find on Genius
+          </button>
           <button onClick={() => { setUrlMode((v) => !v); setError(''); }}
-            className="btn btn-xs btn-ghost self-start">
+            className="btn btn-xs btn-ghost">
             <span className="material-symbols-outlined text-[14px]">{urlMode ? 'search' : 'link'}</span>
             {urlMode ? 'Search by title/artist instead' : 'Paste a lyrics URL instead'}
           </button>
+          </div>
         </div>
 
         {/* Body: candidates | preview */}
@@ -160,7 +190,7 @@ export default function SongScrapeModal({ onClose, onSaved }) {
                   {results.map((r) => (
                     <li key={r.id}>
                       <button onClick={() => loadCandidate(r)}
-                        className={`w-full flex items-center gap-sm px-sm py-sm text-left border-b border-outline-variant/20 hover:bg-surface-variant transition-colors cursor-pointer ${loaded && draftTitle && r.title === draftTitle ? 'bg-primary/10' : ''}`}>
+                        className={`w-full flex items-center gap-sm px-sm py-sm text-left border-b border-outline-variant/20 hover:bg-surface-variant transition-colors cursor-pointer ${loaded?.id === r.id ? 'bg-primary/10' : ''}`}>
                         {r.thumb
                           ? <img src={r.thumb} alt="" className="w-9 h-9 rounded object-cover shrink-0 bg-black" />
                           : <span className="w-9 h-9 rounded bg-surface-container-high flex items-center justify-center shrink-0"><span className="material-symbols-outlined text-[16px] text-on-surface-variant/70">music_note</span></span>}
@@ -180,6 +210,8 @@ export default function SongScrapeModal({ onClose, onSaved }) {
           <div className="flex-1 min-w-0 flex flex-col">
             {fetching ? (
               <Hint icon="hourglass_empty" spin text="Fetching lyrics…" />
+            ) : onGenius ? (
+              <Hint icon="content_copy" text="Copy the lyrics on Genius, then come back here." />
             ) : !loaded ? (
               <Hint icon="lyrics" text={urlMode ? 'Paste a URL and Fetch to preview.' : 'Pick a result to preview and edit its lyrics.'} />
             ) : (

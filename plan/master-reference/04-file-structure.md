@@ -72,10 +72,11 @@ src/
 │   │   └── bible-books.js    Canonical 66-book order + abbreviation lookup (lookupBook).
 │   │
 │   ├── songs/
-│   │   ├── song-scrape.js    Online Song Finder — search Genius + AZLyrics for lyrics, or fetch any
-│   │   │                     pasted lyrics URL (hymnary / worship sites / generic). ALL network runs in
+│   │   ├── song-scrape.js    Online Song Finder — search LRCLIB (free, open to apps, no key), or fetch any
+│   │   │                     pasted lyrics URL (hymnary / worship sites / generic). Genius refuses apps: never automate past its check. ALL network runs in
 │   │   │                     main (Node `fetch`) to avoid CSP/CORS issues. searchSongs(query) → candidates
-│   │   │                     from the Genius public search API; fetchLyrics(candidate) → raw HTML scrape +
+│   │   │                     with their words, best first (pickSongs: fit to the query, one copy per song; labelSections: works out
+│   │   │                     verse / chorus / bridge from what repeats); fetchLyrics(candidate) → text or page scrape +
 │   │   │                     extraction → shared/lyrics-parse.js → preview-ready
 │   │   │                     sections. Errors surfaced as {ok:false,error} envelopes, never IPC rejections.
 │   │   └── song-scrape.test.mjs  Node assertion tests for the scraper parsing paths.
@@ -449,8 +450,9 @@ src/
 │   │   │                          convertPptx → rasterizePdf (per-slide progress) → createFromImages. PDF imports skip
 │   │   │                          LibreOffice (pixel-perfect; offered even in the missing state).
 │   │   ├── SongScrapeModal.jsx    Online Song Finder modal. Query input → `songs.scrapeSearch` → candidate list
-│   │   │                          (title + artist + provider). Pick a result → `songs.scrapeFetch` → editable preview
-│   │   │                          (SongEditor inside the modal) → Save adds the song to the library.
+│   │   │                          (title + artist). The best match opens by itself → `songs.scrapeFetch` → editable preview
+│   │   │                          → Save adds the song to the library. Fallback "Find on Genius" opens the
+│   │   │                          operator's browser and picks up the lyrics they copy.
 │   │   ├── SheetMusicImportModal.jsx  Sheet music → song: picture, photo, scan or PDF → pdfText extractPdfPieces, else
 │   │   │                          ocr/cut-worker + songs.readLines → ocr/sheetParse → Song Editor. §16.
 │   │   ├── SermonImportModal.jsx  Sermon → Slides import modal. File picker (txt/md/docx) or paste text; PDF extracted

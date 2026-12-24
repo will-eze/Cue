@@ -396,8 +396,8 @@ and having AI draw it: that needs the internet and a paid service.
 
 Since the afternoon of 24 December 2026 Genius answers every search with an "are you a human" page, from the Mac and the laptop. Don't try to get past
 it. LRCLIB (lrclib.net) is open to apps, needs no key, and found all four songs tried (Amazing Grace, Way Maker, Goodness of God, Oceans).
-Its words have blank lines but no Verse or Chorus labels, and some entries have no blank lines at all: `src/shared/lyrics-parse.js` already splits
-on blank lines. Several copies of a song come back, so rank by artist and by how the words are laid out. Pasting a page link still works for other sites.
+Built in v37.7.2: the best match opens by itself, with verse, chorus and bridge worked out from what repeats. 24 worship songs tried, 24 found with a
+chorus. "Find on Genius" stays as a fallback for a song LRCLIB lacks.
 
 ---
 

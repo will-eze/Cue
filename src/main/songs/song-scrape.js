@@ -5,9 +5,9 @@
 // scraped HTML is parsed where the heavier string work belongs.
 //
 // Providers:
-//   • genius   — public search JSON (no key) + lyric-container page scrape. The
-//                workhorse: large catalogue incl. contemporary worship/CCM, and
-//                its pages carry [Verse]/[Chorus] headers that map to sections.
+//   • LRCLIB   — the search. Free and open to apps, no key. The words come with the results.
+//   • genius   — its site asks for a person, so the operator opens it in their own browser and
+//                copies the lyrics (SongScrapeModal). Don't automate past that check.
 //   • azlyrics — deterministic URL from artist+title; plain unlabelled lyric div.
 //   • url      — fetch ANY pasted lyrics page (hymnary, hymnal.net, lyrics.com,
 //                worship sites, …) and clean it with the matching/generic
@@ -23,16 +23,17 @@ import { parseLyricsToSections } from '../import/songs-import.js';
 // client but can short-circuit an obvious bot.
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
 
-function httpGet(url, { json = false, timeout = 20000 } = {}) {
+function httpGet(url, { json = false, timeout = 20000, agent = UA } = {}) {
   return fetch(url, {
     headers: {
-      'User-Agent': UA,
+      'User-Agent': agent,
       'Accept': json ? 'application/json,*/*' : 'text/html,application/xhtml+xml,*/*',
       'Accept-Language': 'en-US,en;q=0.9',
     },
     redirect: 'follow',
     signal: AbortSignal.timeout(timeout),
   }).then((res) => {
+    if (res.status === 403) throw new Error('That site only opens in a web browser. Open it there and copy the lyrics.');
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return json ? res.json() : res.text();
   });
@@ -94,38 +95,58 @@ function metaProp(html, prop) {
   return m ? decodeEntities(m[1]).trim() : '';
 }
 
-// ── Genius ────────────────────────────────────────────────────────────────────
+// ── LRCLIB (search) ───────────────────────────────────────────────────────────
 
-async function geniusSearch(query) {
-  // The song-specific endpoint ranks by title relevance (the `multi` endpoint
-  // leads with a trending "top hit" that is often unrelated to the query).
-  const url = `https://genius.com/api/search/song?q=${encodeURIComponent(query)}`;
-  let data;
-  try { data = await httpGet(url, { json: true }); } catch {
-    throw new Error('Couldn\u2019t reach the lyrics site. Try again later, or paste a lyrics page link.'); // not "no matches"
-  }
-  const out = [];
-  const seen = new Set();
-  const hits = [
-    ...(data?.response?.sections || []).flatMap((s) => s.hits || []),
-    ...(data?.response?.hits || []),
-  ];
-  for (const hit of hits) {
-    const r = hit.result;
-    if (!r || (hit.type && hit.type !== 'song') || !r.url) continue;
-    if (seen.has(r.url)) continue;
-    seen.add(r.url);
-    out.push({
-      provider: 'genius',
-      id: r.url,
-      url: r.url,
-      title: r.title || r.full_title || '',
-      artist: r.primary_artist?.name || '',
-      thumb: r.song_art_image_thumbnail_url || r.header_image_thumbnail_url || null,
-    });
-  }
-  return out;
+const plain = (t) => String(t || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+// "SINACH | WAY MAKER - OFFICIAL VIDEO" by Sinach -> "WAY MAKER": without the artist, or what kind of recording it is.
+const RECORDING = /\b(official|live|lyrics?|video|audio|visuali[sz]er|remaster(ed)?|feat\.?|ft\.?|radio edit)\b/i;
+function songTitle(title, artist) {
+  const parts = String(title || '').replace(/\s*[([][^)\]]*[)\]]/g, (m) => (RECORDING.test(m) ? '' : m)).split(/\s*\|\s*|\s+[-\u2013]\s+/).filter((p) => p.trim());
+  const kept = parts.filter((p, i) => plain(p) !== plain(artist) && !(i && RECORDING.test(p)));
+  return (kept.length ? kept.join(' - ') : String(title || '')).trim();
 }
+
+// Unlabelled words -> the same words with [Verse], [Chorus] and [Bridge]. Blocks that share most of their lines are one
+// section: the one sung most is the chorus, and another repeated one that starts after it is the bridge. A repeat takes the
+// first one's words, so a singer's extra "oh" doesn't make a new slide.
+export function labelSections(text) {
+  const blocks = cleanLyrics(text).split(/\n\s*\n/).map((b) => b.split('\n').map((l) => l.trim()).filter(Boolean)).filter((b) => b.length);
+  if (blocks.length < 3 || /^\s*\[?(verse|chorus|bridge)\b/im.test(text)) return cleanLyrics(text);
+  const groups = [], order = blocks.map((lines) => {
+    const set = new Set(lines.map(plain));
+    const same = groups.find((g) => { const both = [...set].filter((l) => g.set.has(l)).length; return both / Math.max(set.size, g.set.size) >= 0.6; });
+    if (same) { same.times++; return same; }
+    const g = { lines, set, times: 1, at: groups.length }; groups.push(g); return g;
+  });
+  const top = groups.filter((g) => g.times > 1 && g.lines.length > 1).sort((a, b) => b.times - a.times || b.lines.length - a.lines.length)[0];
+  let verse = 0, bridge = 0;
+  for (const g of groups) g.label = g === top ? 'Chorus' : top && g.times > 1 && g.at > top.at ? `Bridge ${++bridge}` : `Verse ${++verse}`;
+  return order.map((g) => `[${g.label}]\n${g.lines.join('\n')}`).join('\n\n');
+}
+
+// Its answer -> what the window lists, best first: the window opens the first one by itself. Many people upload the same song,
+// so each copy is marked on how well it fits what was typed, then on how cleanly it splits, and only the best of each is kept.
+export function pickSongs(rows, query = '') {
+  const asked = new Set(plain(query).split(' ').filter(Boolean)), seen = new Set(), out = [];
+  const songs = (Array.isArray(rows) ? rows : []).filter((r) => r && !r.instrumental && String(r.plainLyrics || '').split('\n').filter((l) => l.trim()).length >= 4).map((r) => {
+    const title = songTitle(r.trackName, r.artistName), has = new Set(plain(`${title} ${r.artistName}`).split(' ')), hit = [...asked].filter((w) => has.has(w)).length;
+    const words = /\b(the|you|and)\b/i.test(r.plainLyrics) ? r.plainLyrics.replace(/(?<![\p{L}\p{N}'\u2019-])i(?![\p{L}\p{N}-])/gu, 'I') : r.plainLyrics; // English only: "i" is a word elsewhere
+    const text = labelSections(words), sections = new Set(text.split(/\n\n/)), longest = Math.max(...[...sections].map((b) => b.split('\n').length));
+    const fit = asked.size ? hit / asked.size + (0.5 * hit) / has.size : 0;
+    const clean = (/\[Chorus\]/.test(text) ? 0.2 : 0) + (longest <= 9 ? 0.15 : 0) + (sections.size >= 2 && sections.size <= 9 ? 0.1 : 0);
+    return { provider: 'text', id: `lrclib-${r.id}`, title, artist: r.artistName || '', text, url: 'lrclib.net', mark: fit + clean - (/\b(remix|karaoke|cover|tribute|instrumental|mashup|medley)\b/i.test(`${r.trackName} ${r.artistName}`) ? 0.6 : 0) };
+  });
+  for (const { mark, ...song } of songs.sort((a, b) => b.mark - a.mark)) {
+    const keys = [`${plain(song.title)}|${plain(song.artist)}`, plain(song.text)];
+    if (keys.some((k) => seen.has(k))) continue;
+    keys.forEach((k) => seen.add(k));
+    out.push(song);
+  }
+  return out.slice(0, 12);
+}
+
+// ── Genius ────────────────────────────────────────────────────────────────────
 
 // Remove every element flagged `data-exclude-from-selection="true"` — Genius'
 // own marker for the non-lyric chrome nested INSIDE the lyrics container
@@ -346,17 +367,19 @@ export function extractGeneric(html) {
 
 // ── Public API ────────────────────────────────────────────────────────────────
 
-// Search the web for a song. `query` is "title" or "title artist". Returns a
-// best-first candidate list; never throws (a dead provider just contributes none).
+// Search for a song. `query` is "title" or "title artist". Returns candidates, best first.
 export async function searchSongs(query) {
   const q = String(query || '').trim();
   if (!q) return [];
-  const results = await geniusSearch(q);
-  return results.slice(0, 12);
+  let rows;
+  try { rows = await httpGet(`https://lrclib.net/api/search?q=${encodeURIComponent(q)}`, { json: true, agent: 'SongFinder/1.0' }); } catch {
+    throw new Error('Couldn\u2019t reach the lyrics service. Try again later, or use Find on Genius.'); // not "no matches"
+  }
+  return pickSongs(rows, q);
 }
 
 // Fetch + clean + parse one candidate (or a pasted URL) into an editable preview.
-// Shapes: {provider:'genius', url} | {provider:'azlyrics', artist, title} |
+// Shapes: {provider:'text', text, title, artist} | {provider:'genius', url} | {provider:'azlyrics', artist, title} |
 //          {provider:'url', url} | {provider:'genius'|'url', url, artist, title}.
 export async function fetchLyrics(candidate = {}) {
   const { provider } = candidate;
