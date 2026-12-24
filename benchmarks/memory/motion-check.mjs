@@ -20,6 +20,38 @@ try {
   const a = await cue.do(`return (await window.cue.media.listAll()).find((m) => /\\.motion$/.test(m.path));`);
   ok('saved to the library', a?.filename === 'Waves', JSON.stringify(a && fs.readFileSync(a.path, 'utf8')).slice(0, 170)); await shot('motion-library');
   await cue.do(`const [s] = await window.cue.services.list(); const f = await window.cue.services.get(s.id); await window.cue.services.setItemBackground(f.items[0].id, ${a.id});`);
+  // Build one from parts.
+  await cue.do(`[...document.querySelectorAll('button')].find((b) => /Motion$/.test(b.textContent.trim())).click(); await wait(900);`);
+  ok('8 shapes to start from', await cue.do(`return document.querySelectorAll('[data-motion-start]').length;`) === 8); await shot('maker-gallery');
+  await cue.do(`document.querySelector('[data-motion-start="waves"]').click(); await wait(900);`); await shot('maker-open');
+  await cue.do(`const set = (e, v) => { Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e), 'value').set.call(e, v); e.dispatchEvent(new Event(e.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true })); };
+    document.querySelector('[data-motion-shape="ribbons"]').click(); await wait(100); document.querySelector('[data-motion-move="rise"]').click(); await wait(100); set(document.querySelector('[data-motion-second]'), 'dots'); await wait(100);
+    document.querySelector('[data-motion-more]').click(); await wait(100); set(document.querySelector('[data-motion-slider="darkness"]'), 0); set(document.querySelector('[data-motion-slider="glow"]'), 1); await wait(1500);`); await shot('maker-parts');
+  ok('its name follows the shape', await cue.do(`return [...document.querySelectorAll('input')].some((i) => i.value === 'Ribbons');`));
+  ok('warns when it is too bright', await cue.do(`return !!document.querySelector('[data-motion-darken]');`)); await cue.do(`document.querySelector('[data-motion-darken]')?.click(); await wait(1500);`);
+  ok('Darken fixes it', await cue.do(`return !document.querySelector('[data-motion-darken]');`));
+  await cue.do(`[...document.querySelectorAll('button')].find((b) => /More like this/.test(b.textContent)).click(); for (let i = 0; i < 80 && document.querySelectorAll('[data-motion-like]').length < 9; i++) await wait(100); await wait(300);`);
+  ok('nine more like it', await cue.do(`return document.querySelectorAll('[data-motion-like]').length;`) === 9); await shot('maker-nine');
+  await cue.do(`document.querySelector('[data-motion-like="1"]').click(); await wait(500);
+    const c = document.createElement('canvas'); c.width = c.height = 60; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 60, 60); x.fillStyle = '#d62832'; x.fillRect(5, 5, 30, 30); x.fillStyle = '#143c8c'; x.fillRect(30, 30, 25, 25); const blob = await new Promise((r) => c.toBlob(r));
+    window.give = (label, file) => { const i = document.querySelector('input[aria-label="' + label + '"]'), d = new DataTransfer(); d.items.add(file); i.files = d.files; i.dispatchEvent(new Event('change', { bubbles: true })); };
+    give('From a logo or photo', new File([blob], 'logo.png', { type: 'image/png' })); await wait(1000);`); await shot('maker-logo');
+  ok('colours from a logo', await cue.do(`return [...document.querySelectorAll('input[type=color]')].some((i) => i.value === '#d62832');`));
+  await cue.do(`[...document.querySelectorAll('button')].find((b) => /Save to Media/.test(b.textContent)).click(); await wait(1200);`);
+  const made = await cue.do(`return (await window.cue.media.listAll()).filter((m) => /\\.motion$/.test(m.path)).sort((a, b) => b.id - a.id)[0];`), file = made && JSON.parse(fs.readFileSync(made.path, 'utf8'));
+  ok('saved with its two shapes', file?.design === 'maker' && file.layers.length >= 1 && file.layers[0].shape === 'ribbons', JSON.stringify(file)?.slice(0, 260));
+  // Send it to someone: the save box is skipped, the file is read back.
+  const sent = await cue.do(`let got = null; const real = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { got = { name: this.download, text: fetch(this.href).then((r) => r.text()) }; };
+    [...document.querySelectorAll('button, [role=button], div')].filter((e) => e.textContent.trim() === ${JSON.stringify(made?.filename)}).at(-1)?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 300, clientY: 300 })); await wait(300);
+    [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Export')?.click(); await wait(500); HTMLAnchorElement.prototype.click = real; return got && { name: got.name, text: await got.text };`);
+  ok('exports', sent?.name === `${made?.filename}.motion` && JSON.parse(sent.text).name === made.filename, sent?.name);
+  await cue.do(`[...document.querySelectorAll('button')].find((b) => /Motion$/.test(b.textContent.trim())).click(); await wait(900); give('Open a file', new File(['{"hello":1}'], 'notes.motion')); await wait(400);`);
+  ok('refuses another file', await cue.do(`return !!document.querySelector('[data-motion-start]') && /isn.t a motion background/.test(document.body.textContent);`));
+  await cue.do(`give('Open a file', new File([${JSON.stringify(sent?.text || '')}], 'x.motion')); await wait(900);`);
+  ok('opens one from a file', await cue.do(`return document.querySelector('[data-motion-shape="ribbons"]')?.getAttribute('aria-pressed') === 'true' && [...document.querySelectorAll('input')].some((i) => i.value === ${JSON.stringify(made?.filename)});`));
+  await cue.do(`document.querySelector('[data-motion-shape="rays"]').click(); await wait(200); document.querySelector('[aria-label="Close"]').click(); await wait(200);`);
+  ok('asks before losing changes', await cue.do(`return !!document.querySelector('[role=alertdialog]') && !!document.querySelector('[data-motion-shape]');`));
+  await cue.do(`[...document.querySelectorAll('[role=alertdialog] button')].find((b) => b.textContent === 'Discard').click(); await wait(200); const [s] = await window.cue.services.list(); const f = await window.cue.services.get(s.id); await window.cue.services.setItemBackground(f.items[0].id, ${made?.id});`);
   await cue.stop(); cue = await start({ fresh: false });
   await screen(cue, 1); await screen(cue, 2); await live(cue, 'song'); await wait(2500);
   const S = await pages('fullscreen.html'); ok('two screens', S.length === 2);

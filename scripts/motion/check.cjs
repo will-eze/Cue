@@ -1,4 +1,6 @@
 // Every motion background, every colour set, over a minute, hidden.   npx electron scripts/motion/check.cjs [picture folder] [design id]
+// Design id 'parts': what the maker can build instead. Every shape with every movement and colour set, and every pair of shapes.
+// 'parts-looks-1', 'parts-looks-2', 'parts-pictures' and 'parts-speed' split it up. The first three can run together, speed needs the chip to itself.
 // Fails on a shader error, white words that would be hard to read at the brightest moment, flashing, or no movement.
 const { app, BrowserWindow } = require('electron');
 const path = require('path'), fs = require('fs'), os = require('os');
@@ -16,6 +18,7 @@ app.whenReady().then(async () => {
     const c = document.createElement('canvas'); c.width = 320; c.height = 180; window.pen = c.getContext('2d', { willReadFrequently: true });
     window.lum = () => { const d = pen.getImageData(0, 0, 320, 180).data, o = new Float32Array(57600); for (let i = 0; i < o.length; i++) o[i] = 0.2126 * lin[d[i * 4]] + 0.7152 * lin[d[i * 4 + 1]] + 0.0722 * lin[d[i * 4 + 2]]; return o; };
     M.paint(pen, M.normalize({}), 320, 180); new Promise((r) => setTimeout(r, 400))`);
+  if (/^parts/.test(only || '')) return parts(js, ...only.split('-').slice(1));
   const list = (await js('M.DESIGNS.map((d) => ({ id: d.id, name: d.name, sets: d.colors }))')).filter((d) => !only || only.split(',').includes(d.id));
   let bad = 0; const T0 = 1.8e12;
   for (const d of list) {
@@ -50,3 +53,36 @@ app.whenReady().then(async () => {
   }
   console.log(bad ? `${bad} designs need work` : `motion: ${list.length} designs pass`); app.exit(bad ? 1 : 0);
 }).catch((e) => { console.log(e); app.exit(1); });
+
+async function parts(js, just, half) {
+  let bad = 0; const T0 = 1.8e12, say = (ok, name, text) => { if (!ok) bad++; if (!ok || !name.includes('+')) console.log(ok ? 'ok  ' : 'FAIL', name.padEnd(24), text); };
+  const { shapes, moves, colours } = await js('({ shapes: M.SHAPES, moves: M.MOVES, colours: M.MAKER_COLOURS })');
+  // Contrast as the operator would get it: measured here, not with CueMotion.brightest, and after its "Darken".
+  const look = (settings) => js(`(async () => { let s = M.normalize(${JSON.stringify(settings)}); const bright = await M.brightest(s); if (bright == null) return { error: true };
+    const asIs = s.darkness; s = M.normalize({ ...s, darkness: M.darkenFor(s, bright) }); let peak = 0, flash = 0, move = 0; const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+    for (let i = 0; i < 8; i++) { const now = ${T0} + i * 7500; M.paint(pen, s, 320, 180, now); const a = lum(), mid = []; for (let y = 27; y < 153; y += 2) for (let x = 24; x < 296; x += 2) mid.push(a[y * 320 + x]); mid.sort((p, q) => p - q); peak = Math.max(peak, mid[Math.floor(mid.length * .97)]);
+      M.paint(pen, s, 320, 180, now + 333); const b = lum(); flash = Math.max(flash, Math.abs(mean(a) - mean(b))); let q = 0; for (let j = 0; j < a.length; j += 3) q += Math.abs(a[j] - b[j]); move = Math.max(move, q / (a.length / 3)); }
+    return { contrast: 1.05 / (peak + .05), flash, move, darkened: s.darkness > asIs }; })()`);
+  const judge = (r) => (r.error ? 'does not draw' : [r.contrast < 3 && `white words ${r.contrast.toFixed(1)} to 1 even after Darken`, r.flash > 0.05 && `flashes ${r.flash.toFixed(3)}`, r.move < 0.0001 && `hardly moves ${r.move.toFixed(5)}`].filter(Boolean).join('; '));
+  if (!just || just === 'looks') for (const s of shapes.filter((_, i) => !half || i % 2 === half - 1)) {
+    const start = await look(s.start), wrong = judge(start) || (start.darkened && 'the starting look needs darkening'); say(!wrong, `${s.name}, as it opens`, wrong || `contrast ${start.contrast.toFixed(1)}, movement ${(start.move * 1000).toFixed(1)}`);
+    const seen = []; for (const [i, m] of moves.entries()) for (const back of m.back ? [false, true] : [false]) seen.push([`${m.name}${back ? ' back' : ''}`, { design: 'maker', colors: colours[i], layers: [{ shape: s.id, move: m.id, back }] }]);
+    colours.forEach((colors, i) => seen.push([`colours ${i + 1}`, { design: 'maker', colors, layers: [{ shape: s.id }] }]));
+    const notes = []; for (const [n, v] of seen) { const w = judge(await look(v)); if (w) notes.push(`${n}: ${w}`); } say(!notes.length, `${s.name}, all choices`, notes.join('; ') || `${seen.length} looks`);
+  }
+  const cost = (settings) => js(`(() => { const c = document.createElement('canvas'); c.width = 1920; c.height = 1080; const p = c.getContext('2d', { alpha: false, willReadFrequently: false }), s = M.normalize(${JSON.stringify(settings)}); M.paint(p, s, 1920, 1080, ${T0}); p.getImageData(0, 0, 1, 1); const all = []; for (let i = 1; i <= 12; i++) { const t = performance.now(); M.paint(p, s, 1920, 1080, ${T0} + i * 33); p.getImageData(0, 0, 1, 1); all.push(performance.now() - t); } return all.sort((a, b) => a - b)[6]; })()`);
+  if (!just || just === 'speed') {
+  const most = await cost({ design: 'bokeh' }), times = []; // the dearest of the 24, timed here so a busy computer slows both
+  for (const a of shapes) for (const b of [null, ...shapes]) { const ms = await cost({ design: 'maker', glow: 0.5, edges: 0.5, clear: 0.5, layers: [{ shape: a.id }, ...(b ? [{ shape: b.id }] : [])] }); times.push([ms, `${a.name}${b ? ` + ${b.name}` : ''}`]); say(ms <= most, `${a.name} + ${b?.name || 'nothing'}`, `${ms.toFixed(1)} ms, dearer than Bokeh at ${most.toFixed(1)}`); }
+  times.sort((x, y) => y[0] - x[0]); console.log(`slowest of ${times.length}: ${times.slice(0, 3).map(([ms, n]) => `${n} ${ms.toFixed(1)} ms`).join(', ')}. Bokeh ${most.toFixed(1)} ms`);
+  }
+  if (out && (!just || just === 'pictures')) {
+    fs.mkdirSync(out, { recursive: true });
+    const sheet = async (file, items, w, cols, words) => fs.writeFileSync(path.join(out, file), Buffer.from((await js(`(() => { const items = ${JSON.stringify(items)}, w = ${w}, h = Math.round(w * 9 / 16), cols = ${cols}, c = document.createElement('canvas'); c.width = cols * (w + 6); c.height = Math.ceil(items.length / cols) * (h + 24); const x = c.getContext('2d'); x.fillStyle = '#16181b'; x.fillRect(0, 0, c.width, c.height); const t = document.createElement('canvas'); t.width = 1920; t.height = 1080; const p = t.getContext('2d');
+      items.forEach(([label, s], i) => { M.paint(p, M.normalize(s), 1920, 1080, ${T0} + 21000); const X = (i % cols) * (w + 6), Y = Math.floor(i / cols) * (h + 24); x.imageSmoothingQuality = 'high'; x.drawImage(t, X, Y, w, h); if (${words}) { x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = '500 ' + w / 15 + 'px sans-serif'; x.fillText('Amazing grace', X + w / 2, Y + h * .48); x.fillText('how sweet the sound', X + w / 2, Y + h * .63); } x.textAlign = 'left'; x.fillStyle = '#ddd'; x.font = '13px sans-serif'; x.fillText(label, X + 2, Y + h + 16); }); return c.toDataURL('image/jpeg', .88); })()`)).split(',')[1], 'base64'));
+    await sheet('maker, starting looks.jpg', shapes.map((s) => [s.name, s.start]), 480, 3, true);
+    await sheet('maker, movements and colours.jpg', shapes.flatMap((s, k) => colours.slice(0, 6).map((colors, i) => [`${s.name}, colours ${i + 1}`, { design: 'maker', colors, layers: [{ shape: s.id, move: moves[(i + k) % moves.length].id }] }])), 300, 6, false);
+    await sheet('maker, pairs.jpg', shapes.flatMap((a, i) => shapes.map((b, j) => [`${a.name} + ${b.name}`, { design: 'maker', colors: colours[(i + j) % colours.length], layers: [{ shape: a.id }, { shape: b.id, move: 'rise', size: 0.8, strength: 0.6 }] }])), 240, 8, false);
+  }
+  console.log(bad ? `${bad} need work` : `motion maker: ${just || 'everything'} fine`); app.exit(bad ? 1 : 0);
+}

@@ -7,8 +7,9 @@ import { useModalGuard } from './modalGuard';
 // const [close, discardPrompt] = useDiscardGuard(doc.canUndo, onClose);
 export default function useDiscardGuard(dirty, onClose) {
   const [asking, setAsking] = useState(false);
-  const close = useCallback(() => { if (dirty) setAsking(true); else onClose(); }, [dirty, onClose]);
-  return [close, asking ? <DiscardPrompt onKeep={() => setAsking(false)} onDiscard={onClose} /> : null];
+  // Asked again while the question is up (Esc, in a window that hears it first): that means keep editing.
+  const close = useCallback(() => { if (dirty) setAsking((on) => !on); else onClose(); }, [dirty, onClose]);
+  return [close, asking ? <DiscardPrompt onKeep={() => setAsking(false)} onDiscard={() => { setAsking(false); onClose(); }} /> : null];
 }
 
 function DiscardPrompt({ onKeep, onDiscard }) {

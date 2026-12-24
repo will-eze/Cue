@@ -4,6 +4,8 @@
 //
 // - A background is a small settings file in the media library: {design, colors, speed, scale, x, y, angle,
 //   softness, darkness, grain}. normalize() fills in what's missing, so old files keep working.
+// - design 'maker' is one the operator built from parts: it adds {layers: [{shape, move, back}, {..., size, turn,
+//   strength}], glow, edges, clear}. Two layers at most: check.cjs holds every pair to the cost of the 24.
 // - Every window works out its picture from the clock, so screens stay in step without talking to each other.
 // - One hidden WebGL canvas per window draws them all, 30 times a second. Each place that shows one is a plain
 //   canvas that takes a copy. (A page may only have about 16 WebGL canvases; the gallery shows 24.)
@@ -15,7 +17,7 @@
   const LOOP = 3600; // seconds. The clock wraps here, with a slow fade: bigger numbers make shaders stutter
   const HEAD = `#version 300 es
 precision highp float;
-uniform float u_time; uniform vec2 u_resolution; uniform vec4 u_colors[4]; uniform float u_colorsCount;
+uniform float u_time; uniform vec2 u_resolution; uniform vec4 u_colors[5]; uniform float u_colorsCount;
 uniform float u_scale; uniform float u_rotation; uniform vec2 u_shift; uniform float u_soft;
 out vec4 fragColor;
 float hash(float n) { return fract(sin(n * 127.1) * 43758.5453); }
@@ -73,6 +75,48 @@ void main() { vec2 p = (gl_FragCoord.xy - .5 * u_resolution) / u_resolution.y; f
       fragColor.rgb = c; }`,
   };
 
+  // ── Parts for the maker ─────────────────────────────────────────────────────
+  // A shape answers (which colour 0..1, how strongly it covers 0..1). They go on for ever in every direction, so
+  // any movement works. ph: how far it has moved, for rays, whose source has to stay where it is.
+  const SHAPES = {
+    waves: { name: 'Waves', glsl: `vec2 waves(vec2 q, float ph, float t) { float v = q.y * 3.2, f = floor(v), e = .008 + .3 * u_soft; vec2 o = vec2(0.);
+      for (float j = 2.; j > -1.5; j--) { float i = f + j; float y = i + .5 + .36 * sin(q.x * (1.7 + .5 * hash(i)) + t * .16 + i * 1.7) + .2 * sin(q.x * 3.1 - t * .11 + i * 4.);
+        o = mix(o, vec2(abs(fract(i / 6.) * 2. - 1.), .5 + .5 * smoothstep(y - 1.1, y, v)), smoothstep(y + e, y - e, v)); } return o; }` },
+    ribbons: { name: 'Ribbons', glsl: `vec2 ribbons(vec2 q, float ph, float t) { float v = q.y * 2.6, f = floor(v), e = .01 + .3 * u_soft; vec2 o = vec2(0.);
+      for (float j = -1.; j < 1.5; j++) { float i = f + j; float d = v - i - .5 - .45 * sin(q.x * 1.25 + t * .13 + i * 1.31) * cos(q.x * .55 - t * .07 + i * 2.62), w = .1 + .2 * (.5 + .5 * sin(q.x * 1.6 - t * .17 + i * 3.93));
+        o = mix(o, vec2(abs(fract(i / 5.) * 2. - 1.), .45 + .5 * smoothstep(-w, w, d)), smoothstep(w + e, max(w - e, 0.), abs(d)) * .9); } return o; }` },
+    circles: { name: 'Circles', glsl: `vec2 circles(vec2 q, float ph, float t) { vec2 u = q * 2.1, f = floor(u); float e = .012 + .28 * u_soft; vec2 o = vec2(0.);
+      for (float y = -1.; y < 1.5; y++) for (float x = -1.; x < 1.5; x++) { vec2 id = f + vec2(x, y); float h = hash2(id), g = hash2(id + 31.7); if (g < .25) continue;
+        float r = .16 + .38 * h, l = length(u - id - .5 - .28 * vec2(sin(t * .15 + h * 30.), cos(t * .12 + g * 50.))), k = smoothstep(r + e, r - e, l) * (.5 + .4 * smoothstep(r * .3, r, l));
+        o = vec2(mix(o.x, g * 1.3 - .3, k), 1. - (1. - o.y) * (1. - k * .75)); } return o; }` },
+    rays: { name: 'Rays', still: true, glsl: `vec2 rays(vec2 q, float ph, float t) { vec2 d = q - vec2(0., .72); float a = atan(d.x, -d.y), l = length(d);
+      float n = .6 * noise(vec2(a * 5. + ph * 3. + 40., t * .06)) + .4 * noise(vec2(a * 13. - ph * 4. + 90., t * .08 + 9.));
+      return vec2(1.05 - l * .7, pow(smoothstep(.22, .85, n), mix(1.9, .8, u_soft)) * exp(-l * .75) * 1.25 + .4 * exp(-l * l * 9.)); }` },
+    clouds: { name: 'Clouds', glsl: `vec2 clouds(vec2 q, float ph, float t) { vec2 u = q * 1.6, a = vec2(fbm(u + vec2(t * .03, 1.7)), fbm(u + vec2(8.3, -t * .025))); float f = fbm(u + 2.6 * a);
+      return vec2(a.x * 1.6 - .3, smoothstep(.3 - .1 * u_soft, .72 + .12 * u_soft, f)); }` },
+    lines: { name: 'Lines', glsl: `vec2 lines(vec2 q, float ph, float t) { float v = (.6 * noise(q * 1.3 + vec2(0., t * .025)) + .4 * noise(q * 2.1 + vec2(5., -t * .03))) * 13.;
+      float d = abs(fract(v) - .5) / (fwidth(v) * u_resolution.y + 1e-4), w = max(.0016, .7 / u_resolution.y); return vec2(floor(v) / 11., smoothstep(w + .0012 + .02 * u_soft, w * .6, d) * .85); }` },
+    dots: { name: 'Dots', glsl: `vec2 dots(vec2 q, float ph, float t) { vec2 u = q * 15., id = floor(u); float n = noise(id * .16 + vec2(t * .1, 0.)) * .65 + noise(id * .31 - vec2(0., t * .08)) * .35;
+      float r = .05 + .38 * smoothstep(.25, .8, n), e = max(.03 + .2 * u_soft, fwidth(u.y)); return vec2(n * 1.4 - .2, smoothstep(r + e, r - e, length(fract(u) - .5)) * (.35 + .6 * n)); }` },
+    plain: { name: 'Plain colour', glsl: `vec2 plain(vec2 q, float ph, float t) { float n = .55 * noise(q * .8 + vec2(t * .03, 0.)) + .45 * noise(q * 1.25 + vec2(7., -t * .035)); return vec2(smoothstep(.15, .85, n), .3 + .65 * noise(q * .7 + vec2(3., t * .04))); }` },
+  };
+  const MOVES = [['drift', 'Drift', 'Left', 'Right'], ['rise', 'Rise', 'Down', 'Up'], ['turn', 'Turn', 'Anticlockwise', 'Clockwise'], ['breathe', 'Breathe'], ['ripple', 'Ripple', 'Inwards', 'Outwards']];
+  // L: (movement, direction, size, turn). Moves on the screen first and turns after, so Up is up at any angle.
+  const makerSource = ([a, b]) => `uniform vec4 u_first; uniform vec4 u_second; uniform vec4 u_light;
+${[...new Set([a, b].filter(Boolean).map((l) => l.shape))].map((k) => SHAPES[k].glsl).join('\n')}
+vec2 place(vec2 p, vec4 L, float t, bool fixedSource, out float ph) { float go = L.y * t; ph = 0.;
+  if (L.x < 1.5) { if (fixedSource) ph = go * .03; else if (L.x < .5) p.x -= go * .028; else { p.x += .05 * sin(p.y * 2. + t * .15); p.y -= go * .028; } }
+  else if (L.x < 2.5) { if (fixedSource) ph = go * .05; else { float a = go * .03; p = mat2(cos(a), sin(a), -sin(a), cos(a)) * p; } }
+  else if (L.x < 3.5) p *= 1. + .2 * sin(t * .22);
+  else { float l = length(p); p += p / (l + .3) * .09 * sin(l * 8. - go * .5); }
+  float r = (u_rotation + L.w) * 3.14159 / 180.; return mat2(cos(r), -sin(r), sin(r), cos(r)) * p / (u_scale * L.z); }
+vec3 hue(float k) { k = clamp(k, 0., 1.) * max(u_colorsCount - 2., 0.); return mix(col(1. + floor(k)), col(min(2. + floor(k), u_colorsCount - 1.)), smoothstep(0., 1., fract(k))); }
+void main_(vec2 p, vec2 q, float t) { vec2 s = p - u_shift; float ph; vec2 u = place(s, u_first, t, ${!!SHAPES[a.shape].still}, ph), k = ${a.shape}(u, ph, t); vec3 c = mix(col(0.), hue(k.x), clamp(k.y, 0., 1.));
+  ${b ? `u = place(s, u_second, t + 50., ${!!SHAPES[b.shape].still}, ph); k = ${b.shape}(u, ph, t + 50.); c = mix(c, hue(1. - k.x), clamp(k.y, 0., 1.) * u_light.w);` : ''}
+  vec2 g = p - vec2(.4 * sin(t * .05), .2 + .1 * cos(t * .07)); c += u_light.x * (hue(1.) * .4 * exp(-dot(g, g) * 3.) + c * c * .6);
+  c *= 1. - u_light.y * smoothstep(.25, 1.05, length(p * vec2(.85, 1.2)));
+  c = mix(c, col(0.) * .6, u_light.z * .85 * smoothstep(1., .3, length(p / vec2(.95, .52)))); fragColor.rgb = c; }`;
+
   // The designs. map(s) = the shader's own settings from the operator's.
   const mix = (a, b, k) => a + (b - a) * k;
   const DESIGNS = [
@@ -101,16 +145,35 @@ void main() { vec2 p = (gl_FragCoord.xy - .5 * u_resolution) / u_resolution.y; f
     { id: 'starfield', name: 'Starfield', group: 'Sky', own: 'stars', rate: 1, colors: [['#04070f', '#16264a', '#e8f0ff'], ['#0a0612', '#3a1f4a', '#ffe9d6'], ['#040c0e', '#123a3f', '#e0fff5']] },
     { id: 'drifting-snow', name: 'Drifting snow', group: 'Sky', own: 'snow', rate: 1, colors: [['#0d1a2b', '#2f4a66', '#e6f0f7'], ['#14101f', '#43365f', '#efe6f5'], ['#1a0c0e', '#5c2a2a', '#f7e6d8']] },
   ];
-  const byId = new Map(DESIGNS.map((d) => [d.id, d]));
+  const MAKER = { id: 'maker', name: 'Your own', maker: true, rate: 1, colors: [['#0a1424', '#1d4a7a', '#3a8fa3', '#8fc7b5'], ['#1a0b14', '#6b2340', '#c0583f', '#eda95e'], ['#0b1712', '#1f5a44', '#6f9f5a', '#d3cf86'], ['#120d1c', '#4b2f63', '#a3507a', '#e59a7f'], ['#07181c', '#0f5560', '#2f9c95', '#e0c67a'], ['#0f1013', '#33373f', '#6a717d', '#b4bac4'], ['#160d08', '#5e3518', '#b07a35', '#ecd19a'], ['#0b0f1f', '#2a3a8a', '#4f86d6', '#d88a5a']] };
+  // Where each shape starts in the maker: finished looks, never a blank page.
+  const STARTS = [
+    { colors: MAKER.colors[0], layers: [{ shape: 'waves', move: 'drift' }], softness: 0.2, darkness: 0.4, edges: 0.3 },
+    { colors: MAKER.colors[1], layers: [{ shape: 'ribbons', move: 'rise' }], softness: 0.3, angle: -20, edges: 0.3 },
+    { colors: MAKER.colors[4], layers: [{ shape: 'circles', move: 'rise' }], softness: 0.35, edges: 0.4 },
+    { colors: MAKER.colors[7], layers: [{ shape: 'rays', move: 'turn' }, { shape: 'circles', move: 'rise', size: 0.4, strength: 0.25 }], softness: 0.5 },
+    { colors: MAKER.colors[3], layers: [{ shape: 'clouds', move: 'drift' }], softness: 0.4, edges: 0.4 },
+    { colors: MAKER.colors[2], layers: [{ shape: 'plain', move: 'drift' }, { shape: 'lines', move: 'drift', back: true, strength: 0.55 }], softness: 0.1, darkness: 0.35, edges: 0.4 },
+    { colors: MAKER.colors[5], layers: [{ shape: 'dots', move: 'ripple' }], softness: 0.1, edges: 0.5 },
+    { colors: MAKER.colors[6], layers: [{ shape: 'plain', move: 'breathe' }], softness: 0.5, darkness: 0.36, glow: 0.3, edges: 0.4 },
+  ];
+  const byId = new Map([...DESIGNS, MAKER].map((d) => [d.id, d]));
 
   // ── Settings ────────────────────────────────────────────────────────────────
   const LIMITS = { speed: [0, 3, 1], scale: [0.4, 3, 1], x: [-1, 1, 0], y: [-1, 1, 0], angle: [-180, 180, 0], softness: [0, 1, 0.25], darkness: [0, 0.9, 0.15], grain: [0, 1, 0] };
+  const LIGHT = { glow: [0, 1, 0], edges: [0, 1, 0], clear: [0, 1, 0] }, SECOND = { size: [0.3, 3, 1], turn: [-180, 180, 0], strength: [0, 1, 0.6] }; // the maker's own
   function normalize(s) {
     s = s && typeof s === 'object' ? s : {};
     const d = byId.get(s.design) || DESIGNS[0], out = { design: d.id };
-    const own = Array.isArray(s.colors) ? s.colors.filter((c) => /^#[0-9a-f]{6}$/i.test(c)).slice(0, 4) : [];
-    out.colors = d.colors[0].map((c, i) => own[i] || c);
-    for (const [k, [lo, hi, def]] of Object.entries(LIMITS)) out[k] = Number.isFinite(s[k]) ? Math.min(hi, Math.max(lo, s[k])) : def;
+    const own = Array.isArray(s.colors) ? s.colors.filter((c) => /^#[0-9a-f]{6}$/i.test(c)).slice(0, 5) : [];
+    const within = (to, from, limits) => { for (const [k, [lo, hi, def]] of Object.entries(limits)) to[k] = Number.isFinite(from[k]) ? Math.min(hi, Math.max(lo, from[k])) : def; return to; };
+    out.colors = d.maker && own.length > 1 ? own : d.colors[0].map((c, i) => own[i] || c);
+    within(out, s, LIMITS);
+    if (d.maker) {
+      const layers = (Array.isArray(s.layers) ? s.layers : []).filter((l) => l && Object.hasOwn(SHAPES, l.shape)).slice(0, 2);
+      out.layers = (layers.length ? layers : [{ shape: 'waves' }]).map((l, i) => within({ shape: l.shape, move: MOVES.some(([m]) => m === l.move) ? l.move : 'drift', back: !!l.back }, l, i ? SECOND : {}));
+      within(out, s, LIGHT);
+    }
     return out;
   }
   const still = (s) => `linear-gradient(135deg, ${normalize(s).colors.slice(0, 3).join(', ')})`;
@@ -143,13 +206,13 @@ void main() { vec2 p = (gl_FragCoord.xy - .5 * u_resolution) / u_resolution.y; f
   // dark fades show as contour lines on a big screen. Both have to happen before the colour is rounded.
   const finish = (src) => src.replace(/void main\(/, 'uniform float u_dark;\n$&').replace(/fragColor = vec4\(color, opacity\);\s*}\s*$|fragColor\.a = 1\.; }/, (end) => end.replace(/}\s*$/, `
   fragColor.rgb = fragColor.rgb * (1. - u_dark) + (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) / 255.; }`));
-  function program(d) {
-    const key = d.own || d.shader;
+  function program(d, s) {
+    const key = d.maker ? `maker ${s.layers.map((l) => l.shape).join(' ')}` : d.own || d.shader, own = d.own || d.maker;
     if (programs.has(key)) return programs.get(key);
     const shader = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`${key}: ${gl.getShaderInfoLog(s)}`); return s; };
     const p = gl.createProgram();
-    gl.attachShader(p, shader(gl.VERTEX_SHADER, d.own ? '#version 300 es\nin vec4 a_position; void main() { gl_Position = a_position; }' : window.CuePaperShaders.vertex));
-    gl.attachShader(p, shader(gl.FRAGMENT_SHADER, finish(d.own ? HEAD + OWN[d.own] : window.CuePaperShaders.fragment[d.shader])));
+    gl.attachShader(p, shader(gl.VERTEX_SHADER, own ? '#version 300 es\nin vec4 a_position; void main() { gl_Position = a_position; }' : window.CuePaperShaders.vertex));
+    gl.attachShader(p, shader(gl.FRAGMENT_SHADER, finish(own ? HEAD + (d.maker ? makerSource(s.layers) : OWN[d.own]) : window.CuePaperShaders.fragment[d.shader])));
     gl.bindAttribLocation(p, 0, 'a_position');
     gl.linkProgram(p);
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
@@ -168,11 +231,13 @@ void main() { vec2 p = (gl_FragCoord.xy - .5 * u_resolution) / u_resolution.y; f
   }
   // One frame of settings `s` at `seconds`, w x h, onto the hidden canvas.
   function frame(s, seconds, w, h) {
-    const d = byId.get(s.design), { p, at } = program(d), c = s.colors.map(rgb), t = seconds * s.speed * d.rate;
+    const d = byId.get(s.design), { p, at } = program(d, s), c = s.colors.map(rgb), t = seconds * s.speed * d.rate;
     if (sheet.width < w || sheet.height < h) { sheet.width = Math.max(sheet.width, w); sheet.height = Math.max(sheet.height, h); } // only grows: resizing it for every place is slow
     gl.viewport(0, 0, w, h); gl.useProgram(p);
     const base = { u_time: t, u_resolution: [w, h], u_dark: s.darkness };
-    if (d.own) set(at, { ...base, u_colors: c.concat([c[0], c[0], c[0]]).slice(0, 4), u_colorsCount: c.length, u_scale: s.scale, u_rotation: s.angle, u_shift: [s.x, -s.y], u_soft: s.softness });
+    const layer = (l) => l && [MOVES.findIndex(([m]) => m === l.move), l.back ? -1 : 1, l.size ?? 1, l.turn ?? 0];
+    if (d.maker) set(at, { u_first: layer(s.layers[0]), u_second: layer(s.layers[1]), u_light: [s.glow, s.edges, s.clear, s.layers[1]?.strength ?? 0] });
+    if (d.own || d.maker) set(at, { ...base, u_colors: c.concat(Array(5).fill(c[0])).slice(0, 5), u_colorsCount: c.length, u_scale: s.scale, u_rotation: s.angle, u_shift: [s.x, -s.y], u_soft: s.softness });
     else {
       const front = d.back === 0 ? c.slice(1) : c;
       const colors = d.two ? { u_colorBack: c[0], u_colorFront: c[1] } : d.three ? { u_colorBack: c[0], u_colorMid: c[1], u_colorFront: c[2] } : { u_colors: front, u_colorsCount: front.length, u_colorBack: c[0] };
@@ -198,6 +263,25 @@ void main() { vec2 p = (gl_FragCoord.xy - .5 * u_resolution) / u_resolution.y; f
     if (s.grain > 0) grain(pen, s.grain, w, h);
     return true;
   }
+
+  // How bright it gets where the words go, 0 to 1, looking at 24 moments spread over the hour. Null = can't tell.
+  // White words need 3 to 1, which is a peak of 0.3. One moment at a time, so a page never stops for it.
+  async function brightest(settings, wanted = () => true) {
+    const s = normalize(settings), c = document.createElement('canvas'), w = c.width = 192, h = c.height = 108, pen = c.getContext('2d', { willReadFrequently: true });
+    const lin = (v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); let peak = 0;
+    for (let i = 0; i < 24; i++) {
+      if (!wanted()) return null;
+      try { if (!paint(pen, s, w, h, (2 + i * 149) * 1000)) return null; } catch { return null; }
+      const d = pen.getImageData(0, 0, w, h).data, mid = [];
+      for (let y = 16; y < 92; y += 2) for (let x = 14; x < 178; x += 2) { const k = (y * w + x) * 4; mid.push(0.2126 * lin(d[k]) + 0.7152 * lin(d[k + 1]) + 0.0722 * lin(d[k + 2])); }
+      peak = Math.max(peak, mid.sort((a, b) => a - b)[Math.floor(mid.length * 0.97)]);
+      await new Promise((r) => setTimeout(r, 0));
+    }
+    return peak;
+  }
+  const READABLE = 0.27; // a little under, for the moments it did not look at
+  // The darkness that makes white words readable over something this bright.
+  const darkenFor = (s, peak) => (peak <= READABLE ? s.darkness : Math.min(0.9, Math.ceil((1 - (1 - s.darkness) * (0.22 / peak) ** (1 / 2.2)) * 50) / 50));
 
   // ── Showing one ─────────────────────────────────────────────────────────────
   const shown = new Set();
@@ -260,5 +344,7 @@ void main() { vec2 p = (gl_FragCoord.xy - .5 * u_resolution) / u_resolution.y; f
     s = normalize(s); files.set(url, s); if (files.size > 40) files.delete(files.keys().next().value);
     return s;
   }
-  window.CueMotion = { DESIGNS: DESIGNS.map(({ id, name, group, colors }) => ({ id, name, group, colors })), LIMITS, normalize, still, mount, paint, load, loaded: (url) => files.get(url), isMotion };
+  window.CueMotion = { DESIGNS: DESIGNS.map(({ id, name, group, colors }) => ({ id, name, group, colors })), LIMITS,
+    SHAPES: Object.entries(SHAPES).map(([id, { name }], i) => ({ id, name, start: { design: 'maker', ...STARTS[i] } })), MOVES: MOVES.map(([id, name, back, forward]) => ({ id, name, back, forward })), MAKER_COLOURS: MAKER.colors, MAKER_LIMITS: { ...LIGHT, ...SECOND },
+    brightest, darkenFor, READABLE, normalize, still, mount, paint, load, loaded: (url) => files.get(url), isMotion };
 })();

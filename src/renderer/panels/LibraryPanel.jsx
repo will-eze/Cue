@@ -4,6 +4,7 @@ import { LIBRARY_HINT } from '../utils/libraryClick';
 import { SongPreview, MediaPreview, PresentationPreview } from '../components/LibraryPreview';
 import MotionStudio from '../components/MotionStudio';
 import { isMotion } from '../components/Picture';
+import { exportMotion } from '../utils/motionFile';
 import { useClickOrDouble } from '../ui/kit';
 import { FixedSizeList as List } from 'react-window';
 import SongImportModal from '../components/SongImportModal';
@@ -144,7 +145,7 @@ function MediaGrid({ assets, onChangeMotion, onDelete, onSetBackground, onAddToR
           onClose={() => setContextMenu(null)}
           items={[
             { label: 'Preview', onClick: () => { setOpenId(contextMenu.asset.id); setContextMenu(null); } },
-            ...(isMotion(contextMenu.asset.path) ? [{ label: 'Change', onClick: () => { onChangeMotion(contextMenu.asset); setContextMenu(null); } }] : []),
+            ...(isMotion(contextMenu.asset.path) ? [{ label: 'Change', onClick: () => { onChangeMotion(contextMenu.asset); setContextMenu(null); } }, { label: 'Export', onClick: () => { exportMotion(contextMenu.asset); setContextMenu(null); } }] : []),
             { label: 'Add to Rundown', onClick: () => { onAddToRundown?.(contextMenu.asset.id); setContextMenu(null); } },
             { separator: true },
             previewSongLabel

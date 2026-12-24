@@ -1,6 +1,6 @@
 # Next features: plan, 23 December 2026
 
-**Where it stands (24 December 2026, v37.8.0):** parts 0 to 5 and 7 are built. Part 6, the motion background maker, is next. Work from the
+**Where it stands (24 December 2026, v37.9.0):** every part is built, the motion background maker last. Work from the
 `component-refresh` branch (local only).
 Nothing goes to GitHub until Will says so.
 
@@ -359,9 +359,12 @@ Design with `impeccable`, then check with `avoid-ai-design`.
 
 ---
 
-## 6. Later: a motion background maker
+## 6. A motion background maker
 
-Asked for by Will on 24 December 2026. Not started: Will is doing it in a new session.
+**Built 24 December 2026 (v37.9.0).** Will agreed the layout below, wanted "More like this" on the 24 designs too, and asked for all of it in one go.
+How it works is in `plan/master-reference/06`. Two things differ from the plan: the grid became dots, and each pair of shapes gets its own small
+shader, which is why two layers cost no more than one of the 24 (521 MB with two screens, against 524). Not tried on Windows yet.
+The rest of this part is the plan as it was written.
 
 **Start here:** `src/output/motion-shaders.js` (the 24 designs), `src/output/motion-bg.js` (draws them, `DESIGNS`, `LIMITS`, `normalize()`),
 `src/renderer/components/MotionStudio.jsx` (today's editor, with the sliders and Shuffle). Checks: `npm run check:motion` (look and speed of each
@@ -394,7 +397,7 @@ and having AI draw it: that needs the internet and a paid service.
 
 **Build order:** (1) the shader and one layer, (2) More like this, (3) second layer and light, (4) colours from a picture, export.
 
-**Suggested to Will, not answered yet, so confirm it first:** inside Media › Motion, not a page of its own. A few big choices (shape, movement, colour)
+**Suggested to Will, and agreed on 24 December:** inside Media › Motion, not a page of its own. A few big choices (shape, movement, colour)
 and a "More like this" button with nine variations. The finer sliders sit under "More". He has seen "More like this" suggested as the first
 thing to build.
 

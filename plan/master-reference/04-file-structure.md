@@ -571,6 +571,8 @@ src/
 │       │                         work is lost.
 │       ├── useFocusTrap.js       useFocusTrap(ref, active) — traps Tab focus inside a modal + restores focus on close.
 │       │                         Used by the import/scrape/YouTube/usage modals.
+│       ├── motionMix.js          Motion backgrounds: moreLike(s) nine versions, surprise() Shuffle, pictureColours() (§6).
+│       ├── motionFile.js         Export and read a .motion file, colours of a chosen picture.
 │       ├── themeSort.js          themeKind(theme) + sortThemes(list): Collection → media → gradient → custom ordering.
 │       │                         v34: isCuratedTheme / filterBrowseThemes gate the gallery to Collections + user themes
 │       │                         (legacy built-ins hidden behind "Show legacy"; current selection kept via keepIds).
