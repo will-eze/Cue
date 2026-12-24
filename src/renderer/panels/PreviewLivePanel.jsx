@@ -106,7 +106,7 @@ function GraphicsOverlayLayer({ overlay }) {
       {bgUrl && (
         bgIsVideo
           ? <video src={bgUrl} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: bgFit }} autoPlay loop muted playsInline />
-          : <img src={bgUrl} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: bgFit }} alt="" />
+          : <Picture path={bgSlot.bgPath} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: bgFit }} />
       )}
       {bug}
       {tk && <OverlayTicker tk={tk} />}

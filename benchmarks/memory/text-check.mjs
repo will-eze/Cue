@@ -6,6 +6,7 @@ import { live, screen, tab, useTheme } from './situations.mjs';
 const LINES = `(el) => { const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), rows = []; let last = null;
   for (let n = w.nextNode(); n; n = w.nextNode()) for (const m of n.data.matchAll(/\\S+/g)) { const g = document.createRange(); g.setStart(n, m.index); g.setEnd(n, m.index + m[0].length); const k = g.getBoundingClientRect(); if (last === null || k.top > last + k.height * 0.4) { rows.push(m[0]); last = k.top; } }
   return getComputedStyle(el).fontFamily + ' ' + el.style.fontSize + ' ' + rows.join('/'); }`;
+const READ_OP = `(${LINES})([...document.querySelectorAll('.monitor-live div[style*="font-size"]')].find((e) => /Praise/i.test(e.textContent) && !e.querySelector('div[style*="font-size"]')))`;
 const cue = await start(); let bad = 0;
 const page = async (match) => {
   const t = (await (await fetch('http://127.0.0.1:9391/json')).json()).find((x) => x.type === 'page' && x.url.includes(match));
@@ -24,7 +25,8 @@ try {
     for (let i = 1; i <= (fit === 'auto' ? 8 : 3); i++) {
       await cue.do(`${useTheme(i * 5)}`); await wait(1300);
       const a = await out.eval(`(${LINES})(document.getElementById('text'))`);
-      const b = await op.eval(`(${LINES})([...document.querySelectorAll('.monitor-live div[style*="font-size"]')].find((e) => /Praise/i.test(e.textContent) && !e.querySelector('div[style*="font-size"]')))`);
+      const b = await op.eval(READ_OP);
+      if (a !== b) { const t = Date.now(); let now = b; while (now !== a && Date.now() - t < 6000) { await wait(50); now = await op.eval(READ_OP); } console.log(`   operator caught up after ${now === a ? Date.now() - t : 'NEVER'} ms more`); if (now === a) { console.log('late  ', fit, a); continue; } }
       if (a !== b) bad++; console.log(a === b ? 'same  ' : 'DIFFER', fit, a, a === b ? '' : ' | operator ' + b);
     }
   }

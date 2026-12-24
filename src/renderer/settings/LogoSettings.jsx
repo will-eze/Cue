@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { mediaUrl } from '../utils/mediaUrl';
+import Picture from '../components/Picture';
 
 export default function LogoSettings() {
   const [globalLogoId, setGlobalLogoId] = useState(null);
@@ -79,11 +80,7 @@ export default function LogoSettings() {
                 autoPlay loop muted playsInline
               />
             ) : (
-              <img
-                src={mediaUrl(globalLogoAsset.path)}
-                className="w-full h-full object-contain"
-                alt="Logo"
-              />
+              <Picture path={globalLogoAsset.path} className="w-full h-full object-contain" alt="Logo" />
             )
           ) : (
             <span className="material-symbols-outlined text-on-surface-variant/70 text-3xl">image</span>

@@ -299,12 +299,13 @@ export default function OperatorView({
       const map = {};
       for (const id of ids) {
         const t = all.find((x) => x.id === id);
-        if (!t) continue;
+        if (!t) { map[id] = null; continue; } // looked for and gone, not still loading
         let style = null;
         // Normalise to the text-style shape so ANY theme — including a presentation
         // token theme — renders correctly as a song/scripture look (one look, any surface).
         { const parsed = safeParse(t.style_json, null); try { style = parsed ? normalizeLookStyle(parsed) : null; } catch { style = null; } }
         let bgPath = t.background_path || null;
+        if (!bgPath && style?.bgMotion) bgPath = (await window.cue.themes.resolveBackground(id).catch(() => null))?.background_path || null;
         // A media theme may carry an unresolved library ref — resolve it to a path.
         if (!bgPath && style?.bgRef) {
           try { bgPath = (await window.cue.backgrounds.download(style.bgRef))?.path || null; } catch { bgPath = null; }
@@ -334,9 +335,14 @@ export default function OperatorView({
     return defaultThemeId || null;
   }
 
+  const lastThemeRef = useRef(new Map()); // item id -> the theme it last showed
   function effectiveTheme(item) {
     const id = item?.theme_override_id || serviceData?.theme_id || appDefaultId(item?.item_type) || null;
-    return id ? (themeMap[id] || null) : null;
+    if (!id) return null;
+    // Just assigned and still loading: keep the item's last look, or its words flash up unstyled, on the screens too.
+    if (!(id in themeMap)) return lastThemeRef.current.get(item?.id) || null;
+    lastThemeRef.current.set(item?.id, themeMap[id]);
+    return themeMap[id];
   }
 
   // The app-default theme alone (no item/service context) — used by non-rundown

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import Picture from './Picture';
+import Picture, { Motion } from './Picture';
 import { mediaUrl } from '../utils/mediaUrl';
 import { renderTextContent, buildDecorationCss, buildBoxFillCss } from './SongEditor';
 
@@ -62,7 +62,7 @@ export function elementInner(el) {
 // backgroundPath: local media path (via cue-media://). backgroundRaw: direct URL
 // (Unsplash thumb, etc.) used as-is — skips mediaUrl(). Either suppresses the
 // gradient bgShape, so caller should filter role='background' elements when passing.
-export function StaticSlide({ elements, backgroundPath = null, backgroundRaw = null }) {
+export function StaticSlide({ elements, backgroundPath = null, backgroundRaw = null, backgroundMotion = null }) {
   const ref = useRef(null);
   const [scale, setScale] = useState(0.2);
   useEffect(() => {
@@ -73,10 +73,11 @@ export function StaticSlide({ elements, backgroundPath = null, backgroundRaw = n
     ro.observe(ref.current);
     return () => ro.disconnect();
   }, []);
-  const bgSrc = backgroundRaw || (backgroundPath ? mediaUrl(backgroundPath) : null);
   return (
     <div ref={ref} className="relative w-full bg-black overflow-hidden rounded" style={{ aspectRatio: '16 / 9' }}>
-      {bgSrc && <img src={bgSrc} className="absolute inset-0 w-full h-full object-cover" alt="" />}
+      {backgroundMotion ? <Motion settings={backgroundMotion} still width={320} className="absolute inset-0" />
+        : backgroundRaw ? <img src={backgroundRaw} className="absolute inset-0 w-full h-full object-cover" alt="" />
+          : backgroundPath && <Picture path={backgroundPath} still width={640} className="absolute inset-0 w-full h-full object-cover" />}
       <div className="absolute inset-0" style={{ transform: `scale(${scale})`, transformOrigin: 'top left', width: NATIVE_W, height: NATIVE_H }}>
         {[...(elements || [])].sort((a, b) => (a.z || 0) - (b.z || 0)).map((el) => (
           <div key={el.id} style={{ position: 'absolute', left: `${el.x}%`, top: `${el.y}%`, width: `${el.w}%`, height: `${el.h}%`,

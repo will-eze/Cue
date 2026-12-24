@@ -451,7 +451,7 @@ export default function PresentationEditor({ presentationId, onClose: closeNow, 
   async function resolveThemeBg(themeEntry) {
     if (!themeEntry || themeEntry.id === '__plain') return null;
     if (themeEntry.background_id) return { id: themeEntry.background_id, path: themeEntry.background_path };
-    if (!themeEntry?.tokens?.bgRef) return null;
+    if (!themeEntry?.tokens?.bgRef && !themeEntry?.tokens?.bgMotion) return null;
     try {
       const resolved = await window.cue.themes.resolveBackground(themeEntry.id);
       return resolved?.background_id ? { id: resolved.background_id, path: resolved.background_path } : null;
@@ -744,6 +744,9 @@ function MenuItem({ children, onClick, danger }) {
 // element is filtered out so it doesn't cover the photo.
 function themePreviewProps(themeEntry, layoutId) {
   const hasBgUrl = themeEntry.background_path || themeEntry.bg_thumb;
+  const { tokens } = themeEntry;
+  // A moving theme shows a still of itself until it is used.
+  if (tokens?.bgMotion && !hasBgUrl) return { elements: buildThemeSlide(tokens, layoutId).filter((e) => e.role !== 'background'), backgroundMotion: tokens.bgMotion };
   return {
     elements: hasBgUrl
       ? buildThemeSlide(themeEntry.tokens, layoutId).filter((e) => e.role !== 'background')
@@ -922,7 +925,7 @@ function NewSlideModal({ currentElements, onAdd, onAddTemplate, onClose }) {
             ))}
           </div>
           {/* Right panel: template preview OR layout tiles */}
-          {selId.startsWith('__tpl_') ? (() => {
+          {String(selId).startsWith('__tpl_') ? (() => {
             const tplId = Number(selId.replace('__tpl_', ''));
             const tpl = templates.find((t) => t.id === tplId);
             if (!tpl) return null;

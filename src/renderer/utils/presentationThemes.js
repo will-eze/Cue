@@ -60,6 +60,7 @@ export function styleToPresTokens(style) {
     accent, accentText: '#0a0e1a', kicker: accent,
     titleUpper: !!s.uppercase, sectionUpper: !!s.uppercase, serif: false,
     bgRef: s.bgRef || undefined,
+    bgMotion: s.bgMotion || undefined, // made into a media asset on first use, like bgRef
     treatment: s.treatment || undefined, // designed legibility/grade layer (§5)
   };
 }
