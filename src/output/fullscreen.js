@@ -288,66 +288,19 @@ let TEXT_FIT = 'auto';
 const contentScale = () => (TEXT_FIT === 'fixed' ? CONTENT_FONT_SCALE : 1);
 let _baseFontPx = 72;
 
-// ── Text fitting: mirrored in renderer/components/FittedText.jsx, keep identical ──
-// Largest font size from minPx to maxPx at which fits() holds.
-function fitFont(el, minPx, maxPx, fits) {
-  el.style.fontSize = maxPx + 'px';
-  if (fits()) return maxPx;
-  let lo = Math.min(minPx, maxPx), hi = maxPx;
-  while (hi - lo > 1) {
-    const mid = (lo + hi) >> 1;
-    el.style.fontSize = mid + 'px';
-    if (fits()) lo = mid; else hi = mid;
-  }
-  el.style.fontSize = lo + 'px';
-  return lo;
-}
-// Height the words may take: the text box, less whatever the reference line under it
-// covers (centred text grows both ways, so it gives that up twice).
-function textRoom(box, footer, verticalAlign) {
-  const cs = getComputedStyle(box);
-  const top = parseFloat(cs.paddingTop) || 0;
-  const full = box.clientHeight - top - (parseFloat(cs.paddingBottom) || 0);
-  if (!footer || !footer.textContent || verticalAlign === 'bottom') return full;
-  const clear = footer.offsetTop - box.offsetTop - top - footer.offsetHeight * 0.4;
-  const room = Math.min(full, verticalAlign === 'top' ? clear : 2 * clear - full);
-  return room < full / 2 ? full : room; // a reference placed up among the words: leave it be
-}
-
-// Auto fit: the words fill the box. A line breaks only when that makes them at least 30%
-// bigger, a lyric line breaks once at most (in even halves), and a word never breaks.
-const AUTO_MAX = 200; // px on a 1080 screen, so a one-word slide doesn't fill the wall
-function autoFit(el, minPx, maxPx, room) {
-  const css = el.style, wrap = css.whiteSpace, brk = css.wordBreak;
-  const fits = () => el.offsetHeight <= room + 1 && el.scrollWidth <= el.clientWidth + 1;
-  // Only a line that is its own block can be balanced.
-  if (!/<(?!br)/.test(el.innerHTML)) el.innerHTML = el.innerHTML.split(/<br>|\n/).map((l) => `<div>${l.trim() ? l : '<br>'}</div>`).join('');
-  css.textWrap = 'balance';
-  css.wordBreak = 'normal';
-  const lines = el.children.length > 1 ? [...el.children].filter((c) => c.textContent.length <= 60) : [];
-  const wrapped = fitFont(el, minPx, maxPx, () => {
-    const row = parseFloat(getComputedStyle(el).lineHeight);
-    return fits() && lines.every((c) => c.offsetHeight < row * 2.5);
-  });
-  css.whiteSpace = 'pre';
-  const whole = fitFont(el, minPx, maxPx, fits);
-  const keep = fits() && whole * 1.3 >= wrapped;
-  css.whiteSpace = wrap;
-  css.wordBreak = brk;
-  css.fontSize = (keep ? whole : wrapped) + 'px';
-}
+const { AUTO_MAX, fitFont, textRoom, autoFit, reset: resetFit } = window.CueTextFit; // text-fit.js, shared with the operator
 
 // Size the slide's words the way TEXT_FIT says.
 function sizeText() {
+  resetFit(textEl);
   if (lastSplitMax) { fitSplitText(lastSplitMax); return; }
   const vs = viewportScale();
   const max = Math.round(_baseFontPx * contentScale() * vs);
   textEl.style.fontSize = max + 'px';
-  textEl.style.textWrap = '';
   if (TEXT_FIT === 'fixed' || !textWrap.clientHeight || !textEl.textContent) return;
   const room = textRoom(textWrap, _liveCopyrightStyle?.pos ? null : copyright, _liveStyle?.verticalAlign);
   const min = Math.round(24 * vs);
-  if (TEXT_FIT === 'auto') autoFit(textEl, min, Math.round(AUTO_MAX * vs), room);
+  if (TEXT_FIT === 'auto') autoFit(textEl, min, Math.round(AUTO_MAX * vs), room, (Number(_liveStyle?.autoScale) || 100) / 100);
   else fitFont(textEl, min, max, () => textEl.offsetHeight <= room + 1);
 }
 // A slide's text boxes keep their authored size at 100%; Content Size makes them smaller, or

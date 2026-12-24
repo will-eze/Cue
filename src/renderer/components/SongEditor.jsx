@@ -241,7 +241,7 @@ function extractContentAndRuns(el, { trim = true } = {}) {
 
 export function styleIsDefault(s) {
   if (!s) return true;
-  return !s.fontFamily && !s.fontSize && !s.color && !s.bold && !s.italic &&
+  return !s.fontFamily && !s.fontSize && !s.autoScale && !s.color && !s.bold && !s.italic &&
     !s.underline && !s.strikethrough && !s.uppercase && (!s.align || s.align === 'center') &&
     (!s.verticalAlign || s.verticalAlign === 'center') &&
     !s.lineSpacing && !s.letterSpacing && !s.textShadow && !s.textStroke && !s.textBox && !s.boxFill && !s.ltBar &&
@@ -629,7 +629,7 @@ export function SlidePreview({ text, runs, style, backgroundPath, copyright, cop
                 style={{ ...textCss, fontSize: editPx || basePx, outline: `${2 / scale}px solid rgba(255,255,255,0.75)`, caretColor: '#4d8eff', cursor: 'text' }}
               />
             ) : (
-              <FittedText key="static" html={rendered} style={textCss} basePx={basePx} fit={textFit}
+              <FittedText key="static" html={rendered} style={textCss} basePx={basePx} fit={textFit} autoScale={style?.autoScale}
                 footerRef={copyrightStyle?.pos ? null : footerRef} verticalAlign={style?.verticalAlign} />
             )}
           </div>
@@ -928,7 +928,9 @@ const SHADOW_PRESETS = [
   { id: 'glow', label: 'Glow', v: { enabled: true, color: '#ffffff', blur: 30, x: 0, y: 0 } },
 ];
 
-export function FormattingToolbar({ style, onChange, fonts, hasSelection, execCmd, previewTemplate, simple = false, allowBoxFill = true, autoSize = false }) {
+const SIZE_INPUT = 'bg-surface-container-high text-on-surface text-[13px] tabular-nums rounded-md px-1 h-7 border border-outline-variant/50 w-[68px] outline-none focus:border-primary flex-shrink-0 text-center disabled:opacity-60 disabled:cursor-not-allowed';
+
+export function FormattingToolbar({ style, onChange, fonts, hasSelection, execCmd, previewTemplate, simple = false, allowBoxFill = true, autoSize = false, ownScale = false }) {
   const set = (prop, val) => onChange({ ...style, [prop]: val });
 
   const shadow = style.textShadow;
@@ -1023,18 +1025,34 @@ export function FormattingToolbar({ style, onChange, fonts, hasSelection, execCm
         </select>
 
         {/* Font size — free entry (any px) with the preset ladder as a datalist,
-            so operators can both type an exact size and pick a common one. */}
-        <input
-          type={autoSize ? 'text' : 'number'} list="cue-font-sizes" min={6} max={500} step={1}
-          value={autoSize ? '' : style.fontSize ?? ''}
-          disabled={autoSize}
-          placeholder={autoSize ? 'Auto' : 'Size'}
-          title={autoSize ? 'Auto fit sets the size' : 'Font size'}
-          onChange={(e) => set('fontSize', e.target.value === '' ? null : Number(e.target.value))}
-          onBlur={(e) => { const v = e.target.value; if (v !== '') set('fontSize', Math.max(6, Math.min(500, Number(v) || 6))); }}
-          onFocus={(e) => e.target.select()}
-          className="bg-surface-container-high text-on-surface text-[13px] tabular-nums rounded-md px-1 h-7 border border-outline-variant/50 w-[68px] outline-none focus:border-primary flex-shrink-0 text-center disabled:opacity-60 disabled:cursor-not-allowed"
-        />
+            so operators can both type an exact size and pick a common one. While Auto fit
+            sets the size, a theme can still ask to be bigger or smaller than usual. */}
+        {autoSize && ownScale ? (
+          <span className="relative flex-shrink-0">
+            <input
+              type="number" min={50} max={200} step={5}
+              value={style.autoScale ?? 100}
+              title="Text size compared with other themes. Long lyrics still shrink to fit"
+              onChange={(e) => set('autoScale', e.target.value === '' ? null : Number(e.target.value))}
+              onBlur={(e) => { const v = Math.max(50, Math.min(200, Number(e.target.value) || 100)); set('autoScale', v === 100 ? null : v); }}
+              onFocus={(e) => e.target.select()}
+              className={`${SIZE_INPUT} pr-4`}
+            />
+            <span className="absolute right-[6px] top-1/2 -translate-y-1/2 text-[12px] text-on-surface-variant pointer-events-none">%</span>
+          </span>
+        ) : (
+          <input
+            type={autoSize ? 'text' : 'number'} list="cue-font-sizes" min={6} max={500} step={1}
+            value={autoSize ? '' : style.fontSize ?? ''}
+            disabled={autoSize}
+            placeholder={autoSize ? 'Auto' : 'Size'}
+            title={autoSize ? 'Auto fit sets the size' : 'Font size'}
+            onChange={(e) => set('fontSize', e.target.value === '' ? null : Number(e.target.value))}
+            onBlur={(e) => { const v = e.target.value; if (v !== '') set('fontSize', Math.max(6, Math.min(500, Number(v) || 6))); }}
+            onFocus={(e) => e.target.select()}
+            className={SIZE_INPUT}
+          />
+        )}
         <datalist id="cue-font-sizes">{FONT_SIZES.map((s) => <option key={s} value={s} />)}</datalist>
 
         {/* Text color */}

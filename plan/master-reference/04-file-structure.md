@@ -409,7 +409,7 @@ src/
 │   │   ├── LibraryPreview.jsx     The library and rundown pop-ups: SongPreview (one scrolling column with section chips,
 │   │   │                          Copy song, Edit, Add), plus media, theme and presentation previews at full size.
 │   │   ├── FittedText.jsx         TEXT_FITS, useTextFit() and the text sizing shared by the monitors and every
-│   │   │                          SlidePreview. Mirrors output/fullscreen.js; fittedText.test.mjs checks the copies match.
+│   │   │                          SlidePreview. Uses output/text-fit.js, the code the screens run.
 │   │   ├── SongImportModal.jsx    Import preview/confirm (createPortal). One row per parsed song: checkbox,
 │   │   │                          uncontrolled editable title (titlesRef — no re-render for large batches),
 │   │   │                          format badge, section count; failed/duplicate rows flagged. Selection in a Set;
@@ -658,6 +658,8 @@ src/
 │   │                         onSlideUpdate routes the band through CueTransitions (whole #lowerthird, no fgSel); the
 │   │                         content:mode path snaps (no transition). The graphics overlay is separate (graphics-overlay.js).
 │   ├── stage.html            Stage display shell: loads media-player.js, stage-core.js and stage.js.
+│   ├── text-fit.js           THE text sizing: window.CueTextFit = {AUTO_MAX, fitFont, textRoom, autoFit, reset}. Loaded by
+│   │                       fullscreen.html and the Remote Output page, imported by the renderer's FittedText.jsx.
 │   ├── stage-core.js         THE stage display. window.CueStage.mount(host, {synced}) → {layout, slide, transport, timer,
 │   │                       message, schedule, destroy}. A 1920x1080 frame in a shadow root, scaled by a transform. Mounted by
 │   │                       stage.js and by the renderer's StageFrame.jsx.

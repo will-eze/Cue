@@ -57,13 +57,13 @@ The program-output templates animate slide changes via `transitions.js` (`window
 
 | Mode | Size of the words |
 |---|---|
-| `auto` (default) | Fill the text box, up to `AUTO_MAX` (200px on a 1080 screen) |
+| `auto` (default) | All the words, as large as they go in the theme's own font, up to a ceiling |
 | `shrink` | Theme size, smaller if it overflows (24px floor) |
 | `fixed` | Theme size × the channel's Content Size |
 
-`sizeText()` in `fullscreen.js` runs after every render, resize, font load and scale change. `textRoom()` is the height the words may take: the text box less what the reference line under it covers. `autoFit()` compares the largest size with every line whole against the largest size with wrapping, and wraps only when that is at least 30% bigger. A line of 60 characters or fewer breaks once at most, in even halves (`text-wrap: balance`, which needs each line in its own block), and a word never breaks. Split verses use the same mode through `fitSplitText`. Run sizes are written in `em` of the slide's base size, so mixed-size text keeps its proportions.
+`sizeText()` in `fullscreen.js` runs after every render, resize, font load and scale change. `textRoom()` is the height the words may take: the text box less what the reference line under it covers. `autoFit()` works in two passes. **First in Inter:** how large the words go (up to `AUTO_MAX`, 200px on a 1080 screen), and which lyric lines (60 characters or fewer) break. Breaking has to make the words at least 30% bigger. **Then in the theme's font:** those lines break at the space nearest their middle (`br[data-fit]`), and the words grow until they fill the box or their capitals are as tall as Inter's were, times `style.autoScale` (percent, default 100, set per theme). Longer lines wrap freely. At least 5% of the screen stays clear on every side, even if the text box goes to the edge.
 
-`fitFont` / `textRoom` / `autoFit` are mirrored in `renderer/components/FittedText.jsx`, which the monitors and every `SlidePreview` use; `fittedText.test.mjs` checks the copies match. Slide text boxes and lower thirds keep their own sizes in `auto` and `shrink`.
+The code is `src/output/text-fit.js` (`window.CueTextFit`), used by the output pages, Remote Output, the stream and, through `renderer/components/FittedText.jsx`, the monitors and every `SlidePreview`. `npm run check:text` runs every built-in song theme through the real template and fails on a cut-off or broken word, padding under 5%, a lyric break that moves between themes, or letters more than 1.5 times taller in one theme than another. `benchmarks/memory/text-check.mjs` compares screen and operator in the real app. Slide text boxes and lower thirds keep their own sizes in `auto` and `shrink`.
 
 **Content Size** (`output_channels.content_font_scale`, percent, default 100) is a per-output multiplier that counts, and is shown in Settings → Channels, in `fixed` only. It rides the window's `?cfs=` query param (set at creation via `contentFontScaleFrac`) and is pushed live via `content:scale` (`setChannelContentScale` → `cueOutput.onContentScale`) with no window recreate, so the NDI sender survives. In `fixed`, slide text boxes scale too, growing only as far as their own box allows. `channels:update` treats `content_font_scale` as a runtime-only field alongside `show_program` / `show_graphics`.
 

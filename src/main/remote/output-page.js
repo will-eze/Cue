@@ -201,6 +201,7 @@ export const OUTPUT_PAGE = `<!DOCTYPE html>
   <!-- Reuse the SAME plain-DOM output templates the local windows use. -->
   <script src="/output/assets/media-player.js"></script>
   <script src="/output/assets/transitions.js"></script>
+  <script src="/output/assets/text-fit.js"></script>
   <script src="/output/assets/fullscreen.js"></script>
   <script src="/output/assets/graphics-overlay.js"></script>
 

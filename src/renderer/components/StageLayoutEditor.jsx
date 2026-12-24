@@ -332,7 +332,7 @@ function TypeControls({ el, patch }) {
   );
 
   const fitToggle = () => (<>
-    <Row><Label>Auto-fit text</Label>
+    <Row><Label>Auto fit</Label>
       <input type="checkbox" checked={(el.fit ?? 'auto') === 'auto'}
         onChange={(e) => patch({ fit: e.target.checked ? 'auto' : 'fixed' })}
         className="accent-primary w-4 h-4 cursor-pointer" />

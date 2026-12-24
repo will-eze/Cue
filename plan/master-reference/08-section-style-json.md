@@ -23,6 +23,7 @@
   "bgScrim":       null,       // 0..1 black overlay opacity between background and text (legibility); null/0 = off
   "bgRef":         null,       // media-library manifest item id — a media theme's background, resolved lazily on apply (§9)
   "bgThumb":       null,       // hotlinked poster URL — PREVIEW-ONLY (theme cards/SlidePreview), never written to a section
+  "autoScale":     null,       // Auto fit only: how big this theme's words may go, in % of usual (50-200, default 100)
   "bgSpeed":       null,       // background <video>.playbackRate (0.1–2, default 1×); NOT the transport clock (§9)
   "treatment":     null,       // coordinated legibility/grade stack (§9): { scrim, scrimStrength, vignette, grain, tint:{color,amount,blend}, glass:{enabled,blur,radius,pad,tint,opacity}, kenBurns }
   "accent":        null,       // { enabled, color } — the theme's accent rule (section labels, LT accent bar)

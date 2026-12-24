@@ -682,7 +682,7 @@ function MonitorFrame({ item, slideIdx, getSlides, buildPayload, emptyLabel, isL
                         <FittedText
                           html={renderTextContent(slide.content, style?.runs, style, 1, baseFontPx)}
                           style={{ ...textStyle, fontSize: undefined }}
-                          basePx={baseFontPx} scale={contentScale} fit={textFit}
+                          basePx={baseFontPx} scale={contentScale} fit={textFit} autoScale={style?.autoScale}
                           footerRef={copyrightStyle?.pos ? null : footerRef} verticalAlign={style?.verticalAlign}
                         />
                       )}

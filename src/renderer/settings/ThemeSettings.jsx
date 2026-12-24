@@ -792,6 +792,7 @@ function ThemeEditorModal({ theme, initialCategory, onClose: closeNow, onSaved }
                   execCmd={() => {}}
                   previewTemplate="fullscreen"
                   autoSize={textFit === 'auto'}
+                  ownScale
                 />
 
                 {/* Max lines per slide — auto-paginates any section longer than this
