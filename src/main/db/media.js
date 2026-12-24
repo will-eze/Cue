@@ -6,6 +6,7 @@ import fs from 'fs';
 import crypto from 'crypto';
 import { spawn } from 'child_process';
 import { ffmpegPath } from '../youtube/bin.js';
+import { wantCopy } from '../video-fit.js';
 
 export function getMediaDir() {
   return path.join(app.getPath('userData'), 'media');
@@ -43,29 +44,31 @@ function detectType(ext) {
   return 'image';
 }
 
-// Probe video/audio duration using ffmpeg header-read (fast — no decode).
-// Resolves to milliseconds, or null if ffmpeg is unavailable or probing fails.
+// Read a clip's length and picture size from its header with ffmpeg (fast — no decode).
+// Resolves to { ms, width, height }, each null if ffmpeg is unavailable or can't tell.
 // MUST stay async (spawn, not spawnSync): a synchronous ffmpeg call blocks the
 // main-process event loop for up to the 8s timeout PER FILE — importing a few
 // clips would freeze the whole app (spinning beach ball).
-function probeDurationMs(filePath) {
+function probeClip(filePath) {
+  const none = { ms: null, width: null, height: null };
   const ff = ffmpegPath();
-  if (!ff) return Promise.resolve(null);
+  if (!ff) return Promise.resolve(none);
   return new Promise((resolve) => {
     let stderr = '';
     let done = false;
     const finish = (val) => { if (!done) { done = true; resolve(val); } };
     let child;
     try {
-      child = spawn(ff, ['-v', 'error', '-i', filePath]);
-    } catch { return finish(null); }
-    const timer = setTimeout(() => { try { child.kill('SIGKILL'); } catch {} finish(null); }, 8000);
+      child = spawn(ff, ['-hide_banner', '-i', filePath]); // not -v error: that hides the answer
+    } catch { return finish(none); }
+    const timer = setTimeout(() => { try { child.kill('SIGKILL'); } catch {} finish(none); }, 8000);
     child.stderr.on('data', (d) => { stderr += d.toString(); });
-    child.on('error', () => { clearTimeout(timer); finish(null); });
+    child.on('error', () => { clearTimeout(timer); finish(none); });
     child.on('close', () => {
       clearTimeout(timer);
       const m = stderr.match(/Duration:\s+(\d+):(\d+):(\d+(?:\.\d+)?)/);
-      finish(m ? Math.round((Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3])) * 1000) : null);
+      const [, width, height] = (stderr.match(/Stream #.*Video: .*?, (\d{2,5})x(\d{2,5})/) || []).map(Number);
+      finish({ ms: m ? Math.round((Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3])) * 1000) : null, width: width || null, height: height || null });
     });
   });
 }
@@ -86,10 +89,11 @@ export async function importFiles(filePaths) {
     await fs.promises.copyFile(src, destPath);
     const type = detectType(ext);
     const filename = path.basename(src);
-    const durationMs = (type === 'video' || type === 'audio') ? await probeDurationMs(destPath) : null;
+    const clip = (type === 'video' || type === 'audio') ? await probeClip(destPath) : null;
+    if (type === 'video') wantCopy(destPath, clip.width, clip.height); // 4K: ready long before it's needed
     let sizeBytes = null;
     try { sizeBytes = (await fs.promises.stat(destPath)).size; } catch {}
-    prepared.push({ filename, destPath, type, durationMs, sizeBytes });
+    prepared.push({ filename, destPath, type, durationMs: clip?.ms ?? null, sizeBytes });
   }
 
   // Phase 2 — fast synchronous inserts inside one transaction.

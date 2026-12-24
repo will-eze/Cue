@@ -30,7 +30,7 @@ export function initVideoFit(options) {
 
 // `src` was seen to be this big: make a copy when there is time.
 export function wantCopy(src, width, height) {
-  if (!on || !(Math.max(W / width, H / height) <= 0.8)) return;
+  if (!on || !(width && height && Math.max(W / width, H / height) <= 0.8)) return;
   if ([on.file(src, 'want'), on.file(src, 'skip'), copyOf(src)].some(exists)) return;
   fs.mkdirSync(on.dir, { recursive: true });
   fs.writeFileSync(on.file(src, 'want'), src);
@@ -43,9 +43,10 @@ function run(args) {
     let said = '';
     job = spawn(on.ffmpeg(), args, { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
     try { os.setPriority(job.pid, os.constants.priority.PRIORITY_LOW); } catch {}
+    const watch = setInterval(() => { if (on.busy()) stopVideoFit(); }, 250); // GO: hand the processor over at once
     job.stderr.on('data', (d) => { said = (said + d).slice(-20000); });
-    job.on('error', () => { job = null; done({ code: -1, said }); });
-    job.on('close', (code) => { job = null; done({ code, said }); });
+    job.on('error', () => { clearInterval(watch); job = null; done({ code: -1, said }); });
+    job.on('close', (code) => { clearInterval(watch); job = null; done({ code, said }); });
   });
 }
 
