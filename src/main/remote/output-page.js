@@ -202,6 +202,8 @@ export const OUTPUT_PAGE = `<!DOCTYPE html>
   <script src="/output/assets/media-player.js"></script>
   <script src="/output/assets/transitions.js"></script>
   <script src="/output/assets/text-fit.js"></script>
+  <script src="/output/assets/motion-shaders.js"></script>
+  <script src="/output/assets/motion-bg.js"></script>
   <script src="/output/assets/fullscreen.js"></script>
   <script src="/output/assets/graphics-overlay.js"></script>
 

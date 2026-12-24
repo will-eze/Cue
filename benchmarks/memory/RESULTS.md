@@ -19,6 +19,16 @@ runs each, middle value. "After" is v37.3.1 on the Mac, one or two runs. Total f
 | NDI with video, nobody watching | 68 | 19 | Draws once a second until someone connects |
 | Stream tab open, not streaming | 43 | 28 | Draws as often as its preview shows, 10 a second. Full rate on Go Live |
 
+## Motion backgrounds against video
+
+| Two screens, 1080p | Memory | Processor |
+|---|---|---|
+| Video background, before | 797 | 30% |
+| Video background, after | 726 | 28% |
+| Motion background | 497 | 43% |
+
+The two windows alone, without Cue: 19 MB more than an empty page for a moving gradient, 203 for a video. On Windows not measured yet.
+
 ## Not fixed
 
 | What | How much | Why | Options |

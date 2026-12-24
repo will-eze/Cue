@@ -25,14 +25,14 @@ function useEscape(open, close) {
 
 // Large pop-up over the content. It starts below the transport, so GO, Clear and Logo
 // stay visible and clickable while someone is looking something up mid-service.
-export function PopupWindow({ title, subtitle, onClose, onPrev, onNext, footer, children, wide = false }) {
+export function PopupWindow({ title, subtitle, onClose, onPrev, onNext, footer, children, wide = false, xwide = false }) {
   useEscape(true, onClose);
   const popupRef = useRef(null);
   return (
     <Dialog.Root open modal={false} disablePointerDismissal onOpenChange={(o) => { if (!o) onClose(); }}>
       <Dialog.Portal>
         <div className="kit-scrim" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-          <Dialog.Popup ref={popupRef} initialFocus={popupRef} className={`kit-window ${wide ? 'kit-window-wide' : ''}`}>
+          <Dialog.Popup ref={popupRef} initialFocus={popupRef} className={`kit-window ${xwide ? 'kit-window-xwide' : wide ? 'kit-window-wide' : ''}`}>
             <div className="kit-window-head">
               <div className="min-w-0 flex-1">
                 <Dialog.Title className="text-[16px] leading-[22px] font-semibold text-on-surface truncate">{title}</Dialog.Title>

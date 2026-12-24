@@ -1,3 +1,4 @@
+import Picture from '../components/Picture';
 import { useTextFit } from '../components/FittedText';
 import useDiscardGuard from '../utils/useDiscardGuard';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
@@ -19,7 +20,7 @@ import { getThemeFavs, toggleThemeFav } from '../utils/themeFavorites';
 import ThemeCascadeBar from '../components/ThemeCascadeBar';
 import LazyVisible from '../components/LazyVisible';
 import { themeContrast } from '../utils/contrast';
-import { mediaUrl, pictureUrl } from '../utils/mediaUrl';
+import { mediaUrl } from '../utils/mediaUrl';
 import { StaticSlide } from '../components/SlideElements';
 import { buildThemeSlide, PRES_LAYOUTS, normalizeLookStyle, isThemeTokens } from '../utils/presentationThemes';
 import { useFonts } from '../utils/fonts';
@@ -741,7 +742,7 @@ function ThemeEditorModal({ theme, initialCategory, onClose: closeNow, onSaved }
                 {background?.path ? (
                   /\.(mp4|webm|mov)$/i.test(background.path)
                     ? <video src={mediaUrl(background.path)} className="w-full h-full object-cover" muted />
-                    : <img src={pictureUrl(background.path)} className="w-full h-full object-cover" alt="" />
+                    : <Picture path={background.path} className="w-full h-full object-cover" />
                 ) : (
                   <div className="w-full h-full flex items-center justify-center">
                     <span className="material-symbols-outlined text-on-surface-variant/70 text-base">wallpaper</span>

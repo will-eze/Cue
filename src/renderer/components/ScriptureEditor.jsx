@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import Picture from './Picture';
 import { createPortal } from 'react-dom';
 import { useEditorGuard } from '../utils/modalGuard';
 import { useTextFit } from './FittedText';
@@ -9,7 +10,7 @@ import ThemePickerModal from './ThemePickerModal';
 import UndoRedoButtons from './UndoRedoButtons';
 import useEditHistory, { useUndoRedoKeys } from '../utils/useEditHistory';
 import { useToast } from './Toast';
-import { mediaUrl, pictureUrl } from '../utils/mediaUrl';
+import { mediaUrl } from '../utils/mediaUrl';
 import { normalizeLookStyle } from '../utils/presentationThemes';
 import { useFonts } from '../utils/fonts';
 import {
@@ -267,7 +268,7 @@ export default function ScriptureEditor({ onClose: closeNow, onSave }) {
                   {background ? (
                     /\.(mp4|webm|mov)$/i.test(background.path)
                       ? <video src={mediaUrl(background.path)} className="w-full h-full object-cover" muted />
-                      : <img src={pictureUrl(background.path)} className="w-full h-full object-cover" alt="" />
+                      : <Picture path={background.path} className="w-full h-full object-cover" />
                   ) : (
                     <span className="w-full h-full flex items-center justify-center">
                       <span className="material-symbols-outlined text-on-surface-variant/70 text-[22px]">wallpaper</span>

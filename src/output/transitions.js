@@ -92,6 +92,9 @@
     let ghost;
     try {
       ghost = stage.cloneNode(true);
+      // A cloned canvas is blank: give it the picture (a motion background).
+      const drawn = stage.querySelectorAll('canvas');
+      ghost.querySelectorAll('canvas').forEach((c, i) => { if (c.width) c.getContext('2d').drawImage(drawn[i], 0, 0); });
       ghost.style.pointerEvents = 'none';
       ghost.style.willChange = 'transform, opacity';
       // Defensive: a ghost should never hold a playing video (those swaps arrive as

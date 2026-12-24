@@ -13,6 +13,7 @@ import path from 'path';
 import { app } from 'electron';
 
 export const MEDIA_MIME = {
+  motion: 'application/json', // motion background settings
   // Images
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif',
   webp: 'image/webp', svg: 'image/svg+xml', bmp: 'image/bmp', tiff: 'image/tiff',

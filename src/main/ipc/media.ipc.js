@@ -7,6 +7,7 @@ const h = (fn) => async (e, ...args) => {
 
 export function registerMediaIpc() {
   ipcMain.handle('media:import', h((_e, filePaths) => media.importFiles(filePaths)));
+  ipcMain.handle('media:saveMotion', h((_e, m) => media.saveMotion(m)));
   ipcMain.handle('media:get', h((_e, id) => media.getById(id)));
   ipcMain.handle('media:list', h((_e, folderId) => media.list(folderId)));
   ipcMain.handle('media:listAll', h(() => media.listAll()));

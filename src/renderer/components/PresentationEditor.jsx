@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import Picture from './Picture';
 import { createPortal } from 'react-dom';
 import { useEditorGuard } from '../utils/modalGuard';
 import useDiscardGuard from '../utils/useDiscardGuard';
@@ -16,7 +17,7 @@ import MediaPickerModal from './MediaPickerModal';
 import UndoRedoButtons from './UndoRedoButtons';
 import useEditHistory, { useUndoRedoKeys } from '../utils/useEditHistory';
 import { useFonts } from '../utils/fonts';
-import { mediaUrl, pictureUrl } from '../utils/mediaUrl';
+import { mediaUrl } from '../utils/mediaUrl';
 import { StaticSlide } from './SlideElements';
 import ResponsiveToolbar from './ResponsiveToolbar';
 import { PRES_LAYOUTS, PLAIN_THEME, buildThemeSlide, reskinSlide, detectThemeId, normalizeToPresTokens } from '../utils/presentationThemes';
@@ -79,7 +80,7 @@ function elementInner(el) {
     const isVideo = el.mediaType === 'video' || /\.(mp4|webm|mov|m4v|avi|mkv)$/i.test(el.path);
     return isVideo
       ? <video src={mediaUrl(el.path)} style={{ width: '100%', height: '100%', objectFit: fit }} autoPlay loop muted />
-      : <img src={pictureUrl(el.path)} style={{ width: '100%', height: '100%', objectFit: fit }} alt="" />;
+      : <Picture path={el.path} style={{ width: '100%', height: '100%', objectFit: fit }} />;
   }
   if (el.type === 'shape') {
     const stroke = el.stroke || {};
@@ -268,7 +269,7 @@ function SlideThumb({ slide, idx, active, onClick, onContext }) {
       <div className="flex items-stretch">
         <div className="w-6 flex items-center justify-center text-[11px] font-label-sm text-on-surface-variant bg-surface-container-high">{idx + 1}</div>
         <div className="relative bg-black" style={{ width: 132, height: 132 * (NATIVE_H / NATIVE_W) }}>
-          {bg && <img src={pictureUrl(bg)} className="absolute inset-0 w-full h-full object-cover" alt="" />}
+          {bg && <Picture path={bg} className="absolute inset-0 w-full h-full object-cover" />}
           <div className="absolute inset-0" style={{ transform: `scale(${132 / NATIVE_W})`, transformOrigin: 'top left', width: NATIVE_W, height: NATIVE_H }}>
             {[...(slide.elements || [])].sort((a, b) => (a.z || 0) - (b.z || 0)).map((el) => (
               <div key={el.id} style={{ position: 'absolute', left: `${el.x}%`, top: `${el.y}%`, width: `${el.w}%`, height: `${el.h}%`,
@@ -613,7 +614,7 @@ export default function PresentationEditor({ presentationId, onClose: closeNow, 
             <div ref={canvasRef} onPointerDown={() => { setSelId(null); setEditingId(null); }}
               className="relative bg-black shadow-2xl ring-1 ring-white/10 overflow-hidden"
               style={{ width: '100%', maxWidth: 'min(100%, calc((100vh - 200px) * 16 / 9))', aspectRatio: '16 / 9' }}>
-              {slide?.background_path && <img src={pictureUrl(slide.background_path)} className="absolute inset-0 w-full h-full object-cover pointer-events-none" alt="" />}
+              {slide?.background_path && <Picture path={slide.background_path} className="absolute inset-0 w-full h-full object-cover pointer-events-none" />}
               {/* Fixed 1920×1080 stage scaled to fit — keeps px font sizes WYSIWYG with
                   the live output (#slide-elements) + the operator monitor. */}
               <div style={{ position: 'absolute', top: 0, left: 0, width: NATIVE_W, height: NATIVE_H, transform: `scale(${scale})`, transformOrigin: 'top left' }}>

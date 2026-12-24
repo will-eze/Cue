@@ -308,6 +308,7 @@ Browsable pool of curated 16:9 worship backgrounds shipped only as a manifest (`
 | `list(folderId?)` | `[media_asset]` | `null`/`undefined` → root (folder_id IS NULL). Pass folder id for subfolder. |
 | `listAll()` | `[media_asset]` | Flat list of every asset across all folders. Used by the command palette's media search (`list` only returns one folder). |
 | `delete(id)` | void | Removes DB row and deletes file. |
+| `saveMotion({id?, name, settings})` | asset row | Save a motion background as a `.motion` file (§6). With `id` it replaces that asset's file. |
 | `deleteMany(ids)` | `number` | Bulk-delete (rows + files); returns count removed. Used by the unused-media cleanup. |
 | `deleteAll()` | `number` | Wipes the whole media library (rows + folders + files) and resets the global media settings keys. Returns assets removed. Danger Zone "Clear media library". |
 | `findUnused()` | `[media_asset]` | Media referenced by nothing — not a song `default_background_id`, `service_items.background_override_id`, `output_channels.logo_override_id`, `themes.background_id`, nor a media-bearing `settings` key (`global_logo_id`, `global_bg_*_id`). Settings store ids as JSON-encoded ints, collected separately from the FK columns. `size_bytes` is read from the DB column (populated at import since v29). |

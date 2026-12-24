@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import Picture from '../components/Picture';
 import GraphicsEditor, { GraphicsPresetModal, presetToGraphic, fillPlaceholders, flatTextCss, buildBarBg, cdSampleText, CD_DEFAULT_BOX, TIME_BASE, MSG_BASE } from '../components/GraphicsEditor';
 import { CHANNEL_MODES, channelMode, modeToFlags } from '../utils/channelMode';
-import { mediaUrl, pictureUrl } from '../utils/mediaUrl';
+import { mediaUrl } from '../utils/mediaUrl';
 import { normalizeLookStyle } from '../utils/presentationThemes';
 import { clearAllGraphics } from '../utils/clearAllGraphics';
 import { parseGraphicStyle, destToTarget, DEST_KINDS, DEST_OVERRIDE_KEY, readDestOverride, SLOT_BY_KIND, graphicLiveDests, fireGraphic, hideGraphic, loadThemeBrand, SHOTBOX_PIN_KEY, normalizePins, togglePin } from '../utils/graphicsFire';
@@ -571,7 +572,7 @@ function GraphicThumb({ g }) {
       {bgPath && (
         bgIsVideo
           ? <video src={mediaUrl(bgPath)} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: bgFit }} autoPlay loop muted playsInline />
-          : <img src={pictureUrl(bgPath)} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: bgFit }} alt="" />
+          : <Picture path={bgPath} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: bgFit }} />
       )}
       <div style={{ width: FRAME_W, height: FRAME_H, transform: `scale(${scale})`, transformOrigin: 'top left', position: 'absolute', inset: 0 }}>
         {inner}

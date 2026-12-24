@@ -337,6 +337,7 @@
 
   // ── Full-screen background media (video or image behind the overlay text) ──────
   let bgActivePath = null;
+  let bgMotion = null; // a motion background drawn behind the graphic
 
   function setGfxBackground(path, fit) {
     const url = pathToUrl(path);
@@ -346,6 +347,7 @@
         bgVideo.pause();
         bgVideo.removeAttribute('src');
         bgImg.removeAttribute('src');
+        bgMotion?.destroy(); bgMotion = null;
         bgActivePath = null;
       }
       return;
@@ -354,6 +356,15 @@
     const objFit = fit || 'cover';
     bgVideo.style.objectFit = objFit;
     bgImg.style.objectFit   = objFit;
+    if (window.CueMotion?.isMotion(path)) {
+      bgImg.style.display = bgVideo.style.display = 'none';
+      if (bgActivePath !== path) {
+        bgActivePath = path; bgMotion?.destroy(); bgMotion = null;
+        window.CueMotion.load(url).then((v) => { if (bgActivePath === path) bgMotion = window.CueMotion.mount(bgDiv, v); });
+      }
+      return;
+    }
+    bgMotion?.destroy(); bgMotion = null;
     if (isVideoPath(path)) {
       bgImg.style.display   = 'none';
       bgVideo.style.display = 'block';

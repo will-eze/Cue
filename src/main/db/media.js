@@ -120,6 +120,22 @@ export function importBuffer(bytes, filename, ext) {
   return { id: Number(lastInsertRowid), filename: filename || ('slide' + e), path: destPath, type };
 }
 
+// A motion background: a small settings file (output/motion-bg.js) that lives and is used like a picture. Saving
+// over one writes a new file, so nothing keeps showing the old look from a cache.
+export function saveMotion({ id = null, name, settings } = {}) {
+  const text = JSON.stringify(settings);
+  if (!settings || typeof settings !== 'object' || text.length > 4000) throw new Error('Not a motion background');
+  const file = path.join(ensureMediaDir(), crypto.randomUUID() + '.motion'), title = String(name || '').trim().slice(0, 80) || 'Motion background';
+  fs.writeFileSync(file, text);
+  const db = getDb(), old = id == null ? null : getById(id);
+  if (old) {
+    db.prepare('UPDATE media_assets SET filename=?, path=?, size_bytes=? WHERE id=?').run(title, file, text.length, id);
+    try { fs.unlinkSync(old.path); } catch {}
+    return getById(id);
+  }
+  return getById(Number(db.prepare("INSERT INTO media_assets (filename, path, type, size_bytes) VALUES (?,?,'image',?)").run(title, file, text.length).lastInsertRowid));
+}
+
 export function getById(id) {
   return getDb().prepare('SELECT * FROM media_assets WHERE id=?').get(id) || null;
 }

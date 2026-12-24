@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import Picture from '../components/Picture';
 import SlideList from '../components/SlideList';
 import { itemDisplayName } from '../utils/rundownLabel';
 import { combo } from '../utils/shortcuts';
@@ -12,7 +13,7 @@ import AnchoredMenu from '../components/AnchoredMenu';
 import { Icon } from '../ui/kit';
 import TreatmentOverlays, { glassBoxStyle } from '../components/TreatmentOverlays';
 import { flatTextCss, buildBarBg as buildGraphicBarBg, fmtDuration as fmtGfxDuration, fmtClock as fmtGfxClock, CD_DEFAULT_BOX, TIME_BASE as GFX_TIME_BASE, MSG_BASE as GFX_MSG_BASE } from '../components/GraphicsEditor';
-import { mediaUrl, pictureUrl } from '../utils/mediaUrl';
+import { mediaUrl } from '../utils/mediaUrl';
 import { mergeSlideStyle } from '../utils/themeStyle';
 import { safeParse } from '../utils/safeParse';
 import { resolveLtPages } from '../../shared/presentation-lt-text';
@@ -297,7 +298,7 @@ function PresentationCanvas({ elements, backgroundPath, hideText, contentScale =
         <div style={{ position: 'absolute', inset: 0 }}>
           {/\.(mp4|webm|mov|m4v|avi|mkv)$/i.test(backgroundPath)
             ? <video src={mediaUrl(backgroundPath)} style={{ width: '100%', height: '100%', objectFit: 'cover' }} autoPlay loop muted />
-            : <img src={pictureUrl(backgroundPath)} style={{ width: '100%', height: '100%', objectFit: 'cover' }} alt="" />}
+            : <Picture path={backgroundPath} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
         </div>
       )}
       {!hideText && sorted.map((el, i) => {
@@ -344,7 +345,7 @@ function PresentationCanvas({ elements, backgroundPath, hideText, contentScale =
             <div key={el.id || i} style={box}>
               {isVideo
                 ? <video src={mediaUrl(el.path)} style={{ width: '100%', height: '100%', objectFit: fit }} autoPlay loop muted />
-                : <img src={pictureUrl(el.path)} style={{ width: '100%', height: '100%', objectFit: fit }} alt="" />}
+                : <Picture path={el.path} style={{ width: '100%', height: '100%', objectFit: fit }} />}
             </div>
           );
         }
@@ -464,7 +465,7 @@ function LogoMonitor({ logo, isLT }) {
       {path ? (
         isVideo
           ? <video src={mediaUrl(path)} autoPlay loop muted playsInline style={{ width: '100%', height: '100%', objectFit: fit }} />
-          : <img src={pictureUrl(path)} alt="Logo" style={{ width: '100%', height: '100%', objectFit: fit }} />
+          : <Picture path={path} alt="Logo" style={{ width: '100%', height: '100%', objectFit: fit }} />
       ) : logo && (
         <div className="absolute inset-0 flex items-center justify-center px-lg text-center">
           {isLT ? (
@@ -617,7 +618,7 @@ function MonitorFrame({ item, slideIdx, getSlides, buildPayload, emptyLabel, isL
                       ? <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                           <span className="material-symbols-outlined" style={{ fontSize: 220, color: '#4ae176' }}>volume_up</span>
                         </div>
-                      : <img src={pictureUrl(backgroundPath)} style={{ width: '100%', height: '100%', objectFit: 'cover' }} alt="" />}
+                      : <Picture path={backgroundPath} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
                   </div>
                 ) : style?.bgCss ? (
                   // Theme CSS gradient/solid background (no media asset) — matches fullscreen.js setBackground

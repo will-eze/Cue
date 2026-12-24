@@ -200,6 +200,7 @@ contextBridge.exposeInMainWorld('cue', {
     listAll: () => ipcRenderer.invoke('media:listAll'),
     delete: (id) => ipcRenderer.invoke('media:delete', id),
     deleteMany: (ids) => ipcRenderer.invoke('media:deleteMany', ids),
+    saveMotion: (m) => ipcRenderer.invoke('media:saveMotion', m), // {id?, name, settings}
     deleteAll: () => ipcRenderer.invoke('media:deleteAll'),
     findUnused: () => ipcRenderer.invoke('media:findUnused'),
     usage: (ids) => ipcRenderer.invoke('media:usage', ids),

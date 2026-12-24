@@ -59,6 +59,7 @@ protocol.registerSchemesAsPrivileged([
 const MEDIA_MIME = {
   // Images
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif',
+  motion: 'application/json', // motion background settings
   webp: 'image/webp', svg: 'image/svg+xml', bmp: 'image/bmp', tiff: 'image/tiff',
   // Video
   mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime',

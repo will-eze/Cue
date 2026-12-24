@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
+import Picture from './Picture';
 import { createPortal } from 'react-dom';
 import MediaPickerModal from './MediaPickerModal';
 import { useEditorGuard } from '../utils/modalGuard';
@@ -9,7 +10,7 @@ import ThemePickerModal from './ThemePickerModal';
 import UndoRedoButtons from './UndoRedoButtons';
 import useEditHistory, { useUndoRedoKeys } from '../utils/useEditHistory';
 import { useToast } from './Toast';
-import { mediaUrl, pictureUrl } from '../utils/mediaUrl';
+import { mediaUrl } from '../utils/mediaUrl';
 import { sectionOrdinals, sectionLabels, SLIDE_BREAK, maxLinesOf } from '../utils/sectionLabels';
 import { parseLyrics, parseHeaderLine, singerNamesIn, cleanSectionText } from '../../shared/lyrics-parse.js';
 import { sectionChipClass } from '../utils/lyricsClipboard';
@@ -624,7 +625,7 @@ export function SlidePreview({ text, runs, style, backgroundPath, copyright, cop
             <div style={{ position: 'absolute', inset: 0, zIndex: 0 }}>
               {/\.(mp4|webm|mov)$/i.test(backgroundPath)
                 ? <BgVideo src={mediaUrl(backgroundPath)} speed={style?.bgSpeed} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                : <img src={pictureUrl(backgroundPath)} style={{ width: '100%', height: '100%', objectFit: 'cover' }} alt="" />}
+                : <Picture path={backgroundPath} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
             </div>
           ) : style?.bgThumb ? (
             <div style={{ position: 'absolute', inset: 0, zIndex: 0 }}>
@@ -2900,7 +2901,7 @@ export default function SongEditor({ song, onClose: closeNow, onSave }) {
                       {effectiveBgPath ? (
                         /\.(mp4|webm|mov)$/i.test(effectiveBgPath)
                           ? <video src={mediaUrl(effectiveBgPath)} className="w-full h-full object-cover" muted />
-                          : <img src={pictureUrl(effectiveBgPath)} className="w-full h-full object-cover" alt="" />
+                          : <Picture path={effectiveBgPath} className="w-full h-full object-cover" />
                       ) : (
                         <div className="w-full h-full flex items-center justify-center">
                           <span className="material-symbols-outlined text-on-surface-variant/70 text-base">wallpaper</span>

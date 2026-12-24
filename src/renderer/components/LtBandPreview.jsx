@@ -1,6 +1,6 @@
 import React, { useRef, useState, useLayoutEffect } from 'react';
+import Picture from './Picture';
 import { resolveLtStyle, buildBarBg, buildDecorationCss, accentRuleStyle } from './SongEditor';
-import { pictureUrl } from '../utils/mediaUrl';
 
 // A small 16:9 picture of what a lower-third channel shows for ONE page of a presentation slide:
 // the band at the bottom, styled by the real theme text style (resolveLtStyle + the theme's
@@ -56,7 +56,7 @@ export default function LtBandPreview({ lines = [], title = '', style = null, fo
     <div ref={wrapRef} className={`w-full aspect-video relative overflow-hidden bg-black ${className}`}>
       <div style={{ position: 'absolute', top: 0, left: 0, width: NW, height: NH, transform: `scale(${scale})`, transformOrigin: 'top left' }}>
         {bgPath && !bgIsVideo
-          ? <img src={pictureUrl(bgPath)} alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
+          ? <Picture path={bgPath} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
           : style?.bgCss ? <div style={{ position: 'absolute', inset: 0, background: style.bgCss }} /> : null}
         {all.length > 0 && (
           <div style={{

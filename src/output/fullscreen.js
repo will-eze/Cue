@@ -33,6 +33,7 @@ function pathToUrl(p) {
 // A picture for this screen: a photo far bigger than it comes as a copy its size (main/media-fit.js).
 // The preloader and the page must ask for the same URL, or the picture is unpacked twice.
 function pictureUrl(p) {
+  if (CueMotion.isMotion(p)) return pathToUrl(p);
   const need = Math.max((innerWidth * devicePixelRatio) / 1920, (innerHeight * devicePixelRatio) / 1080) * 1.15; // room for the slow zoom
   const k = [1.15, 1.55, 2.3].find((v) => v >= need - 0.01);
   return pathToUrl(p) + (k && !window.CUE_MEDIA_BASE ? `?fit=${Math.round(1920 * k)}x${Math.round(1080 * k)}` : '');
@@ -343,6 +344,7 @@ function showLogo(p, scaleMode) {
   const url = pathToUrl(p);
   const ext = p.split('.').pop().toLowerCase();
   const fit = scaleMode === 'cover' ? 'cover' : 'contain';
+  if (CueMotion.isMotion(p)) { logoWrap.innerHTML = ''; logoWrap.className = 'logo-active'; showMotion(logoWrap, p); return; }
   logoWrap.innerHTML = ['mp4','webm','mov','avi','m4v'].includes(ext)
     ? `<video class="logo-img" style="object-fit:${fit}" autoplay loop muted playsinline src="${url}"></video>`
     : `<img class="logo-img" style="object-fit:${fit}" src="${url}" alt="Logo" />`;
@@ -371,6 +373,14 @@ function destroyBgController() {
 // Background playback speed (theme `bgSpeed`, default 1× = normal). Backgrounds are
 // muted + looping, so a slower rate calms a distracting clip. Applies to the local
 // <video> element(s) only — NOT the main-process transport clock (foreground media).
+// A motion background in `host`. Its settings are normally here already: payloadImageUrls() has them fetched before
+// the slide is drawn. Returns something with destroy(), like createLoopBlendBackground.
+function showMotion(host, p) {
+  const url = pathToUrl(p), have = CueMotion.loaded(url);
+  let m = have ? CueMotion.mount(host, have) : null, gone = false;
+  if (!have) CueMotion.load(url).then((v) => { if (!gone) m = CueMotion.mount(host, v); });
+  return { destroy() { gone = true; if (m) m.destroy(); } };
+}
 let _bgSpeed = 1;
 function setBgSpeed(rate) {
   const r = Math.max(0.1, Math.min(2, Number(rate) || 1));
@@ -508,6 +518,8 @@ function setBackground(path, bgCss) {
       } else {
         _bgController = createLoopBlendBackground(url);
       }
+    } else if (CueMotion.isMotion(path)) {
+      _bgController = showMotion(bg, path);
     } else {
       const kb = KB_CLASS[_kenBurns] || '';
       bg.innerHTML = `<img class="${kb}" src="${pictureUrl(path)}" alt="" />`;
@@ -542,6 +554,7 @@ function setForegroundMedia(media, transport) {
   if (!media || !media.path) return;
   const url = pathToUrl(media.path);
 
+  if (CueMotion.isMotion(media.path)) { _bgController = showMotion(bg, media.path); return; }
   if (media.type === 'image') {
     bg.innerHTML = `<img src="${pictureUrl(media.path)}" alt="" />`;
     return;
@@ -826,7 +839,7 @@ function elementHtml(el) {
     const url = pathToUrl(el.path);
     const fit = el.fit === 'cover' ? 'cover' : 'contain';
     const isVideo = el.mediaType === 'video' || ['mp4','webm','mov','avi','m4v','mkv'].includes((String(el.path).split('.').pop() || '').toLowerCase());
-    inner = isVideo
+    inner = CueMotion.isMotion(el.path) ? `<div data-motion="${esc(el.path)}" style="position:absolute;inset:0;overflow:hidden"></div>` : isVideo
       ? `<video autoplay loop muted playsinline src="${url}" style="object-fit:${fit}"></video>`
       : `<img src="${pictureUrl(el.path)}" alt="" style="object-fit:${fit}" />`;
   } else if (el.type === 'shape') {
@@ -841,6 +854,7 @@ function renderElements(elements) {
     .sort((a, b) => (a.z || 0) - (b.z || 0));
   // One malformed element must not blank the whole slide: skip just that element.
   slideEls.innerHTML = sorted.map((e) => { try { return elementHtml(e); } catch (err) { console.error('[cue-output] bad slide element skipped:', err); return ''; } }).join('');
+  slideEls.querySelectorAll('[data-motion]').forEach((el) => showMotion(el, el.dataset.motion));
   slideEls.classList.add('active');
   sizeElements();
 }
@@ -1023,6 +1037,7 @@ function trimImgCache(keepUrl) {
 }
 function decodeImg(url) {
   if (!url) return Promise.resolve();
+  if (CueMotion.isMotion(url)) return CueMotion.load(url);
   const cached = _imgReady.get(url);
   if (cached && cached.complete && cached.naturalWidth) return Promise.resolve();
   const img = new Image();
@@ -1038,7 +1053,7 @@ function payloadImageUrls(p) {
   return p.backgroundPath && !isVideoPath(p.backgroundPath) ? [pictureUrl(p.backgroundPath)] : [];
 }
 function imagesCached(urls) {
-  return urls.every((u) => { const c = _imgReady.get(u); return c && c.complete && c.naturalWidth; });
+  return urls.every((u) => { if (CueMotion.isMotion(u)) return !!CueMotion.loaded(u); const c = _imgReady.get(u); return c && c.complete && c.naturalWidth; });
 }
 
 let _renderSeq = 0;

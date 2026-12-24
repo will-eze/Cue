@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { PopupWindow, Icon } from '../ui/kit';
 import { previewSections } from '../utils/songPreview';
 import { mediaUrl } from '../utils/mediaUrl';
+import Picture, { isMotion } from './Picture';
 import { SlidePreview, DEFAULT_STYLE } from './SongEditor';
 import { StaticSlide } from './SlideElements';
 import { normalizeLookStyle } from '../utils/presentationThemes';
@@ -51,13 +52,14 @@ export function SongPreview({ song, onClose, onEdit, onAdd, ...nav }) {
   );
 }
 
-export function MediaPreview({ asset, onClose, onAdd, onUseAsBackground, detail, ...nav }) {
+export function MediaPreview({ asset, onClose, onAdd, onUseAsBackground, onChangeMotion, detail, ...nav }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [asset.id]);
   const src = mediaUrl(asset.path);
   return (
     <PopupWindow wide title={asset.filename} subtitle={detail} onClose={onClose} {...nav}
       footer={<>
+        {onChangeMotion && isMotion(asset.path) && <button className="btn btn-secondary mr-auto" onClick={() => { onChangeMotion(asset); onClose(); }}><Icon name="tune" size={16} />Change</button>}
         {asset.type !== 'audio' && onUseAsBackground && <button className="btn btn-secondary" onClick={() => { onUseAsBackground(asset.id); onClose(); }}>Use as background</button>}
         <button className="btn btn-primary" onClick={() => { onAdd(asset.id); onClose(); }}>Add to rundown</button>
       </>}>
@@ -66,7 +68,7 @@ export function MediaPreview({ asset, onClose, onAdd, onUseAsBackground, detail,
           <p className="px-lg text-center text-[13px] text-on-surface-variant">Cue can’t open this file. It may have been moved or deleted. Import it again to use it.</p>
         ) : asset.type === 'video' ? <video key={asset.id} src={src} controls muted autoPlay loop onError={() => setFailed(true)} className="w-full h-full object-contain" />
           : asset.type === 'audio' ? <audio key={asset.id} src={src} controls onError={() => setFailed(true)} />
-            : <img key={asset.id} src={src} alt="" onError={() => setFailed(true)} className="w-full h-full object-contain" />}
+            : <Picture key={asset.id} path={asset.path} onError={() => setFailed(true)} className="w-full h-full object-contain" />}
       </div>
     </PopupWindow>
   );

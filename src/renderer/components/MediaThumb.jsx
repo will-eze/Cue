@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { thumbUrl } from '../utils/mediaUrl';
+import Picture, { isMotion } from './Picture';
 
 /**
  * Cached thumbnail tile for an image or video asset. Renders the small,
@@ -23,6 +24,8 @@ export default function MediaThumb({ path, alt = '', className = '' }) {
   // Reset error + retry state if this instance is reused for a different asset
   // (lists keyed by index rather than id could otherwise show a stale fallback).
   useEffect(() => { setFailed(false); setAttempt(0); }, [path]);
+
+  if (isMotion(path)) return <Picture path={path} still width={320} className={className} />;
 
   if (failed || !path) {
     return (

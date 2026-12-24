@@ -2,6 +2,8 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useToast } from '../components/Toast';
 import { LIBRARY_HINT } from '../utils/libraryClick';
 import { SongPreview, MediaPreview, PresentationPreview } from '../components/LibraryPreview';
+import MotionStudio from '../components/MotionStudio';
+import { isMotion } from '../components/Picture';
 import { useClickOrDouble } from '../ui/kit';
 import { FixedSizeList as List } from 'react-window';
 import SongImportModal from '../components/SongImportModal';
@@ -109,7 +111,7 @@ function SongRow({ index, style, data }) {
   );
 }
 
-function MediaGrid({ assets, onDelete, onSetBackground, onAddToRundown, onApplyBackground, onSetPreviewBackground, previewSongLabel }) {
+function MediaGrid({ assets, onChangeMotion, onDelete, onSetBackground, onAddToRundown, onApplyBackground, onSetPreviewBackground, previewSongLabel }) {
   const [contextMenu, setContextMenu] = useState(null);
   const [openId, setOpenId] = useState(null);
   const at = openId == null ? -1 : assets.findIndex((a) => a.id === openId);
@@ -131,8 +133,8 @@ function MediaGrid({ assets, onDelete, onSetBackground, onAddToRundown, onApplyB
         </div>
       )}
       {open && (
-        <MediaPreview asset={open} onClose={() => setOpenId(null)} onAdd={onAddToRundown} onUseAsBackground={onApplyBackground}
-          detail={[open.type === 'video' ? 'Video' : open.type === 'audio' ? 'Audio' : 'Picture', open.duration_ms ? formatDuration(open.duration_ms) : null, open.size_bytes ? formatBytes(open.size_bytes) : null].filter(Boolean).join(', ')}
+        <MediaPreview asset={open} onClose={() => setOpenId(null)} onAdd={onAddToRundown} onUseAsBackground={onApplyBackground} onChangeMotion={onChangeMotion}
+          detail={[open.type === 'video' ? 'Video' : open.type === 'audio' ? 'Audio' : isMotion(open.path) ? 'Motion background' : 'Picture', open.duration_ms ? formatDuration(open.duration_ms) : null, open.size_bytes ? formatBytes(open.size_bytes) : null].filter(Boolean).join(', ')}
           onPrev={at > 0 ? () => setOpenId(assets[at - 1].id) : null}
           onNext={at < assets.length - 1 ? () => setOpenId(assets[at + 1].id) : null} />
       )}
@@ -142,6 +144,7 @@ function MediaGrid({ assets, onDelete, onSetBackground, onAddToRundown, onApplyB
           onClose={() => setContextMenu(null)}
           items={[
             { label: 'Preview', onClick: () => { setOpenId(contextMenu.asset.id); setContextMenu(null); } },
+            ...(isMotion(contextMenu.asset.path) ? [{ label: 'Change', onClick: () => { onChangeMotion(contextMenu.asset); setContextMenu(null); } }] : []),
             { label: 'Add to Rundown', onClick: () => { onAddToRundown?.(contextMenu.asset.id); setContextMenu(null); } },
             { separator: true },
             previewSongLabel
@@ -453,6 +456,7 @@ export default function LibraryPanel({ folded = false, onFold, activeServiceId, 
   const [folderTree, setFolderTree] = useState([]);
   const [activeFolderId, setActiveFolderId] = useState(null);
   const [importing, setImporting] = useState(false);
+  const [motion, setMotion] = useState(null); // the motion background chooser: {} new, an asset to change
   const [mediaDeleteAsk, setMediaDeleteAsk] = useState(null); // { asset, usage } awaiting confirm
   const [importPreview, setImportPreview] = useState(null); // parsed song files awaiting confirm
   const [parsingSongs, setParsingSongs] = useState(false);
@@ -916,6 +920,12 @@ export default function LibraryPanel({ folded = false, onFold, activeServiceId, 
             </div>
           )}
           {tab === 'media' && (
+            <button onClick={() => setMotion({})} title="Make a moving background" className="btn btn-sm btn-secondary">
+              <span className="material-symbols-outlined text-[14px]">animation</span>
+              Motion
+            </button>
+          )}
+          {tab === 'media' && (
             <button
               onClick={() => openYouTube()}
               title="Add a YouTube video"
@@ -1050,6 +1060,10 @@ export default function LibraryPanel({ folded = false, onFold, activeServiceId, 
         </div>
       )}
 
+      {motion && (
+        <MotionStudio asset={motion.id ? motion : null} onClose={() => setMotion(null)}
+          onSaved={(_a, changed) => { loadMedia(); if (changed) { onSongSave?.(); onBackgroundDefaultChanged?.(); onThemesChanged?.(); } }} />
+      )}
       {/* Media tab */}
       {tab === 'media' && (
         <div className="flex flex-col flex-1 min-h-0">
@@ -1092,7 +1106,7 @@ export default function LibraryPanel({ folded = false, onFold, activeServiceId, 
                 />
               </div>
             </div>
-            <MediaGrid
+            <MediaGrid onChangeMotion={setMotion}
               assets={mediaSearch.trim() ? mediaAssets.filter((a) => a.filename.toLowerCase().includes(mediaSearch.trim().toLowerCase())) : mediaAssets}
               onDelete={handleDeleteMedia}
               onSetBackground={handleSetBackground}
