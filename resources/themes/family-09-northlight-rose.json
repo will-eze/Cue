@@ -1,0 +1,54 @@
+{
+  "name": "Northlight Rose",
+  "category": "song",
+  "sort_order": -392,
+  "style": {
+    "collection": "Families",
+    "family": "Northlight",
+    "version": "Rose",
+    "fontFamily": "Jost",
+    "color": "#ffffff",
+    "fontSize": 88,
+    "lineSpacing": 1.14,
+    "verticalAlign": "bottom",
+    "textBox": {
+      "x": 6,
+      "y": 44,
+      "w": 88,
+      "h": 48
+    },
+    "textShadow": {
+      "enabled": true,
+      "x": 0,
+      "y": 2,
+      "blur": 20,
+      "color": "rgba(0,0,0,0.6)"
+    },
+    "treatment": {
+      "scrim": "bottom",
+      "scrimStrength": 0.55
+    },
+    "bgMotion": {
+      "design": "aurora",
+      "colors": [
+        "#0a0714",
+        "#a04a86",
+        "#3d6fb5",
+        "#2a9d8f"
+      ],
+      "y": -0.08,
+      "darkness": 0.08
+    },
+    "accent": {
+      "enabled": true,
+      "color": "#d58abf"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(10,7,20,0.94) 0%, rgba(10,7,20,0.82) 70%, rgba(10,7,20,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "Jost",
+      "fontSize": 56
+    }
+  }
+}

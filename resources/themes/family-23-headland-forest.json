@@ -1,0 +1,37 @@
+{
+  "name": "Headland Forest",
+  "category": "song",
+  "sort_order": -378,
+  "style": {
+    "collection": "Families",
+    "family": "Headland",
+    "version": "Forest",
+    "fontFamily": "Archivo",
+    "bold": true,
+    "color": "#ffffff",
+    "fontSize": 92,
+    "lineSpacing": 1.06,
+    "align": "left",
+    "textBox": {
+      "x": 6,
+      "y": 8,
+      "w": 76,
+      "h": 84
+    },
+    "textShadow": {
+      "enabled": false
+    },
+    "bgCss": "linear-gradient(90deg, #0c2018 0%, #153428 86%, #b9d98a 86%, #b9d98a 100%)",
+    "accent": {
+      "enabled": true,
+      "color": "#b9d98a"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(12,32,24,0.94) 0%, rgba(12,32,24,0.82) 70%, rgba(12,32,24,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "Archivo",
+      "fontSize": 52
+    }
+  }
+}

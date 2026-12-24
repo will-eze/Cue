@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
-import Picture from './Picture';
+import Picture, { Motion } from './Picture';
 import { createPortal } from 'react-dom';
 import MediaPickerModal from './MediaPickerModal';
 import { useEditorGuard } from '../utils/modalGuard';
@@ -81,13 +81,14 @@ export function resolveLtStyle(style) {
 
 // The accent rule shown beneath the lower-third text when the theme enables it.
 // Authored at 1920×1080 scale; the preview/monitor scale it with the canvas.
-export function accentRuleStyle(accent) {
+// Under the words, on the side they are aligned to. Mirrors output/lowerthird.js applyAccent.
+export function accentRuleStyle(accent, align) {
   if (!accent || !accent.enabled) return null;
   return {
     width: '160px', height: '6px', borderRadius: '3px',
     background: accent.color || '#e7c98a',
-    margin: '18px auto 0',
-    alignSelf: 'center',
+    margin: align === 'left' ? '18px auto 0 0' : align === 'right' ? '18px 0 0 auto' : '18px auto 0',
+    alignSelf: align === 'left' ? 'flex-start' : align === 'right' ? 'flex-end' : 'center',
   };
 }
 
@@ -552,7 +553,7 @@ export function SlidePreview({ text, runs, style, backgroundPath, copyright, cop
   const refAlign = copyrightStyle?.align || (copyrightAlign === 'right' ? 'right' : 'center');
   const refStyleObj = {
     position: 'absolute', zIndex: 4, whiteSpace: 'nowrap',
-    color: 'rgba(255,255,255,0.7)', fontSize: '20px', textShadow: '0 1px 6px rgba(0,0,0,0.8)',
+    ...window.CueTextFit.smallPrint(style?.color), fontSize: '20px',
     cursor: refDraggable ? 'move' : 'default', pointerEvents: refDraggable ? 'auto' : 'none',
     ...copyrightFontCss(copyrightStyle),
   };
@@ -627,6 +628,8 @@ export function SlidePreview({ text, runs, style, backgroundPath, copyright, cop
                 ? <BgVideo src={mediaUrl(backgroundPath)} speed={style?.bgSpeed} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                 : <Picture path={backgroundPath} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
             </div>
+          ) : style?.bgMotion ? (
+            <Motion settings={style.bgMotion} still width={640} style={{ position: 'absolute', inset: 0, zIndex: 0 }} />
           ) : style?.bgThumb ? (
             <div style={{ position: 'absolute', inset: 0, zIndex: 0 }}>
               <img src={style.bgThumb} style={{ width: '100%', height: '100%', objectFit: 'cover' }} alt="" />
@@ -761,7 +764,7 @@ export function LowerThirdPreview({ text, runs, style, copyright, copyrightAlign
 
   // Lower third gets its own resolved style (fullscreen look + any `lt` overrides).
   const s = resolveLtStyle(style);
-  const accentCss = accentRuleStyle(s?.accent);
+  const accentCss = accentRuleStyle(s?.accent, s?.align);
 
   // Approximate the output's lt.maxLines auto-shrink (output measures precisely; here we
   // scale by authored line count so the editor shows the cap working).
@@ -1909,6 +1912,9 @@ export default function SongEditor({ song, onClose: closeNow, onSave }) {
       // current one. (A bgRef download applies the style now and the bg after fetch.)
       if (theme.background_id && theme.background_path) {
         doc.set((d) => ({ ...d, style: nextStyle, songBackground: { id: theme.background_id, path: theme.background_path, filename: theme.background_filename } }));
+      } else if (raw.bgMotion) {
+        const t = await window.cue.themes.resolveBackground(theme.id);
+        doc.set((d) => ({ ...d, style: nextStyle, songBackground: { id: t.background_id, path: t.background_path, filename: t.background_filename } }));
       } else if (raw.bgRef) {
         // Media theme whose background isn't downloaded yet — resolve the
         // background-library item (download → media asset), same as applyTo*.

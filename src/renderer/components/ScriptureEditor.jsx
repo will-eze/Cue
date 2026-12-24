@@ -124,6 +124,9 @@ export default function ScriptureEditor({ onClose: closeNow, onSave }) {
       }));
       if (theme.background_id && theme.background_path) {
         setBackground({ id: theme.background_id, path: theme.background_path, filename: theme.background_filename });
+      } else if (raw.bgMotion) {
+        const t = await window.cue.themes.resolveBackground(theme.id);
+        setBackground({ id: t.background_id, path: t.background_path, filename: t.background_filename });
       } else if (raw.bgRef) {
         setBgLoading(true);
         try {

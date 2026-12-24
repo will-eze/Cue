@@ -1,0 +1,33 @@
+{
+  "name": "Marquee Blue",
+  "category": "song",
+  "sort_order": -373,
+  "style": {
+    "collection": "Families",
+    "family": "Marquee",
+    "version": "Blue",
+    "fontFamily": "Oswald",
+    "uppercase": true,
+    "color": "#ffffff",
+    "fontSize": 124,
+    "autoScale": 135,
+    "lineSpacing": 1.02,
+    "letterSpacing": 0.01,
+    "textShadow": {
+      "enabled": false
+    },
+    "bgCss": "linear-gradient(160deg, #17569c 0%, #0d3a70 100%)",
+    "accent": {
+      "enabled": true,
+      "color": "#ffe08a"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(10,43,84,0.94) 0%, rgba(10,43,84,0.82) 70%, rgba(10,43,84,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "Oswald",
+      "fontSize": 60,
+      "color": "#ffffff"
+    }
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "name": "Northlight Green",
+  "category": "song",
+  "sort_order": -393,
+  "style": {
+    "collection": "Families",
+    "family": "Northlight",
+    "version": "Green",
+    "fontFamily": "Jost",
+    "color": "#ffffff",
+    "fontSize": 88,
+    "lineSpacing": 1.14,
+    "verticalAlign": "bottom",
+    "textBox": {
+      "x": 6,
+      "y": 44,
+      "w": 88,
+      "h": 48
+    },
+    "textShadow": {
+      "enabled": true,
+      "x": 0,
+      "y": 2,
+      "blur": 20,
+      "color": "rgba(0,0,0,0.6)"
+    },
+    "treatment": {
+      "scrim": "bottom",
+      "scrimStrength": 0.55
+    },
+    "bgMotion": {
+      "design": "aurora",
+      "colors": [
+        "#050b18",
+        "#1fa37a",
+        "#2b7fb0",
+        "#5b8f4e"
+      ],
+      "y": -0.08,
+      "darkness": 0.08
+    },
+    "accent": {
+      "enabled": true,
+      "color": "#6fd3ae"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(5,11,24,0.94) 0%, rgba(5,11,24,0.82) 70%, rgba(5,11,24,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "Jost",
+      "fontSize": 56
+    }
+  }
+}

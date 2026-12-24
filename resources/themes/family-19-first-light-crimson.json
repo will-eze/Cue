@@ -1,0 +1,50 @@
+{
+  "name": "First Light Crimson",
+  "category": "song",
+  "sort_order": -382,
+  "style": {
+    "collection": "Families",
+    "family": "First Light",
+    "version": "Crimson",
+    "fontFamily": "DM Serif Display",
+    "color": "#fffaf2",
+    "fontSize": 92,
+    "lineSpacing": 1.1,
+    "align": "left",
+    "verticalAlign": "top",
+    "textBox": {
+      "x": 6,
+      "y": 8,
+      "w": 80,
+      "h": 66
+    },
+    "textShadow": {
+      "enabled": true,
+      "x": 0,
+      "y": 2,
+      "blur": 20,
+      "color": "rgba(0,0,0,0.55)"
+    },
+    "bgMotion": {
+      "design": "dawn",
+      "colors": [
+        "#1b0f22",
+        "#5a2445",
+        "#a8434a",
+        "#e08a4f"
+      ],
+      "darkness": 0.18
+    },
+    "accent": {
+      "enabled": true,
+      "color": "#f0a070"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(27,15,34,0.94) 0%, rgba(27,15,34,0.82) 70%, rgba(27,15,34,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "DM Serif Display",
+      "fontSize": 56
+    }
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "name": "Headland Ink",
+  "category": "song",
+  "sort_order": -381,
+  "style": {
+    "collection": "Families",
+    "family": "Headland",
+    "version": "Ink",
+    "fontFamily": "Archivo",
+    "bold": true,
+    "color": "#ffffff",
+    "fontSize": 92,
+    "lineSpacing": 1.06,
+    "align": "left",
+    "textBox": {
+      "x": 6,
+      "y": 8,
+      "w": 76,
+      "h": 84
+    },
+    "textShadow": {
+      "enabled": false
+    },
+    "bgCss": "linear-gradient(90deg, #0e1013 0%, #1b1e23 86%, #e8eaed 86%, #e8eaed 100%)",
+    "accent": {
+      "enabled": true,
+      "color": "#e8eaed"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(14,16,19,0.94) 0%, rgba(14,16,19,0.82) 70%, rgba(14,16,19,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "Archivo",
+      "fontSize": 52
+    }
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "name": "Church Year Easter",
+  "category": "song",
+  "sort_order": -360,
+  "style": {
+    "collection": "Families",
+    "family": "Church Year",
+    "version": "Easter",
+    "fontFamily": "Cormorant Garamond",
+    "color": "#fffdf5",
+    "fontSize": 100,
+    "lineSpacing": 1.1,
+    "textShadow": {
+      "enabled": true,
+      "x": 0,
+      "y": 2,
+      "blur": 20,
+      "color": "rgba(0,0,0,0.6)"
+    },
+    "bgMotion": {
+      "design": "rays-above",
+      "colors": [
+        "#1a1408",
+        "#fff0c2",
+        "#d9b45a"
+      ],
+      "darkness": 0.22
+    },
+    "accent": {
+      "enabled": true,
+      "color": "#f5d98a"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(26,20,8,0.94) 0%, rgba(26,20,8,0.82) 70%, rgba(26,20,8,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "Cormorant Garamond",
+      "fontSize": 62
+    }
+  }
+}

@@ -37,8 +37,9 @@ app.whenReady().then(async () => {
   for (const [name, text] of Object.entries(SAMPLES)) {
     const all = [];
     for (const t of themes) all.push({ t, ...(await show(t.style, text)) });
-    const usual = all.filter((a) => !a.t.style.autoScale).sort((a, b) => a.cap - b.cap);
-    const ratio = usual.at(-1).cap / usual[0].cap, breaks = Map.groupBy(all, (a) => a.breaks);
+    // A theme that puts its words in part of the screen has less room: compare only the ones that use all of it.
+    const usual = all.filter((a) => !a.t.style.autoScale && !a.t.style.textBox).sort((a, b) => a.cap - b.cap);
+    const ratio = usual.at(-1).cap / usual[0].cap, breaks = Map.groupBy(all.filter((a) => !a.t.style.textBox), (a) => a.breaks);
     console.log(`${name.padEnd(10)} letters ${usual[0].cap.toFixed(0)} to ${usual.at(-1).cap.toFixed(0)}, middle ${usual[usual.length >> 1].cap.toFixed(0)}, ${ratio.toFixed(2)} times; lines ${[...new Set(all.map((a) => a.rows))]}; smallest ${usual[0].t.name}, biggest ${usual.at(-1).t.name}`);
     if (ratio > 1.5) fail(`${ratio.toFixed(2)} times`);
     for (const a of all) {

@@ -1,0 +1,49 @@
+{
+  "name": "Canopy Green",
+  "category": "song",
+  "sort_order": -396,
+  "style": {
+    "collection": "Families",
+    "family": "Canopy",
+    "version": "Green",
+    "fontFamily": "Montserrat",
+    "bold": true,
+    "color": "#ffffff",
+    "fontSize": 84,
+    "lineSpacing": 1.14,
+    "align": "left",
+    "textBox": {
+      "x": 6,
+      "y": 8,
+      "w": 64,
+      "h": 84
+    },
+    "textShadow": {
+      "enabled": true,
+      "x": 0,
+      "y": 2,
+      "blur": 18,
+      "color": "rgba(0,0,0,0.55)"
+    },
+    "bgMotion": {
+      "design": "rays-side",
+      "colors": [
+        "#0d1a14",
+        "#f2e6b8",
+        "#8fb07a"
+      ],
+      "darkness": 0.2
+    },
+    "accent": {
+      "enabled": true,
+      "color": "#c9d79a"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(13,26,20,0.94) 0%, rgba(13,26,20,0.82) 70%, rgba(13,26,20,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "Montserrat",
+      "fontSize": 52
+    }
+  }
+}

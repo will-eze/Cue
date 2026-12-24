@@ -78,7 +78,16 @@ export function tagCounts() {
   return loadManifest().tag_counts || {};
 }
 
-async function streamDownload(url, destPath) {
+// Three tries: venue Wi-Fi often drops for a second or two.
+async function streamDownload(url, destPath, tries = 3) {
+  try { return await downloadOnce(url, destPath); }
+  catch (e) {
+    if (tries <= 1 || /^HTTP 4/.test(e.message)) throw e;
+    await new Promise((r) => { setTimeout(r, 1500); });
+    return streamDownload(url, destPath, tries - 1);
+  }
+}
+async function downloadOnce(url, destPath) {
   const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' } });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const dir = getMediaDir();
@@ -86,7 +95,7 @@ async function streamDownload(url, destPath) {
   const tmp = destPath + '.part';
   await new Promise((resolve, reject) => {
     const ws = fs.createWriteStream(tmp);
-    Readable.fromWeb(res.body).pipe(ws).on('finish', resolve).on('error', reject);
+    Readable.fromWeb(res.body).on('error', reject).pipe(ws).on('finish', resolve).on('error', reject); // the connection can drop halfway
   });
   fs.renameSync(tmp, destPath);
 }

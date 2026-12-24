@@ -115,16 +115,17 @@ void main() { vec2 p = (gl_FragCoord.xy - .5 * u_resolution) / u_resolution.y; f
   const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).concat(1);
 
   // ── Drawing ─────────────────────────────────────────────────────────────────
+  const frozenOnes = new Set(); // stills waiting for the texture
   let gl = null, sheet = null, dead = false, grit = null;
   const programs = new Map();
+  // Some designs need this texture. Until it's here they draw squares, so stills are drawn again when it is.
+  const ready = (() => { const img = window.CuePaperShaders.noise(); return img.decode().then(() => { grit = img; if (gl) texture(); for (const m of frozenOnes) m.redraw(); }, () => {}); })();
   function start() {
     if (gl || dead) return !!gl;
     sheet = document.createElement('canvas');
     sheet.addEventListener('webglcontextlost', (e) => { e.preventDefault(); gl = null; programs.clear(); }); // tried again at the next frame
     gl = sheet.getContext('webgl2', { antialias: false, depth: false, stencil: false, alpha: false, preserveDrawingBuffer: false });
     if (!gl) { dead = true; return false; }
-    const img = window.CuePaperShaders.noise();
-    img.decode().then(() => { grit = img; if (gl) texture(); }, () => {});
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
     if (grit) texture();
@@ -212,9 +213,11 @@ void main() { vec2 p = (gl_FragCoord.xy - .5 * u_resolution) / u_resolution.y; f
         if (!broken) { broken = true; c.style.background = still(s); pen.clearRect(0, 0, width, height); c.width = 0; }
       },
       update(next) { s = normalize(next); last = 0; if (frozen) m.draw(Date.now()); },
-      destroy() { shown.delete(m); if (!shown.size) { clearInterval(timer); timer = null; } c.remove(); },
+      redraw() { last = 0; if (c.isConnected) m.draw(Date.now()); frozenOnes.delete(m); },
+      destroy() { frozenOnes.delete(m); shown.delete(m); if (!shown.size) { clearInterval(timer); timer = null; } c.remove(); },
     };
     m.draw(Date.now());
+    if (frozen && !grit) frozenOnes.add(m);
     if (!frozen) { shown.add(m); timer ??= setInterval(tick, 1000 / FPS); }
     return m;
   }
@@ -225,6 +228,7 @@ void main() { vec2 p = (gl_FragCoord.xy - .5 * u_resolution) / u_resolution.y; f
   async function load(url) {
     if (files.has(url)) return files.get(url);
     let s = null;
+    await ready;
     try { s = await (await fetch(url)).json(); } catch (e) { console.error('[cue-motion] could not read', url, e.message); }
     s = normalize(s); files.set(url, s); if (files.size > 40) files.delete(files.keys().next().value);
     return s;

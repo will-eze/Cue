@@ -1,0 +1,44 @@
+{
+  "name": "Wayside Lake",
+  "category": "song",
+  "sort_order": -369,
+  "style": {
+    "collection": "Families",
+    "family": "Wayside",
+    "version": "Lake",
+    "fontFamily": "Poppins",
+    "color": "#ffffff",
+    "fontSize": 80,
+    "lineSpacing": 1.18,
+    "align": "left",
+    "textBox": {
+      "x": 6,
+      "y": 10,
+      "w": 54,
+      "h": 80
+    },
+    "textShadow": {
+      "enabled": true,
+      "x": 0,
+      "y": 2,
+      "blur": 16,
+      "color": "rgba(0,0,0,0.5)"
+    },
+    "treatment": {
+      "scrim": "left",
+      "scrimStrength": 0.86
+    },
+    "bgRef": "library/unsplash-j3CjZYckM88.jpg",
+    "accent": {
+      "enabled": true,
+      "color": "#8fc0ea"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(8,21,36,0.94) 0%, rgba(8,21,36,0.82) 70%, rgba(8,21,36,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "Poppins",
+      "fontSize": 50
+    }
+  }
+}

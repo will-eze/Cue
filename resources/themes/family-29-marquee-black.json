@@ -1,0 +1,33 @@
+{
+  "name": "Marquee Black",
+  "category": "song",
+  "sort_order": -372,
+  "style": {
+    "collection": "Families",
+    "family": "Marquee",
+    "version": "Black",
+    "fontFamily": "Oswald",
+    "uppercase": true,
+    "color": "#ffffff",
+    "fontSize": 124,
+    "autoScale": 135,
+    "lineSpacing": 1.02,
+    "letterSpacing": 0.01,
+    "textShadow": {
+      "enabled": false
+    },
+    "bgCss": "linear-gradient(160deg, #16181b 0%, #08090a 100%)",
+    "accent": {
+      "enabled": true,
+      "color": "#f04a3e"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(8,9,10,0.94) 0%, rgba(8,9,10,0.82) 70%, rgba(8,9,10,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "Oswald",
+      "fontSize": 60,
+      "color": "#ffffff"
+    }
+  }
+}

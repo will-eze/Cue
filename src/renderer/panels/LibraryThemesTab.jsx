@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { SlidePreview, DEFAULT_STYLE } from '../components/SongEditor';
 import { normalizeLookStyle } from '../utils/presentationThemes';
-import { sortThemes, filterBrowseThemes, isCuratedTheme } from '../utils/themeSort';
+import { sortThemes, filterBrowseThemes, isCuratedTheme, groupFamilies } from '../utils/themeSort';
 import { ensureThemeBg } from '../utils/ensureThemeBg';
 import { getThemeFavs, toggleThemeFav } from '../utils/themeFavorites';
 import { themeSearchText } from '../utils/themeSearch';
@@ -22,7 +22,13 @@ function themeStyleOf(theme) {
   return { ...DEFAULT_STYLE, ...(normalizeLookStyle(raw) || {}) };
 }
 
-function ThemeQuickCard({ theme, bgThumb, uses, isOpen, isFav, onOpen, onApplyToItem, onToggleFav }) {
+// The two colours that tell a family's versions apart.
+function dotOf(theme) {
+  const s = themeStyleOf(theme), base = s.bgMotion?.colors?.[1] || String(s.bgCss || '').match(/#[0-9a-f]{6}/gi)?.at(-1) || s.ltBar?.css?.match(/rgba\((\d+,\d+,\d+)/)?.[1];
+  return `linear-gradient(135deg, ${/^#/.test(base || '') ? base : `rgb(${base || '60,60,60'})`} 50%, ${s.accent?.color || '#fff'} 50%)`;
+}
+
+function ThemeQuickCard({ theme, versions = [theme], onVersion, bgThumb, uses, isOpen, isFav, onOpen, onApplyToItem, onToggleFav }) {
   const style = useMemo(() => themeStyleOf(theme), [theme]);
   const click = useClickOrDouble(onOpen, () => onApplyToItem?.(theme));
   return (
@@ -36,6 +42,14 @@ function ThemeQuickCard({ theme, bgThumb, uses, isOpen, isFav, onOpen, onApplyTo
       <div className="flex items-start gap-xs pt-xs min-w-0">
         <div className="min-w-0 flex-1">
           <p className="text-[13px] font-medium text-on-surface truncate">{theme.name}</p>
+          {versions.length > 1 && (
+            <div className="flex gap-[5px] pt-[5px]">
+              {versions.map((v) => (
+                <button key={v.id} title={v.name} aria-label={v.name} aria-pressed={v.id === theme.id} onClick={(e) => { e.stopPropagation(); onVersion(v); }}
+                  className={`w-[18px] h-[18px] rounded-full cursor-pointer border ${v.id === theme.id ? 'border-white ring-1 ring-white' : 'border-outline-variant/60 hover:border-on-surface-variant'}`} style={{ background: dotOf(v) }} />
+              ))}
+            </div>
+          )}
           {uses && <p className="text-[12px] text-primary truncate">{uses}</p>}
         </div>
         <button onClick={(e) => { e.stopPropagation(); onToggleFav?.(theme); }} aria-pressed={isFav}
@@ -100,6 +114,13 @@ export default function LibraryThemesTab({ activeServiceId, onThemesChanged, onA
     else if (group === 'favorites') list = list.filter((t) => favs.has(Number(t.id)));
     return sortThemes(list);
   }, [themes, query, showLegacy, group, defId, songDef, scrDef, slideDef, svcThemeId, activeIds, favs]);
+  // Families show the version last chosen here, else one that is in use.
+  const [picked, setPicked] = useState({});
+  const cards = useMemo(() => {
+    const inUse = {};
+    for (const e of groupFamilies(sorted)) { const v = e.family && e.versions.find((t) => activeIds.has(Number(t.id))); if (v) inUse[e.family] = v.id; }
+    return groupFamilies(sorted, { ...inUse, ...picked });
+  }, [sorted, picked, activeIds]);
   const mineCount = useMemo(() => themes.filter((t) => !t.builtin).length, [themes]);
 
   const bgThumbFor = (t) => {
@@ -132,8 +153,8 @@ export default function LibraryThemesTab({ activeServiceId, onThemesChanged, onA
     const parts = [t.id === svcThemeId && 'This rundown', t.id === defId && 'Default', t.id === songDef && 'Default for songs', t.id === scrDef && 'Default for scripture', t.id === slideDef && 'Default for slides'];
     return parts.filter(Boolean).join(', ');
   };
-  const at = openId == null ? -1 : sorted.findIndex(({ t }) => t.id === openId);
-  const open = at >= 0 ? sorted[at].t : null;
+  const at = openId == null ? -1 : cards.findIndex(({ t }) => t.id === openId);
+  const open = at >= 0 ? cards[at].t : null;
 
   return (
     <div className="h-full flex flex-col min-h-0">
@@ -141,8 +162,8 @@ export default function LibraryThemesTab({ activeServiceId, onThemesChanged, onA
         <ThemePreview theme={open} isRundown={open.id === svcThemeId}
           defaults={{ all: open.id === defId, song: open.id === songDef, scripture: open.id === scrDef, slide: open.id === slideDef }}
           onRundown={useForRundown} onDefault={setDefault} onApplyToItem={onApplyToItem} onClose={() => setOpenId(null)}
-          onPrev={at > 0 ? () => setOpenId(sorted[at - 1].t.id) : null}
-          onNext={at < sorted.length - 1 ? () => setOpenId(sorted[at + 1].t.id) : null} />
+          onPrev={at > 0 ? () => setOpenId(cards[at - 1].t.id) : null}
+          onNext={at < cards.length - 1 ? () => setOpenId(cards[at + 1].t.id) : null} />
       )}
       <div className="px-md py-sm border-b border-outline-variant/20 flex items-center gap-md flex-wrap shrink-0">
         <div className="flex-1 min-w-[160px] relative">
@@ -198,8 +219,8 @@ export default function LibraryThemesTab({ activeServiceId, onThemesChanged, onA
           </div>
         ) : (
           <div className="grid gap-md" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))' }}>
-            {sorted.map(({ t }) => (
-              <ThemeQuickCard key={t.id} theme={t} bgThumb={bgThumbFor(t)} uses={usesOf(t)} isOpen={t.id === openId}
+            {cards.map(({ t, family, versions }) => (
+              <ThemeQuickCard key={family || t.id} theme={t} versions={versions} onVersion={(v) => setPicked((p) => ({ ...p, [family]: v.id }))} bgThumb={bgThumbFor(t)} uses={usesOf(t)} isOpen={t.id === openId}
                 isFav={favs.has(Number(t.id))} onOpen={() => setOpenId(t.id)}
                 onApplyToItem={onApplyToItem} onToggleFav={() => setFavs(new Set(toggleThemeFav(t.id)))} />
             ))}

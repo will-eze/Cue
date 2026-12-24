@@ -1,0 +1,41 @@
+{
+  "name": "Church Year Advent",
+  "category": "song",
+  "sort_order": -363,
+  "style": {
+    "collection": "Families",
+    "family": "Church Year",
+    "version": "Advent",
+    "fontFamily": "Cormorant Garamond",
+    "color": "#f5f7ff",
+    "fontSize": 100,
+    "lineSpacing": 1.1,
+    "textShadow": {
+      "enabled": true,
+      "x": 0,
+      "y": 2,
+      "blur": 20,
+      "color": "rgba(0,0,0,0.6)"
+    },
+    "bgMotion": {
+      "design": "starfield",
+      "colors": [
+        "#070a1c",
+        "#1e2a5c",
+        "#e8ecff"
+      ],
+      "darkness": 0.1
+    },
+    "accent": {
+      "enabled": true,
+      "color": "#a9b8f0"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(7,10,28,0.94) 0%, rgba(7,10,28,0.82) 70%, rgba(7,10,28,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "Cormorant Garamond",
+      "fontSize": 62
+    }
+  }
+}

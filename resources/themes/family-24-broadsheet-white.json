@@ -1,0 +1,37 @@
+{
+  "name": "Broadsheet White",
+  "category": "song",
+  "sort_order": -377,
+  "style": {
+    "collection": "Families",
+    "family": "Broadsheet",
+    "version": "White",
+    "fontFamily": "Playfair Display",
+    "fontSize": 84,
+    "lineSpacing": 1.16,
+    "align": "left",
+    "textBox": {
+      "x": 8,
+      "y": 10,
+      "w": 80,
+      "h": 80
+    },
+    "textShadow": {
+      "enabled": false
+    },
+    "color": "#15171a",
+    "bgCss": "linear-gradient(180deg, #fbfbfa 0%, #ececea 100%)",
+    "accent": {
+      "enabled": true,
+      "color": "#15171a"
+    },
+    "ltBar": {
+      "css": "rgba(251,251,250,0.96)"
+    },
+    "lt": {
+      "fontFamily": "Playfair Display",
+      "fontSize": 52,
+      "color": "#15171a"
+    }
+  }
+}

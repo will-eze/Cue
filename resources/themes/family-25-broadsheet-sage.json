@@ -1,0 +1,37 @@
+{
+  "name": "Broadsheet Sage",
+  "category": "song",
+  "sort_order": -376,
+  "style": {
+    "collection": "Families",
+    "family": "Broadsheet",
+    "version": "Sage",
+    "fontFamily": "Playfair Display",
+    "fontSize": 84,
+    "lineSpacing": 1.16,
+    "align": "left",
+    "textBox": {
+      "x": 8,
+      "y": 10,
+      "w": 80,
+      "h": 80
+    },
+    "textShadow": {
+      "enabled": false
+    },
+    "color": "#1c2b22",
+    "bgCss": "linear-gradient(180deg, #e4eae0 0%, #d3ddcd 100%)",
+    "accent": {
+      "enabled": true,
+      "color": "#3f6b50"
+    },
+    "ltBar": {
+      "css": "rgba(228,234,224,0.96)"
+    },
+    "lt": {
+      "fontFamily": "Playfair Display",
+      "fontSize": 52,
+      "color": "#1c2b22"
+    }
+  }
+}

@@ -12,11 +12,12 @@ export async function ensureThemeBg(theme, toast) {
   let needs = false;
   try {
     const st = theme.style_json ? JSON.parse(theme.style_json) : null;
-    needs = !theme.background_id && !theme.background_path && !!(st && st.bgRef);
+    needs = !theme.background_id && !theme.background_path && !!(st && (st.bgRef || st.bgMotion));
   } catch { needs = false; }
   if (!needs) return theme;
 
   const p = window.cue.themes.resolveBackground(theme.id);
+  if (!isDownload(theme)) { try { return await p; } catch { return theme; } } // a motion background is made here, at once
   if (toast && toast.promise) {
     return toast.promise(p, {
       pending: `Downloading “${theme.name}” background…`,
@@ -26,3 +27,5 @@ export async function ensureThemeBg(theme, toast) {
   }
   try { return await p; } catch { return theme; }
 }
+
+function isDownload(theme) { try { return !JSON.parse(theme.style_json).bgMotion; } catch { return true; } }

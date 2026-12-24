@@ -536,7 +536,7 @@ function MonitorFrame({ item, slideIdx, getSlides, buildPayload, emptyLabel, isL
   // The lower third resolves its own style (fullscreen look + `lt` overrides) so the
   // monitor matches output/lowerthird.js exactly; fullscreen is unchanged.
   const s = isLT ? resolveLtStyle(style) : style;
-  const ltAccentCss = isLT ? accentRuleStyle(s?.accent) : null;
+  const ltAccentCss = isLT ? accentRuleStyle(s?.accent, s?.align) : null;
 
   // Match the output templates' default shadow exactly
   const shadow    = s?.textShadow;
@@ -656,7 +656,7 @@ function MonitorFrame({ item, slideIdx, getSlides, buildPayload, emptyLabel, isL
                     )}
                     {ltAccentCss && !slide.splitVerses && <div style={ltAccentCss} />}
                     {copyrightText && !slide.splitVerses && (
-                      <div style={{ fontSize: 18, color: 'rgba(255,255,255,0.7)', marginTop: 4, ...copyrightCss(copyrightStyle, copyrightRight ? 'right' : 'left', false), paddingLeft: undefined, paddingRight: undefined }}>
+                      <div style={{ fontSize: 18, color: window.CueTextFit.smallPrint(s?.color).color, marginTop: 4, ...copyrightCss(copyrightStyle, copyrightRight ? 'right' : 'left', false), paddingLeft: undefined, paddingRight: undefined }}>
                         {copyrightText}
                       </div>
                     )}
@@ -695,8 +695,8 @@ function MonitorFrame({ item, slideIdx, getSlides, buildPayload, emptyLabel, isL
                 {!hideText && !isLT && copyrightText && !slide.splitVerses && (
                   <div ref={footerRef} style={{
                     position: 'absolute', bottom: 40, left: 0, right: 0,
-                    color: 'rgba(255,255,255,0.7)', fontSize: 20,
-                    textShadow: '0 1px 6px rgba(0,0,0,0.8)', zIndex: 2,
+                    ...window.CueTextFit.smallPrint(style?.color), fontSize: 20,
+                    zIndex: 2,
                     ...copyrightCss(copyrightStyle, copyrightRight ? 'right' : 'center'),
                   }}>
                     {copyrightText}

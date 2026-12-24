@@ -1,0 +1,49 @@
+{
+  "name": "Vigil Light Rose",
+  "category": "song",
+  "sort_order": -389,
+  "style": {
+    "collection": "Families",
+    "family": "Vigil Light",
+    "version": "Rose",
+    "fontFamily": "EB Garamond",
+    "color": "#fff2ee",
+    "fontSize": 98,
+    "lineSpacing": 1.12,
+    "verticalAlign": "top",
+    "textBox": {
+      "x": 6,
+      "y": 7,
+      "w": 88,
+      "h": 52
+    },
+    "textShadow": {
+      "enabled": true,
+      "x": 0,
+      "y": 2,
+      "blur": 22,
+      "color": "rgba(0,0,0,0.6)"
+    },
+    "bgMotion": {
+      "design": "candle-glow",
+      "colors": [
+        "#0c0a0f",
+        "#9a4a5e",
+        "#f2c7a8"
+      ],
+      "y": 0.12,
+      "darkness": 0.12
+    },
+    "accent": {
+      "enabled": true,
+      "color": "#e0a4a4"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(12,10,15,0.94) 0%, rgba(12,10,15,0.82) 70%, rgba(12,10,15,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "EB Garamond",
+      "fontSize": 60
+    }
+  }
+}

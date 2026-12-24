@@ -136,5 +136,11 @@
     css.wordBreak = own.wordBreak;
   }
 
-  window.CueTextFit = { AUTO_MAX, fitFont, textRoom, autoFit, reset };
+  // Colour of the copyright or reference line when the theme doesn't set one: light, or dark on a theme with dark words.
+  function smallPrint(words) {
+    const [r, g, b] = /^#[0-9a-f]{6}/i.test(words || '') ? [1, 3, 5].map((i) => parseInt(words.slice(i, i + 2), 16)) : [255, 255, 255];
+    return r * 0.3 + g * 0.59 + b * 0.11 < 110 ? { color: 'rgba(0,0,0,0.65)', textShadow: 'none' } : { color: 'rgba(255,255,255,0.7)', textShadow: '0 1px 6px rgba(0,0,0,0.8)' };
+  }
+
+  window.CueTextFit = { smallPrint, AUTO_MAX, fitFont, textRoom, autoFit, reset };
 })();

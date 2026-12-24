@@ -89,7 +89,7 @@ export function ThemePreview({ theme, isRundown, defaults, onRundown, onDefault,
   useEffect(() => {
     let on = true;
     setResolved(theme);
-    if (theme.background_path || !style.bgRef) { setState('ready'); return undefined; }
+    if (theme.background_path || !(style.bgRef || style.bgMotion)) { setState('ready'); return undefined; }
     setState('loading');
     window.cue.themes.resolveBackground(theme.id)
       .then((t) => { if (!on) return; setResolved(t || theme); setState(t?.background_path ? 'ready' : 'failed'); })

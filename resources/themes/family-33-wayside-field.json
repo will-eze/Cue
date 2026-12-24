@@ -1,0 +1,44 @@
+{
+  "name": "Wayside Field",
+  "category": "song",
+  "sort_order": -368,
+  "style": {
+    "collection": "Families",
+    "family": "Wayside",
+    "version": "Field",
+    "fontFamily": "Poppins",
+    "color": "#ffffff",
+    "fontSize": 80,
+    "lineSpacing": 1.18,
+    "align": "left",
+    "textBox": {
+      "x": 6,
+      "y": 10,
+      "w": 54,
+      "h": 80
+    },
+    "textShadow": {
+      "enabled": true,
+      "x": 0,
+      "y": 2,
+      "blur": 16,
+      "color": "rgba(0,0,0,0.5)"
+    },
+    "treatment": {
+      "scrim": "left",
+      "scrimStrength": 0.86
+    },
+    "bgRef": "library/unsplash-i5vYEZq5pXk.jpg",
+    "accent": {
+      "enabled": true,
+      "color": "#f0c67c"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(26,18,10,0.94) 0%, rgba(26,18,10,0.82) 70%, rgba(26,18,10,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "Poppins",
+      "fontSize": 50
+    }
+  }
+}

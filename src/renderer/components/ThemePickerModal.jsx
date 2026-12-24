@@ -17,7 +17,7 @@ const SAMPLE = 'Amazing Grace\nHow Sweet the Sound';
 function PickCard({ theme, bgThumb, onPick }) {
   const raw = theme.style_json ? JSON.parse(theme.style_json) : null;
   const style = { ...DEFAULT_STYLE, ...(normalizeLookStyle(raw) || {}) };
-  const isMedia = !!(raw && raw.bgRef) || !!theme.background_id;
+  const isMedia = !!(raw && (raw.bgRef || raw.bgMotion)) || !!theme.background_id;
   return (
     // A <div> (not <button>) so SlidePreview's width:100%/aspect-ratio lays out
     // correctly — matches the Settings "view all" card. Button semantics added.

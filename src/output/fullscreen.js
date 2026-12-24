@@ -157,6 +157,8 @@ function scrimBackground(shape, strength) {
   switch (shape) {
     case 'bottom': return `linear-gradient(to top, ${a(1)} 0%, ${a(0.55)} 26%, rgba(0,0,0,0) 60%)`;
     case 'top':    return `linear-gradient(to bottom, ${a(1)} 0%, ${a(0.55)} 26%, rgba(0,0,0,0) 60%)`;
+    case 'left':   return `linear-gradient(to right, ${a(1)} 0%, ${a(0.8)} 38%, rgba(0,0,0,0) 78%)`;
+    case 'right':  return `linear-gradient(to left, ${a(1)} 0%, ${a(0.8)} 38%, rgba(0,0,0,0) 78%)`;
     case 'radial': return `radial-gradient(125% 95% at 50% 62%, rgba(0,0,0,0) 34%, ${a(1)} 100%)`;
     case 'flat':
     default:       return a(1);
@@ -718,14 +720,15 @@ function applyCopyrightStyle(el, cs, defaultAlign) {
   el.style.textAlign       = (cs && cs.align) || defaultAlign || 'center';
   el.style.fontFamily      = cs?.fontFamily || '';
   el.style.fontSize        = cs?.fontSize ? Math.round(cs.fontSize * vs) + 'px' : Math.round(20 * vs) + 'px';
-  el.style.color           = cs?.color || '';
+  const plain = CueTextFit.smallPrint(_liveStyle?.color);
+  el.style.color           = cs?.color || plain.color;
   el.style.fontWeight      = cs?.bold ? '700' : '';
   el.style.fontStyle       = cs?.italic ? 'italic' : '';
   el.style.textDecoration  = (cs?.underline || cs?.strikethrough) ? buildDecoration(cs) : '';
   el.style.textTransform   = cs?.uppercase ? 'uppercase' : '';
   el.style.letterSpacing   = cs?.letterSpacing ? cs.letterSpacing + 'em' : '';
   el.style.textShadow      = cs?.textShadow?.enabled
-    ? `${cs.textShadow.x ?? 0}px ${cs.textShadow.y ?? 2}px ${cs.textShadow.blur ?? 16}px ${cs.textShadow.color ?? '#000'}` : '';
+    ? `${cs.textShadow.x ?? 0}px ${cs.textShadow.y ?? 2}px ${cs.textShadow.blur ?? 16}px ${cs.textShadow.color ?? '#000'}` : cs?.color ? '' : plain.textShadow;
   el.style.webkitTextStroke = cs?.textStroke?.enabled
     ? `${Math.round((cs.textStroke.width ?? 2) * vs)}px ${cs.textStroke.color ?? '#000'}` : '';
   // Position: free (anchored at x%,y%) or default (bottom band, symmetric inset).

@@ -1,0 +1,37 @@
+{
+  "name": "Headland Oxblood",
+  "category": "song",
+  "sort_order": -379,
+  "style": {
+    "collection": "Families",
+    "family": "Headland",
+    "version": "Oxblood",
+    "fontFamily": "Archivo",
+    "bold": true,
+    "color": "#ffffff",
+    "fontSize": 92,
+    "lineSpacing": 1.06,
+    "align": "left",
+    "textBox": {
+      "x": 6,
+      "y": 8,
+      "w": 76,
+      "h": 84
+    },
+    "textShadow": {
+      "enabled": false
+    },
+    "bgCss": "linear-gradient(90deg, #2a0d12 0%, #451820 86%, #f0d3b0 86%, #f0d3b0 100%)",
+    "accent": {
+      "enabled": true,
+      "color": "#f0d3b0"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(42,13,18,0.94) 0%, rgba(42,13,18,0.82) 70%, rgba(42,13,18,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "Archivo",
+      "fontSize": 52
+    }
+  }
+}

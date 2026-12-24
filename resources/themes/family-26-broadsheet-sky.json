@@ -1,0 +1,37 @@
+{
+  "name": "Broadsheet Sky",
+  "category": "song",
+  "sort_order": -375,
+  "style": {
+    "collection": "Families",
+    "family": "Broadsheet",
+    "version": "Sky",
+    "fontFamily": "Playfair Display",
+    "fontSize": 84,
+    "lineSpacing": 1.16,
+    "align": "left",
+    "textBox": {
+      "x": 8,
+      "y": 10,
+      "w": 80,
+      "h": 80
+    },
+    "textShadow": {
+      "enabled": false
+    },
+    "color": "#14253a",
+    "bgCss": "linear-gradient(180deg, #e3ebf3 0%, #cfdcea 100%)",
+    "accent": {
+      "enabled": true,
+      "color": "#2f5f93"
+    },
+    "ltBar": {
+      "css": "rgba(227,235,243,0.96)"
+    },
+    "lt": {
+      "fontFamily": "Playfair Display",
+      "fontSize": 52,
+      "color": "#14253a"
+    }
+  }
+}

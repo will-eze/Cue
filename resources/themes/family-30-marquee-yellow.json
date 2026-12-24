@@ -1,0 +1,33 @@
+{
+  "name": "Marquee Yellow",
+  "category": "song",
+  "sort_order": -371,
+  "style": {
+    "collection": "Families",
+    "family": "Marquee",
+    "version": "Yellow",
+    "fontFamily": "Oswald",
+    "uppercase": true,
+    "color": "#16130a",
+    "fontSize": 124,
+    "autoScale": 135,
+    "lineSpacing": 1.02,
+    "letterSpacing": 0.01,
+    "textShadow": {
+      "enabled": false
+    },
+    "bgCss": "linear-gradient(160deg, #f4c535 0%, #e0a915 100%)",
+    "accent": {
+      "enabled": true,
+      "color": "#16130a"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(22,19,10,0.94) 0%, rgba(22,19,10,0.82) 70%, rgba(22,19,10,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "Oswald",
+      "fontSize": 60,
+      "color": "#ffffff"
+    }
+  }
+}

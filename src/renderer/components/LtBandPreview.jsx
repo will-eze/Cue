@@ -49,7 +49,7 @@ export default function LtBandPreview({ lines = [], title = '', style = null, fo
     whiteSpace: 'nowrap',
     width: '100%',
   };
-  const accent = accentRuleStyle(s.accent);
+  const accent = accentRuleStyle(s.accent, s.align);
   const bgIsVideo = bgPath && /\.(mp4|webm|mov|m4v|avi|mkv)$/i.test(bgPath);
 
   return (

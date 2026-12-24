@@ -1,0 +1,33 @@
+{
+  "name": "Marquee Red",
+  "category": "song",
+  "sort_order": -374,
+  "style": {
+    "collection": "Families",
+    "family": "Marquee",
+    "version": "Red",
+    "fontFamily": "Oswald",
+    "uppercase": true,
+    "color": "#ffffff",
+    "fontSize": 124,
+    "autoScale": 135,
+    "lineSpacing": 1.02,
+    "letterSpacing": 0.01,
+    "textShadow": {
+      "enabled": false
+    },
+    "bgCss": "linear-gradient(160deg, #a81f2d 0%, #7d1420 100%)",
+    "accent": {
+      "enabled": true,
+      "color": "#ffd9a0"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(92,15,24,0.94) 0%, rgba(92,15,24,0.82) 70%, rgba(92,15,24,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "Oswald",
+      "fontSize": 60,
+      "color": "#ffffff"
+    }
+  }
+}

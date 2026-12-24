@@ -1,0 +1,37 @@
+{
+  "name": "Headland Navy",
+  "category": "song",
+  "sort_order": -380,
+  "style": {
+    "collection": "Families",
+    "family": "Headland",
+    "version": "Navy",
+    "fontFamily": "Archivo",
+    "bold": true,
+    "color": "#ffffff",
+    "fontSize": 92,
+    "lineSpacing": 1.06,
+    "align": "left",
+    "textBox": {
+      "x": 6,
+      "y": 8,
+      "w": 76,
+      "h": 84
+    },
+    "textShadow": {
+      "enabled": false
+    },
+    "bgCss": "linear-gradient(90deg, #0b1a33 0%, #13294d 86%, #f2b84b 86%, #f2b84b 100%)",
+    "accent": {
+      "enabled": true,
+      "color": "#f2b84b"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(11,26,51,0.94) 0%, rgba(11,26,51,0.82) 70%, rgba(11,26,51,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "Archivo",
+      "fontSize": 52
+    }
+  }
+}

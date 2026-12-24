@@ -83,8 +83,9 @@ function accentBar() {
   textEl.insertAdjacentElement('afterend', accentEl);
   return accentEl;
 }
-function applyAccent(accent) {
+function applyAccent(accent, align) {
   const el = accentBar();
+  el.style.margin = align === 'left' ? '18px auto 0 0' : align === 'right' ? '18px 0 0 auto' : '18px auto 0'; // the side the words are on
   if (accent && accent.enabled) {
     el.style.background = accent.color || '#e7c98a';
     el.style.display = 'block';
@@ -329,7 +330,7 @@ function renderProgram(payload) {
   textEl.className = '';
   applyStyle(textEl, ltStyle, scale);
   applyLtForm(styleJson && styleJson.lt && styleJson.lt.form, styleJson && styleJson.lt && styleJson.lt.anchor, buildBarBg(ltStyle && ltStyle.ltBar));
-  applyAccent(ltStyle && ltStyle.accent);
+  applyAccent(ltStyle && ltStyle.accent, ltStyle && ltStyle.align);
 
   // Split-verse (compare) view: stack both translations in the band, each with its
   // own attribution. Shrink the base a touch more so two verses fit the lower third.
@@ -374,6 +375,7 @@ function renderProgram(payload) {
   copyright.textContent = copy || '';
   // Scripture attribution ("John 1:1 (KJV)") right-aligned + stylable; song copyright inherits.
   applyCopyrightStyle(copyright, payload.copyrightStyle && typeof payload.copyrightStyle === 'object' ? payload.copyrightStyle : null, payload.copyrightAlign === 'right' ? 'right' : '');
+  if (!payload.copyrightStyle?.color) copyright.style.color = CueTextFit.smallPrint(ltStyle?.color).color; // dark on a light bar
 }
 
 // The lyric band never contains a video, so transitions are always safe here — the

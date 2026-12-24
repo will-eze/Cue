@@ -4,6 +4,7 @@ import { app } from 'electron';
 import { getDb } from './schema.js';
 import { get as getSetting, set as setSetting } from './settings.js';
 import { download as downloadBackground } from './background-library.js';
+import { saveMotion } from './media.js';
 
 // Media themes (Phase 1b Layer 2) carry a `bgRef` (background-library item id) in
 // style_json instead of a bundled background_id — Option A means the media isn't
@@ -12,12 +13,13 @@ import { download as downloadBackground } from './background-library.js';
 // ordinary media-backed theme that applyTo* handles unchanged. Call before apply.
 export async function resolveThemeBackground(themeId) {
   const db = getDb();
-  const theme = db.prepare('SELECT id, style_json, background_id FROM themes WHERE id=?').get(themeId);
+  const theme = db.prepare('SELECT id, name, style_json, background_id FROM themes WHERE id=?').get(themeId);
   if (!theme || theme.background_id) return;
   let style;
   try { style = theme.style_json ? JSON.parse(theme.style_json) : {}; } catch { style = {}; }
-  if (!style.bgRef) return;
-  const asset = await downloadBackground(style.bgRef);
+  if (!style.bgRef && !style.bgMotion) return;
+  // bgMotion: the settings of a motion background (output/motion-bg.js), saved to the media library on first use.
+  const asset = style.bgMotion ? saveMotion({ name: theme.name, settings: style.bgMotion }) : await downloadBackground(style.bgRef);
   db.prepare("UPDATE themes SET background_id=?, updated_at=datetime('now') WHERE id=?").run(asset.id, themeId);
 }
 
@@ -128,7 +130,7 @@ export function seedBundledThemes() {
               .run(styleJson, category, sort, existing.id);
             // A media theme whose bgRef changed must drop its cached download so the
             // new background re-resolves on next apply (resolveThemeBackground).
-            if (t.style.bgRef && existing.background_id != null) {
+            if ((t.style.bgRef || t.style.bgMotion) && existing.background_id != null) {
               db.prepare('UPDATE themes SET background_id=NULL WHERE id=?').run(existing.id);
             }
           }
@@ -141,8 +143,23 @@ export function seedBundledThemes() {
       }
     }
   })();
+  retireThemes(db);
   setSetting('seeded_theme_keys', JSON.stringify([...seeded]));
   setSetting('themes_seeded', true);
+}
+
+// Built-in themes that were dropped (a road marked SLOW, a motorbike crossing the sunset, a duplicate...). Copies of
+// Cue that already have them lose them too, unless a rundown, an item or a default is using one: that one stays,
+// out of the picker, and goes once nothing uses it. Songs keep a look that was applied to them.
+const RETIRED = ['Valley Road', 'Overcast', 'Fallen Leaves', 'Lisbon Dawn', 'Beacon', 'Wild Meadow', 'Autumn Praise', 'Desert Dawn', 'Graphite', 'Still Waters', 'Wonder'];
+function retireThemes(db) {
+  const defaults = ['default_theme_id', 'default_theme_id_song', 'default_theme_id_scripture', 'default_theme_id_slide'].map((k) => Number(getSetting(k)));
+  for (const t of db.prepare(`SELECT id, style_json FROM themes WHERE builtin=1 AND name IN (${RETIRED.map(() => '?').join(',')})`).all(...RETIRED)) {
+    const used = defaults.includes(t.id) || db.prepare('SELECT 1 FROM services WHERE theme_id=? UNION SELECT 1 FROM service_items WHERE theme_override_id=?').get(t.id, t.id);
+    if (!used) { db.prepare('DELETE FROM themes WHERE id=?').run(t.id); continue; }
+    const style = JSON.parse(t.style_json || '{}');
+    if (style.collection) { delete style.collection; db.prepare('UPDATE themes SET style_json=? WHERE id=?').run(JSON.stringify(style), t.id); }
+  }
 }
 
 // First-run onboarding: give a fresh install a real app-default theme so output is

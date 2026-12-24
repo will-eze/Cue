@@ -1,0 +1,42 @@
+{
+  "name": "Church Year Harvest",
+  "category": "song",
+  "sort_order": -358,
+  "style": {
+    "collection": "Families",
+    "family": "Church Year",
+    "version": "Harvest",
+    "fontFamily": "Cormorant Garamond",
+    "color": "#fffaf0",
+    "fontSize": 100,
+    "lineSpacing": 1.1,
+    "textShadow": {
+      "enabled": true,
+      "x": 0,
+      "y": 2,
+      "blur": 20,
+      "color": "rgba(0,0,0,0.6)"
+    },
+    "bgMotion": {
+      "design": "dawn",
+      "colors": [
+        "#1f1608",
+        "#6b4418",
+        "#b07a2a",
+        "#e0b050"
+      ],
+      "darkness": 0.25
+    },
+    "accent": {
+      "enabled": true,
+      "color": "#f0cc7a"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(31,22,8,0.94) 0%, rgba(31,22,8,0.82) 70%, rgba(31,22,8,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "Cormorant Garamond",
+      "fontSize": 62
+    }
+  }
+}

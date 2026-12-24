@@ -315,7 +315,7 @@ function BgSpeedControl({ speed, onChange }) {
 // The designed legibility + grade stack that lifts a flat "font on a wash" into a
 // composed, commercial-looking slide. Edits style.treatment; rendered by
 // components/TreatmentOverlays.jsx (preview) + output/fullscreen.js (output).
-const SCRIM_SHAPES = [['none', 'None'], ['bottom', 'Bottom'], ['radial', 'Center'], ['flat', 'Even'], ['top', 'Top']];
+const SCRIM_SHAPES = [['none', 'None'], ['bottom', 'Bottom'], ['radial', 'Center'], ['flat', 'Even'], ['top', 'Top'], ['left', 'Left'], ['right', 'Right']];
 const KB_MODES = [['none', 'None'], ['zoom', 'Zoom'], ['pan-lr', 'Pan ↔'], ['pan-tb', 'Pan ↕'], ['drift', 'Drift']];
 const GRADE_BLENDS = ['soft-light', 'multiply', 'overlay', 'screen', 'color'];
 
@@ -896,7 +896,7 @@ function ThemeCard({ theme, services, activeServiceId, onEdit, onCustomize, onDu
   const style = { ...DEFAULT_STYLE, ...(normalizeLookStyle(raw) || {}) };
   // A theme carries a background if it has a media asset, an authored CSS gradient,
   // or a media-library reference (bgRef) resolved on apply.
-  const hasBackground = !!theme.background_id || !!style.bgCss || !!(raw && raw.bgRef);
+  const hasBackground = !!theme.background_id || !!style.bgCss || !!(raw && (raw.bgRef || raw.bgMotion));
 
   function showFeedback(msg) {
     setFeedback(msg);

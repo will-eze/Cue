@@ -26,6 +26,8 @@ function scrimBackground(shape, strength) {
   switch (shape) {
     case 'bottom': return `linear-gradient(to top, ${a(1)} 0%, ${a(0.55)} 26%, rgba(0,0,0,0) 60%)`;
     case 'top':    return `linear-gradient(to bottom, ${a(1)} 0%, ${a(0.55)} 26%, rgba(0,0,0,0) 60%)`;
+    case 'left':   return `linear-gradient(to right, ${a(1)} 0%, ${a(0.8)} 38%, rgba(0,0,0,0) 78%)`;
+    case 'right':  return `linear-gradient(to left, ${a(1)} 0%, ${a(0.8)} 38%, rgba(0,0,0,0) 78%)`;
     case 'radial': return `radial-gradient(125% 95% at 50% 62%, rgba(0,0,0,0) 34%, ${a(1)} 100%)`;
     case 'flat':
     default:       return a(1);

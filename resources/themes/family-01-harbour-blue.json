@@ -1,0 +1,43 @@
+{
+  "name": "Harbour Blue",
+  "category": "song",
+  "sort_order": -400,
+  "style": {
+    "collection": "Families",
+    "family": "Harbour",
+    "version": "Blue",
+    "fontFamily": "Lato",
+    "color": "#ffffff",
+    "fontSize": 88,
+    "lineSpacing": 1.16,
+    "textShadow": {
+      "enabled": true,
+      "x": 0,
+      "y": 2,
+      "blur": 18,
+      "color": "rgba(0,0,0,0.55)"
+    },
+    "bgMotion": {
+      "design": "waves",
+      "colors": [
+        "#071a2b",
+        "#0e3a5c",
+        "#1f6f8b",
+        "#4fa3a5"
+      ],
+      "softness": 0.55,
+      "darkness": 0.22
+    },
+    "accent": {
+      "enabled": true,
+      "color": "#6cc3d0"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(7,26,43,0.94) 0%, rgba(7,26,43,0.82) 70%, rgba(7,26,43,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "Lato",
+      "fontSize": 56
+    }
+  }
+}
