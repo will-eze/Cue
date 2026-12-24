@@ -1247,7 +1247,7 @@ export default function LibraryPanel({ folded = false, onFold, activeServiceId, 
       )}
       {songListModal && (
         <SongListImportModal
-          onCancel={() => setSongListModal(false)}
+          onCancel={() => { setSongListModal(false); loadSongs(); }}
           onAddManyToRundown={onAddManyToRundown} />
       )}
       {scrapeModal && (

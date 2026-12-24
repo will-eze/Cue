@@ -23,10 +23,10 @@ import { parseLyricsToSections } from '../import/songs-import.js';
 // client but can short-circuit an obvious bot.
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
 
-function httpGet(url, { json = false, timeout = 20000, agent = UA } = {}) {
+function httpGet(url, { json = false, timeout = 20000 } = {}) {
   return fetch(url, {
     headers: {
-      'User-Agent': agent,
+      'User-Agent': UA,
       'Accept': json ? 'application/json,*/*' : 'text/html,application/xhtml+xml,*/*',
       'Accept-Language': 'en-US,en;q=0.9',
     },
@@ -97,7 +97,7 @@ function metaProp(html, prop) {
 
 // ── LRCLIB (search) ───────────────────────────────────────────────────────────
 
-const plain = (t) => String(t || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const plain = (t) => String(t || '').toLowerCase().replace(/(\d),(?=\d)/g, '$1').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 // "SINACH | WAY MAKER - OFFICIAL VIDEO" by Sinach -> "WAY MAKER": without the artist, or what kind of recording it is.
 const RECORDING = /\b(official|live|lyrics?|video|audio|visuali[sz]er|remaster(ed)?|feat\.?|ft\.?|radio edit)\b/i;
@@ -125,17 +125,24 @@ export function labelSections(text) {
   return order.map((g) => `[${g.label}]\n${g.lines.join('\n')}`).join('\n\n');
 }
 
+// This is a church's app: of two songs with the same name, the one sung to God is the one wanted.
+const WORSHIP = /\b(god|lord|jesus|christ|yahweh|jehovah|yeshua|hallelujah|alleluia|hosanna|sa(?:v|vi)ou?r|messiah|holy|worship|oluwa|olorun|chineke|chukwu)\b/gi;
+
 // Its answer -> what the window lists, best first: the window opens the first one by itself. Many people upload the same song,
 // so each copy is marked on how well it fits what was typed, then on how cleanly it splits, and only the best of each is kept.
 export function pickSongs(rows, query = '') {
   const asked = new Set(plain(query).split(' ').filter(Boolean)), seen = new Set(), out = [];
+  // How many people uploaded a recording says which one is well known.
+  const copy = (r) => `${plain(songTitle(r.trackName, r.artistName))}|${plain(r.artistName)}`, copies = new Map();
+  for (const r of Array.isArray(rows) ? rows : []) if (r) copies.set(copy(r), (copies.get(copy(r)) || 0) + 1);
   const songs = (Array.isArray(rows) ? rows : []).filter((r) => r && !r.instrumental && String(r.plainLyrics || '').split('\n').filter((l) => l.trim()).length >= 4).map((r) => {
     const title = songTitle(r.trackName, r.artistName), has = new Set(plain(`${title} ${r.artistName}`).split(' ')), hit = [...asked].filter((w) => has.has(w)).length;
     const words = /\b(the|you|and)\b/i.test(r.plainLyrics) ? r.plainLyrics.replace(/(?<![\p{L}\p{N}'\u2019-])i(?![\p{L}\p{N}-])/gu, 'I') : r.plainLyrics; // English only: "i" is a word elsewhere
     const text = labelSections(words), sections = new Set(text.split(/\n\n/)), longest = Math.max(...[...sections].map((b) => b.split('\n').length));
+    const same = plain(title.replace(/[([].*?[)\]]/g, '')) === plain(query), worship = Math.min(0.5, 0.17 * new Set((r.plainLyrics.match(WORSHIP) || []).map((w) => w.toLowerCase())).size);
     const fit = asked.size ? hit / asked.size + (0.5 * hit) / has.size : 0;
     const clean = (/\[Chorus\]/.test(text) ? 0.2 : 0) + (longest <= 9 ? 0.15 : 0) + (sections.size >= 2 && sections.size <= 9 ? 0.1 : 0);
-    return { provider: 'text', id: `lrclib-${r.id}`, title, artist: r.artistName || '', text, url: 'lrclib.net', mark: fit + clean - (/\b(remix|karaoke|cover|tribute|instrumental|mashup|medley)\b/i.test(`${r.trackName} ${r.artistName}`) ? 0.6 : 0) };
+    return { provider: 'text', id: `lrclib-${r.id}`, title, artist: r.artistName || '', text, url: 'lrclib.net', same, mark: fit + clean + worship + 0.05 * Math.min(6, copies.get(copy(r)) - 1) - (/\b(remix|karaoke|cover|tribute|instrumental|mashup|medley)\b/i.test(`${r.trackName} ${r.artistName}`) ? 0.6 : 0) };
   });
   for (const { mark, ...song } of songs.sort((a, b) => b.mark - a.mark)) {
     const keys = [`${plain(song.title)}|${plain(song.artist)}`, plain(song.text)];
@@ -367,15 +374,41 @@ export function extractGeneric(html) {
 
 // ── Public API ────────────────────────────────────────────────────────────────
 
-// Search for a song. `query` is "title" or "title artist". Returns candidates, best first.
+// One question at a time: LRCLIB refuses apps that ask too fast, and says how long to wait.
+let queue = Promise.resolve();
+const pause = (ms) => new Promise((r) => { setTimeout(r, ms); });
+function askLrclib(q) {
+  const answer = queue.then(async () => {
+    for (let n = 0; ; n++) {
+      const res = await fetch(`https://lrclib.net/api/search?q=${encodeURIComponent(q)}`, { headers: { 'User-Agent': 'SongFinder/1.0', Accept: 'application/json' }, signal: AbortSignal.timeout(20000) });
+      if (res.ok) return res.json();
+      if (res.status !== 429 || n === 2) throw new Error(`HTTP ${res.status}`);
+      await pause(Math.min(10, Number(res.headers.get('retry-after')) || 2) * 1000);
+    }
+  });
+  queue = answer.catch(() => {}).then(() => pause(300));
+  return answer;
+}
+
+// Search for a song. `query` is "title" or "title artist". Returns candidates, best first. Asked twice, because a title
+// like "Oceans" alone brings back pop songs only.
 export async function searchSongs(query) {
   const q = String(query || '').trim();
   if (!q) return [];
-  let rows;
-  try { rows = await httpGet(`https://lrclib.net/api/search?q=${encodeURIComponent(q)}`, { json: true, agent: 'SongFinder/1.0' }); } catch {
-    throw new Error('Couldn\u2019t reach the lyrics service. Try again later, or use Find on Genius.'); // not "no matches"
-  }
-  return pickSongs(rows, q);
+  const [first, second] = await Promise.allSettled([askLrclib(q), askLrclib(`${q} worship`)]);
+  if (first.status === 'rejected' && second.status === 'rejected') throw new Error('Couldn\u2019t reach the lyrics service. Try again later, or use Find on Genius.'); // not "no matches"
+  const rows = [first, second].flatMap((r) => (Array.isArray(r.value) ? r.value : []));
+  return pickSongs([...new Map(rows.map((r) => [r?.id, r])).values()], q);
+}
+
+// For a pasted set list: the songs found for one title, split and ready to look at. `same` marks the ones with that very title.
+// "Way Maker - Mary": only the title is sent. The name is usually who sings it on Sunday, but if it is the artist, theirs comes first.
+export async function findSongs(line) {
+  const [title, ...rest] = String(line || '').split(/\s+[-\u2013\u2014|]\s+/), by = new Set(plain(rest.join(' ')).split(' ').filter((w) => w.length > 2));
+  const theirs = (s) => plain(s.artist).split(' ').some((w) => by.has(w));
+  const songs = (await searchSongs(title)).sort((a, b) => b.same - a.same || theirs(b) - theirs(a)).slice(0, 6), out = [];
+  for (const { id, same, ...song } of songs) try { out.push({ ...(await fetchLyrics(song)), id, same }); } catch { /* words that don't split */ }
+  return out;
 }
 
 // Fetch + clean + parse one candidate (or a pasted URL) into an editable preview.

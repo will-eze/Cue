@@ -15,8 +15,13 @@ const VIA_LABEL = {
   firstline: 'Matched by a first lyric line',
   lyrics: 'Matched by lyrics',
   fuzzy: 'Matched by a similar title (check spelling)',
+  online: 'Found online, not in your library yet. Read the words, then tick it',
   alias: 'Remembered: you matched this name to this song before',
 };
+
+// A song found online has the lyrics service's id until it is saved, a library song has a number.
+const isOnline = (song) => typeof song?.id === 'string';
+let rowKey = 0;
 
 // Raw matcher rows → modal rows. Confident hits are pre-ticked; a repeat of a song
 // already in the list starts unticked (usually a paste artefact, not a reprise).
@@ -27,6 +32,7 @@ function toRows(raw) {
     if (r.match) seen.add(r.match.id);
     return {
       ...r,
+      key: ++rowKey,
       alternates: r.alternates || [],
       lines: r.lines || [r.input],
       selected: !dup && (r.confidence === 'exact' || r.confidence === 'high'),
@@ -39,6 +45,7 @@ const CONFIDENCE_META = {
   exact: { icon: 'check_circle', cls: 'text-tertiary', label: 'Exact' },
   high:  { icon: 'check_circle', cls: 'text-primary',  label: 'Match' },
   low:   { icon: 'warning',      cls: 'text-yellow-400', label: 'Fuzzy' },
+  online: { icon: 'cloud_download', cls: 'text-primary', label: 'Found online' },
   none:  { icon: 'cancel',       cls: 'text-error',    label: 'Not found' },
 };
 
@@ -50,7 +57,7 @@ function SongOption({ song, current, onPick, onPreview, isPreviewing }) {
       isPreviewing ? 'bg-primary/10' : 'hover:bg-surface-variant'
     }`}>
       <button onClick={() => onPick(song)} className="flex items-center gap-sm min-w-0 flex-1 cursor-pointer text-left">
-        <span className="material-symbols-outlined text-[16px] text-on-surface-variant shrink-0">music_note</span>
+        <span className="material-symbols-outlined text-[16px] text-on-surface-variant shrink-0">{isOnline(song) ? 'cloud_download' : 'music_note'}</span>
         <span className="text-body-md text-on-surface truncate">{song.title}</span>
         {song.author && <span className="text-label-sm font-label-sm text-on-surface-variant truncate">— {song.author}</span>}
         {current && <span className="ml-auto text-label-sm font-label-sm text-on-surface-variant shrink-0">current</span>}
@@ -66,7 +73,7 @@ function SongOption({ song, current, onPick, onPreview, isPreviewing }) {
   );
 }
 
-function ResultRow({ row, index, dupOf, onChange, onPreview, onCreate, onSplit, previewId }) {
+function ResultRow({ row, index, dupOf, onChange, onPreview, onCreate, onSplit, onFindOnline, previewId }) {
   const [open, setOpen] = useState(false);
   const [showLines, setShowLines] = useState(false);
   const [q, setQ] = useState('');
@@ -78,7 +85,7 @@ function ResultRow({ row, index, dupOf, onChange, onPreview, onCreate, onSplit, 
   // original match confidence, so it gets its own "Chosen" badge.
   const overridden = !!row.override;
   const meta = overridden
-    ? { icon: 'check_circle', cls: 'text-tertiary', label: 'Chosen' }
+    ? { icon: isOnline(row.override) ? 'cloud_download' : 'check_circle', cls: 'text-tertiary', label: 'Chosen' }
     : CONFIDENCE_META[row.confidence];
 
   useEffect(() => { if (open) setTimeout(() => searchRef.current?.focus(), 0); }, [open]);
@@ -124,6 +131,10 @@ function ResultRow({ row, index, dupOf, onChange, onPreview, onCreate, onSplit, 
     });
     setOpen(false);
     setQ('');
+  }
+  // Found online: put the words right in the editor, which also saves it to the library.
+  function editOnline() {
+    onCreate({ title: effective.title, parsed: effective, apply: (song) => onChange({ ...row, override: song, selected: true }) });
   }
 
   return (
@@ -176,10 +187,11 @@ function ResultRow({ row, index, dupOf, onChange, onPreview, onCreate, onSplit, 
       {/* Matched song — click to preview */}
       <div className="flex-1 min-w-0 basis-0">
         {effective ? (
+          <div className="flex items-center gap-xs min-w-0">
           <button
             onClick={() => onPreview(effective)}
             title="Preview lyrics"
-            className="flex items-center gap-sm min-w-0 w-full cursor-pointer text-left group/match"
+            className="flex items-center gap-sm min-w-0 flex-1 cursor-pointer text-left group/match"
           >
             <span className={`material-symbols-outlined text-[16px] shrink-0 ${meta.cls}`}>{meta.icon}</span>
             <span className="text-body-md text-on-surface truncate group-hover/match:underline">{effective.title}</span>
@@ -187,10 +199,21 @@ function ResultRow({ row, index, dupOf, onChange, onPreview, onCreate, onSplit, 
               <span className="text-label-sm font-label-sm text-on-surface-variant truncate hidden lg:block">— {effective.author}</span>
             )}
           </button>
+          {isOnline(effective) && (
+            <button onClick={editOnline} title="Edit the words before adding" aria-label="Edit the words before adding" className="btn-icon-sm shrink-0">
+              <span className="material-symbols-outlined text-[16px]">edit</span>
+            </button>
+          )}
+          </div>
+        ) : row.searching ? (
+          <div className="flex items-center gap-sm min-w-0 text-on-surface-variant">
+            <span className="material-symbols-outlined text-[16px] shrink-0 animate-spin" style={{ animationDuration: '1s' }}>progress_activity</span>
+            <span className="text-body-md truncate">Looking online…</span>
+          </div>
         ) : (
           <div className="flex items-center gap-sm min-w-0">
             <span className={`material-symbols-outlined text-[16px] shrink-0 ${meta.cls}`}>{meta.icon}</span>
-            <span className="text-body-md text-on-surface-variant shrink-0">Not in library</span>
+            <span className="text-body-md text-on-surface-variant truncate">{row.searched ? 'Not in library or online' : 'Not in library'}</span>
             <button
               onClick={create}
               title={row.parsed ? 'Create from the pasted lyrics' : 'Create with this title'}
@@ -199,19 +222,22 @@ function ResultRow({ row, index, dupOf, onChange, onPreview, onCreate, onSplit, 
               <span className="material-symbols-outlined text-[16px]">add</span>
               {row.parsed ? 'Create from lyrics' : 'Create song'}
             </button>
+            {row.alternates.some(isOnline) && (
+              <button onClick={() => setOpen(true)} className="btn btn-xs btn-secondary shrink-0">See similar songs</button>
+            )}
           </div>
         )}
       </div>
 
       {/* Confidence badge */}
-      <span title={overridden ? 'Chosen by you' : (VIA_LABEL[row.via] || (row.confidence === 'none' ? 'No library song matched' : ''))} className={`shrink-0 text-label-sm font-label-sm px-sm py-[2px] rounded-full border ${
+      {!(row.searching && !effective) && <span title={overridden ? 'Chosen by you' : (VIA_LABEL[row.via] || (row.confidence === 'none' ? 'No library song matched' : ''))} className={`shrink-0 text-label-sm font-label-sm px-sm py-[2px] rounded-full border ${
         overridden || row.confidence === 'exact' ? 'text-tertiary border-tertiary/40 bg-tertiary/10'
-        : row.confidence === 'high' ? 'text-primary border-primary/40 bg-primary/10'
+        : row.confidence === 'high' || row.confidence === 'online' ? 'text-primary border-primary/40 bg-primary/10'
         : row.confidence === 'low'  ? 'text-yellow-400 border-yellow-400/40 bg-yellow-400/10'
         : 'text-error border-error/40 bg-error/10'
       }`}>
         {meta.label}
-      </span>
+      </span>}
 
       {/* Replace / pick-different toggle (available on every row) */}
       <div className="relative shrink-0">
@@ -276,7 +302,7 @@ function ResultRow({ row, index, dupOf, onChange, onPreview, onCreate, onSplit, 
                     .map((alt) => (
                       <SongOption key={alt.id} song={alt} onPick={pick} onPreview={onPreview} isPreviewing={previewId === alt.id} />
                     ))}
-                  {!effective && row.alternates.length === 0 && (
+                  {!effective && row.alternates.length === 0 && !row.searching && (
                     <div className="px-md py-sm text-label-sm font-label-sm text-on-surface-variant/70">Type to search the library</div>
                   )}
                 </>
@@ -293,6 +319,16 @@ function ResultRow({ row, index, dupOf, onChange, onPreview, onCreate, onSplit, 
                 <span className="text-body-md truncate">Split into {row.lines.length} separate songs</span>
               </button>
             )}
+
+            {/* Typed another title, or the library guess is wrong? Look for the words online. */}
+            <button
+              onClick={() => { onFindOnline(q.trim() || row.input); setQ(''); }}
+              disabled={row.searching}
+              className="shrink-0 border-t border-outline-variant/20 px-md py-sm flex items-center gap-sm text-left hover:bg-surface-variant transition-colors cursor-pointer disabled:opacity-50 text-on-surface"
+            >
+              <span className="material-symbols-outlined text-[18px]">travel_explore</span>
+              <span className="text-body-md truncate">{row.searching ? 'Looking online…' : `Find “${q.trim() || row.input}” online`}</span>
+            </button>
 
             {/* Not in the library? Create it. */}
             <button
@@ -468,6 +504,7 @@ export default function SongListImportModal({ onCancel, onAddManyToRundown }) {
   }, [preview]);
 
   function requestPreview(song) {
+    if (isOnline(song)) previewCache.current.set(song.id, song); // its words came with it
     if (song && song.id) setPreview({ id: song.id, title: song.title, author: song.author });
   }
 
@@ -480,6 +517,35 @@ export default function SongListImportModal({ onCancel, onAddManyToRundown }) {
       prefillArrangement: parsed?.arrangement || null,
       apply,
     });
+  }
+
+  // Look for songs the library doesn't have, one after another. What is found waits for the operator to read and tick it;
+  // nothing is saved before "Add". Only a song with the very same title is offered by itself, the rest go under the search icon.
+  const looking = useRef(0);
+  useEffect(() => () => { looking.current = -1; }, []);
+  async function findOnline(list, term) {
+    const run = looking.current;
+    const patch = (key, change) => setRows((prev) => prev.map((r) => (r.key === key ? { ...r, ...change(r) } : r)));
+    // A library song that only has the pasted words somewhere in its lyrics is a weak guess: the very same title online beats it.
+    const weak = (r) => r.confidence === 'none' || (r.confidence === 'low' && r.via === 'lyrics');
+    const todo = term ? list : list.filter((r) => weak(r) && !r.override && !r.lyrics && r.input.length <= 80);
+    if (!todo.length) return;
+    setError(null);
+    todo.forEach((r) => patch(r.key, () => ({ searching: true })));
+    for (const row of todo) {
+      const res = await window.cue.songs.findOnline(term || row.input).catch(() => ({ ok: false }));
+      if (looking.current !== run) return; // closed, or back to the text
+      if (!res.ok) {
+        setError(res.error || 'Couldn’t reach the lyrics service.');
+        todo.forEach((r) => patch(r.key, () => ({ searching: false })));
+        return;
+      }
+      patch(row.key, (r) => {
+        const best = res.songs.find((s) => s.same), others = [...res.songs, ...[r.match, ...r.alternates].filter((a) => a && !res.songs.some((s) => s.id === a.id))];
+        const offer = best && !r.override && !r.selected && weak(r);
+        return { searching: false, searched: !res.songs.length, alternates: others, ...(offer ? { match: best, confidence: 'online', via: 'online' } : {}) };
+      });
+    }
   }
 
   // Live detection while typing/pasting: the operator sees how the list was split
@@ -519,6 +585,7 @@ export default function SongListImportModal({ onCancel, onAddManyToRundown }) {
       // Auto-preview the first row that has a match so the pane isn't empty.
       const firstMatch = mapped.find((r) => r.match);
       if (firstMatch) requestPreview(firstMatch.match);
+      findOnline(mapped);
     } catch (e) {
       // Surface the failure instead of silently bouncing back to an unchanged screen.
       setError(e?.message || 'Matching failed. Reopen the app if it was just updated.');
@@ -534,20 +601,36 @@ export default function SongListImportModal({ onCancel, onAddManyToRundown }) {
       const parts = await Promise.all(row.lines.map((l) => window.cue.songs.matchTitles(l)));
       const replacement = toRows(parts.flat());
       setRows((prev) => [...prev.slice(0, i), ...replacement, ...prev.slice(i + 1)]);
+      findOnline(replacement);
     } catch (e) {
       setError(e?.message || 'Could not split that entry.');
     }
   }
 
   async function handleAdd() {
-    const ids = rows
-      .filter((r) => r.selected && (r.override ?? r.match))
-      .map((r) => (r.override ?? r.match).id);
-    if (!ids.length) return;
+    if (!selectedCount) return;
     setStep('adding');
+    // Save the ticked online songs first. If one fails, the list comes back with the saved ones already in place.
+    const saved = new Map();
+    const inLibrary = (r) => { const s = r.override ?? r.match; return saved.has(s?.id) ? { ...r, override: saved.get(s.id) } : r; };
+    try {
+      for (const r of rows) {
+        const s = r.override ?? r.match;
+        if (!r.selected || !isOnline(s) || saved.has(s.id)) continue;
+        const id = await window.cue.songs.create({ title: s.title, author: s.author || null, sections: s.sections, arrangement: s.arrangement });
+        saved.set(s.id, { id, title: s.title, author: s.author });
+      }
+    } catch (e) {
+      setRows((prev) => prev.map(inLibrary));
+      setError(e?.message || 'Could not save a song.');
+      setStep('results');
+      return;
+    }
+    const done = rows.map(inLibrary);
+    const ids = done.filter((r) => r.selected && (r.override ?? r.match)).map((r) => (r.override ?? r.match).id);
     // Remember the operator's judgement: a pasted name they corrected (or a
     // check-this guess they ticked) is matched straight away next time.
-    const pairs = rows
+    const pairs = done
       .filter((r) => r.selected && !r.lyrics && (r.override ?? r.match)
         && (r.override || r.confidence === 'low' || r.via === 'fuzzy'))
       .map((r) => ({ alias: r.input, songId: (r.override ?? r.match).id }));
@@ -561,6 +644,7 @@ export default function SongListImportModal({ onCancel, onAddManyToRundown }) {
 
   const selectedCount = rows.filter((r) => r.selected && (r.override ?? r.match)).length;
   const notFoundCount = rows.filter((r) => r.confidence === 'none' && !r.override).length;
+  const onlineCount = rows.filter((r) => isOnline(r.override ?? r.match)).length;
   const checkCount = rows.filter((r) => r.confidence === 'low' && !r.override).length;
   const totalCount = rows.length;
   // Duplicate detection follows overrides: "Repeat of #N" for a song already above.
@@ -601,7 +685,7 @@ export default function SongListImportModal({ onCancel, onAddManyToRundown }) {
                     ? 'Matching…'
                     : step === 'adding'
                       ? `Adding ${selectedCount} to rundown…`
-                      : `${totalCount} song${totalCount === 1 ? '' : 's'} found · ${selectedCount} selected${checkCount ? ` · ${checkCount} to check` : ''}${notFoundCount ? ` · ${notFoundCount} not in library` : ''}`
+                      : `${totalCount} song${totalCount === 1 ? '' : 's'} found · ${selectedCount} selected${checkCount ? ` · ${checkCount} to check` : ''}${onlineCount ? ` · ${onlineCount} found online, read before adding` : ''}${notFoundCount ? ` · ${notFoundCount} not in library` : ''}`
                 }
               </p>
             </div>
@@ -666,8 +750,9 @@ export default function SongListImportModal({ onCancel, onAddManyToRundown }) {
                 )}
                 {rows.map((row, i) => (
                   <ResultRow
-                    key={i}
+                    key={row.key}
                     index={i}
+                    onFindOnline={(term) => findOnline([row], term)}
                     dupOf={dupOf[i]}
                     onSplit={() => splitRow(i)}
                     row={row}
@@ -697,18 +782,19 @@ export default function SongListImportModal({ onCancel, onAddManyToRundown }) {
 
         {/* Footer */}
         <div className="px-lg py-md border-t border-outline-variant/20 bg-surface-container-high rounded-b-xl flex-shrink-0 flex items-center justify-between gap-sm">
-          <div className="flex items-center gap-sm">
+          <div className="flex items-center gap-sm min-w-0">
             {step === 'results' && (
               <button
-                onClick={() => { setStep('input'); setRows([]); setPreview(null); }}
+                onClick={() => { looking.current++; setStep('input'); setRows([]); setPreview(null); setError(null); }}
                 className="btn btn-xs btn-ghost"
               >
                 <span className="material-symbols-outlined text-[14px]">arrow_back</span>
                 Edit
               </button>
             )}
+            {step === 'results' && error && <p className="text-label-sm text-error truncate">{error}</p>}
           </div>
-          <div className="flex items-center gap-sm">
+          <div className="flex items-center gap-sm shrink-0">
             <button
               onClick={onCancel}
               disabled={step === 'matching' || step === 'adding'}

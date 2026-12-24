@@ -73,9 +73,11 @@ src/
 │   │
 │   ├── songs/
 │   │   ├── song-scrape.js    Online Song Finder — search LRCLIB (free, open to apps, no key), or fetch any
-│   │   │                     pasted lyrics URL (hymnary / worship sites / generic). Genius refuses apps: never automate past its check. ALL network runs in
+│   │   │                     pasted lyrics URL (hymnary / worship sites / generic). Genius refuses apps: never automate past its check.
+│   │   │                     askLrclib asks one question at a time and obeys `retry-after`: LRCLIB refuses bursts of about 20. findSongs(line) serves
+│   │   │                     Paste Song List. ALL network runs in
 │   │   │                     main (Node `fetch`) to avoid CSP/CORS issues. searchSongs(query) → candidates
-│   │   │                     with their words, best first (pickSongs: fit to the query, one copy per song; labelSections: works out
+│   │   │                     with their words, best first (pickSongs: fit to the query, worship songs and much-uploaded recordings first, one copy per song; labelSections: works out
 │   │   │                     verse / chorus / bridge from what repeats); fetchLyrics(candidate) → text or page scrape +
 │   │   │                     extraction → shared/lyrics-parse.js → preview-ready
 │   │   │                     sections. Errors surfaced as {ok:false,error} envelopes, never IPC rejections.

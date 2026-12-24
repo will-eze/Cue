@@ -398,6 +398,8 @@ Since the afternoon of 24 December 2026 Genius answers every search with an "are
 it. LRCLIB (lrclib.net) is open to apps, needs no key, and found all four songs tried (Amazing Grace, Way Maker, Goodness of God, Oceans).
 Built in v37.7.2: the best match opens by itself, with verse, chorus and bridge worked out from what repeats. 24 worship songs tried, 24 found with a
 chorus. "Find on Genius" stays as a fallback for a song LRCLIB lacks.
+Paste Song List since v37.8.0: a song the library lacks is found online by its title, waits unticked, and is saved only on Add. 32 titles tried without an
+artist, 32 gave a song of that name (mostly the worship one: titles like Oceans or Holy Spirit also need the second search with "worship").
 
 ---
 

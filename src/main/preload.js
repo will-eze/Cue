@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld('cue', {
     listAliases: (songId) => ipcRenderer.invoke('songs:listAliases', songId),
     forgetAlias: (songId, alias) => ipcRenderer.invoke('songs:forgetAlias', songId, alias),
     scrapeSearch: (query) => ipcRenderer.invoke('songScrape:search', query),
+    findOnline: (title) => ipcRenderer.invoke('songScrape:find', title),
     scrapeFetch: (candidate) => ipcRenderer.invoke('songScrape:fetch', candidate),
     applyStyleToSong: (songId, styleJson) => ipcRenderer.invoke('songs:applyStyleToSong', songId, styleJson),
     // CCLI usage reporting

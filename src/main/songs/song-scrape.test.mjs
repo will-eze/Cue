@@ -1,7 +1,7 @@
 // Unit tests for the lyric scraper's offline pieces (HTML extraction, cleaning,
 // section parsing of a re-parsed edit). No network.
 //   node --experimental-detect-module src/main/songs/song-scrape.test.mjs
-import { extractGeniusLyrics, extractGeneric, cleanLyrics, fetchLyrics, searchSongs, pickSongs, labelSections } from './song-scrape.js';
+import { extractGeniusLyrics, extractGeneric, cleanLyrics, fetchLyrics, searchSongs, findSongs, pickSongs, labelSections } from './song-scrape.js';
 
 let pass = 0, fail = 0;
 const ok = (label, cond) => { if (cond) pass++; else { fail++; console.error(`âœ— ${label}`); } };
@@ -58,7 +58,18 @@ const ok = (label, cond) => { if (cond) pass++; else { fail++; console.error(`âœ
   const real = globalThis.fetch;
   globalThis.fetch = async () => new Response('no', { status: 403 });
   const said = await searchSongs('Amazing Grace').then((r) => JSON.stringify(r), (e) => e.message);
+  const words = 'Spirit lead me\nwhere my trust\n\nwithout borders\nLord my Saviour', asked = []; let refused = 0;
+  globalThis.fetch = async (url) => {
+    if (!refused++) return new Response('slow down', { status: 429, headers: { 'retry-after': '0.01' } });
+    asked.push(new URL(url).searchParams.get('q'));
+    return Response.json([{ id: 1, trackName: 'Oceans', artistName: 'Pop Band', plainLyrics: 'salt and sand\nin my hair\n\nsummer sun\nwarm air' }, { id: 2, trackName: 'Oceans (Where Feet May Fail)', artistName: 'Hillsong United', plainLyrics: words }, { id: 3, trackName: 'Oceans Will Part', artistName: 'Hillsong', plainLyrics: `${words}\nGod Jesus` }]);
+  };
+  const found = await findSongs('oceans');
+  const named = await findSongs('Oceans - Pop Mary');
   globalThis.fetch = real;
+  ok('a singer after the title is not sent; an artist there comes first', asked.splice(2).join() === 'Oceans,Oceans worship' && named[0].author === 'Pop Band');
+  ok('waits when told to, then asks for the worship version too', asked.join() === 'oceans,oceans worship');
+  ok('the worship song of that name comes first, near names are marked', found[0].id === 'lrclib-2' && found[0].same && found[0].sections.length === 2 && found.find((s) => s.id === 'lrclib-3').same === false);
   ok('a refused search says so, never "no matches"', /reach the lyrics service/.test(said));
 }
 

@@ -3,7 +3,7 @@ import { app, ipcMain } from 'electron';
 import { readLines } from '../import/read-lines.js';
 import * as songs from '../db/songs.js';
 import { parseSongFiles } from '../import/songs-import.js';
-import { searchSongs, fetchLyrics } from '../songs/song-scrape.js';
+import { searchSongs, findSongs, fetchLyrics } from '../songs/song-scrape.js';
 
 const h = (fn) => async (e, ...args) => {
   try { return await fn(e, ...args); } catch (err) { throw new Error(err.message); }
@@ -17,6 +17,10 @@ export function registerSongsIpc() {
   // modal instead of rejecting the IPC.
   ipcMain.handle('songScrape:search', async (_e, query) => {
     try { return { ok: true, results: await searchSongs(query) }; }
+    catch (err) { return { ok: false, error: err.message }; }
+  });
+  ipcMain.handle('songScrape:find', async (_e, title) => {
+    try { return { ok: true, songs: await findSongs(title) }; }
     catch (err) { return { ok: false, error: err.message }; }
   });
   ipcMain.handle('songScrape:fetch', async (_e, candidate) => {
