@@ -446,7 +446,7 @@ async function boot() {
   protocol.handle('cue-thumb', async (request) => {
     const { pathname } = new URL(request.url);
     let srcPath = decodeURIComponent(pathname);
-    if (process.platform === 'win32' && /^\/[A-Za-z]:\//.test(srcPath)) srcPath = srcPath.slice(1);
+    if (process.platform === 'win32' && /^\/[A-Za-z]:\//.test(srcPath)) srcPath = path.normalize(srcPath.slice(1)); // the Windows thumbnail service refuses forward slashes
     if (!isUnderUserData(srcPath)) {
       console.error('[cue-thumb] Blocked out-of-bounds path:', srcPath);
       return new Response('Forbidden', { status: 403 });

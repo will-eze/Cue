@@ -80,11 +80,29 @@ With a motion background live, MB. The steps follow on from each other, so later
 | Opening the motion chooser, longest freeze | 300 ms | 19 ms |
 | Opening the Themes tab the first time, longest freeze | 533 ms | 50 to 84 ms |
 
+## Windows on v37.11.2 (25 December, `lag-check.mjs`)
+
+Windows never made small pictures for photos: its thumbnail service refuses a path with forward slashes, so every grid loaded the originals
+(one 12000x8000 photo in a 151 pixel tile). Fixed in v37.11.2.
+
+| What | v37.11.0 | v37.11.2 |
+|---|---|---|
+| Just opened | 812 | 381 |
+| Song live over a motion background | 654 | 433 |
+| Themes scrolled through | 954 | 493 |
+| Motion editor open | 1179 | 703 |
+| Longest freeze opening Media | 618 ms | 17 ms |
+
+- **Motion backgrounds on the i5-1335U's Iris Xe:** full HD on one screen, even the dearest. On two screens the light ones stay full HD and the
+  detailed ones drop to 1574 wide (1286 before v37.11.2, which steps down more gently). Always 30 frames a second.
+- **First opening after an install still freezes:** the motion chooser about 1 s, Themes about 0.6 s, while the chip prepares its drawing
+  programs. With those saved there is no freeze.
+
 ## Not fixed
 
 | What | How much | Why | Options |
 |---|---|---|---|
-| Windows, just opened | 600 to 700, against 185 on the Mac | About 340 is the graphics process, 150 the main process starting up, gone once in use. A trace accounts for only about 200 of the 340, mostly pictures and drawing buffers of 40 MB or so each. The rest is probably Intel's driver | Smaller pictures in the operator might save some. Not tried |
+| Windows, just opened | 381 since v37.11.2, was 600 to 800. 185 on the Mac | About 340 is the graphics process, 150 the main process starting up, gone once in use. A trace accounts for only about 200 of the 340, mostly pictures and drawing buffers of 40 MB or so each. The rest is probably Intel's driver | Smaller pictures in the operator did save most of it (above) |
 | A decoder per screen | About 190 a screen at 1080p, 460 at 4K | Each window plays its own video | Motion backgrounds don't need one. 4K clips now play as full HD copies |
 | Speech models while detection is on | About 520 | The larger model is used on every Apple Silicon Mac | Lighter mode picks the smaller one (78% against 90% on 60 recordings). Saving not measured |
 

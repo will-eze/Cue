@@ -295,7 +295,7 @@ precision highp float; uniform sampler2D u_tex; uniform vec2 u_resolution; out v
       late = late < 0 ? late + 1 : Math.max(0, late + (gl.getSyncParameter(fence, gl.SYNC_STATUS) === gl.SIGNALED ? -1 : 1));
       gl.deleteSync(fence); fence = null;
       const least = 960 / Math.max(960, ...[...shown].map((m) => m.full()));
-      if (late > 40 && detail > least) { late = 0; if (detail === 1) drops++; detail = Math.max(least, detail * (detail === 1 ? 0.67 : 0.75)); console.warn(`[cue-motion] drawing at ${detail.toFixed(2)} size to keep up`); for (const m of shown) m.fit(); }
+      if (late > 40 && detail > least) { late = 0; if (detail === 1) drops++; detail = Math.max(least, detail * 0.82); console.warn(`[cue-motion] drawing at ${detail.toFixed(2)} size to keep up`); for (const m of shown) m.fit(); }
     }
     for (const m of shown) m.draw(now);
     if (gl && !gl.isContextLost()) { fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); }
