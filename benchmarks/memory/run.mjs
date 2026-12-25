@@ -11,6 +11,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { situations } from './situations.mjs';
 
+process.noAsar = true; // run by Cue's own exe (Windows), app.asar must copy as a file, not open as a folder
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../..');
 const MAC = process.platform === 'darwin';

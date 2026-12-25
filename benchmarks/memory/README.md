@@ -44,3 +44,11 @@ build repacked with the Windows versions of better-sqlite3, @grandi/win32-x64, o
 `repo\benchmarks\memory`, the test media, and the files in `windows\`. Cue's own exe runs the scripts as Node. Over SSH, start it through a
 scheduled task (`setup-task.ps1`), because programs started over SSH don't get the desktop.
 
+**Testing a release** (from the downloaded installers, on both machines): copy `Cue.app` out of the dmg, and unpack the Windows Setup with
+`7z x` instead of running it, because running it replaces the installed Cue. Then:
+
+- `node release-check.mjs <Cue.app or unpacked folder> <work folder> <test library>`: the untouched app on a new library, then upgrading one
+  from 36.0.0. Songs, rundowns and media must all still be there.
+- `CUE_APP=<that app> node run.mjs setup`, then every check above.
+- To run checks side by side, give each its own `CUE_BENCH` folder and `CUE_PORT` (9421, 9431), for `setup` too. Run `lag`, `go`, `copy` and
+  `motion-size` alone.
