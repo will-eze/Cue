@@ -25,8 +25,8 @@ contextBridge.exposeInMainWorld('cue', {
     rememberAliases: (pairs) => ipcRenderer.invoke('songs:rememberAliases', pairs),
     listAliases: (songId) => ipcRenderer.invoke('songs:listAliases', songId),
     forgetAlias: (songId, alias) => ipcRenderer.invoke('songs:forgetAlias', songId, alias),
-    scrapeSearch: (query) => ipcRenderer.invoke('songScrape:search', query),
-    findOnline: (title) => ipcRenderer.invoke('songScrape:find', title),
+    scrapeSearch: (query, how) => ipcRenderer.invoke('songScrape:search', query, how),
+    findOnline: (title, how) => ipcRenderer.invoke('songScrape:find', title, how),
     scrapeFetch: (candidate) => ipcRenderer.invoke('songScrape:fetch', candidate),
     applyStyleToSong: (songId, styleJson) => ipcRenderer.invoke('songs:applyStyleToSong', songId, styleJson),
     // CCLI usage reporting
@@ -368,6 +368,7 @@ contextBridge.exposeInMainWorld('cue', {
       'packages:progress',
       'stream:status', 'output:stream-preview', 'output:stream-levels',
       'liveinput:preview', 'liveinput:status', 'liveinput:enabled',
+      'songScrape:part',
     ];
     if (!allowed.includes(channel)) return () => {};
     const wrapper = (_event, ...args) => callback(...args);

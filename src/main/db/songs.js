@@ -6,6 +6,7 @@ import { get as getSetting, set as setSetting } from './settings.js';
 import { parseGhsItems } from '../import/songs-import.js';
 import { cleanSectionText, singerNamesIn } from '../../shared/lyrics-parse.js';
 import { words as _words, distinctive as _distinctive, ftsQuery as _ftsQuery, rankByOverlap, readSetList as readList, buildIndex, firstLyricLine, aliasKey, titleKeys } from '../../shared/setlist-match.js';
+import { markSongs } from '../../shared/song-same.js';
 
 // Natural title order: "GHS 2" before "GHS 10", "10,000 Reasons" after "9…".
 const _titleCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
@@ -165,9 +166,18 @@ export function importSongs(parsedSongs = []) {
     tagCache.set(name, id);
     return id;
   };
+  const replaced = []; // the songs as they were, so the change can be undone
   const ids = db.transaction(() => {
     const out = [];
     for (const song of parsedSongs) {
+      // "Use the new words": the library song keeps its name, background, tags and place in every rundown.
+      const old = song.replaceId ? getById(song.replaceId) : null;
+      if (old) {
+        update(old.id, { title: old.title, author: song.author || old.author, copyright: song.copyright || old.copyright, sections: song.sections, arrangement: song.arrangement ?? null });
+        replaced.push({ id: old.id, title: old.title, author: old.author, copyright: old.copyright, arrangement: old.arrangement_json ? JSON.parse(old.arrangement_json) : null,
+          sections: old.sections.map((s) => ({ type: s.type, content: s.content, style_json: s.style_json })) });
+        continue;
+      }
       const { lastInsertRowid } = db.prepare(
         'INSERT INTO songs (title, author, copyright, default_background_id, arrangement_json) VALUES (?, ?, ?, ?, ?)'
       ).run(song.title || 'Untitled', song.author || null, song.copyright || null, null,
@@ -184,7 +194,14 @@ export function importSongs(parsedSongs = []) {
     }
     return out;
   })();
-  return { count: ids.length, ids };
+  return { count: ids.length, ids, replaced };
+}
+
+// Mark songs about to be added: 'new', 'same' (already in the library) or 'different' (one of that name, with other words).
+export function markExisting(rows) {
+  const db = getDb(), words = db.prepare('SELECT content FROM song_sections WHERE song_id = ? ORDER BY order_index');
+  const library = db.prepare('SELECT s.id, s.title, (SELECT content FROM song_sections WHERE song_id = s.id ORDER BY order_index LIMIT 1) AS first FROM songs s').all();
+  return markSongs(rows, library, (id) => words.all(id).map((x) => x.content).join('\n'));
 }
 
 // Lowercased set of existing song titles — lets the importer flag duplicates.

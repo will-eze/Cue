@@ -2,20 +2,51 @@ import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useModalGuard } from '../utils/modalGuard';
 import { useFocusTrap } from '../utils/useFocusTrap';
+import { previewSections } from '../utils/songPreview';
 
-// Preview / confirm step for song import. `preview` is the parseSongFiles result
-// (one entry per file). The operator can deselect songs and edit titles before
-// committing. Failed files are shown but cannot be selected.
+const CHOICES = [['mine', 'Keep mine'], ['new', 'Use the new one'], ['both', 'Keep both']];
+const ORDER = { different: 0, new: 1, same: 3 }; // what needs a decision first, what you already have last
+
+// Both versions side by side. A line only one of them has is marked.
+function Compare({ row }) {
+  const [mine, setMine] = useState(null);
+  useEffect(() => { let on = true; window.cue.songs.get(row.have.id).then((s) => { if (on) setMine(s?.sections || []); }); return () => { on = false; }; }, [row.have.id]);
+  if (!mine) return null;
+  const plain = (l) => l.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+  const lines = (sections) => new Set(sections.flatMap((s) => s.content.split('\n')).map(plain));
+  const sides = [['Yours', mine, lines(row.sections)], ['New', row.sections, lines(mine)]];
+  return (
+    <div className="grid grid-cols-2 gap-md mt-sm max-h-72 overflow-y-auto custom-scrollbar select-text">
+      {sides.map(([name, sections, other]) => (
+        <div key={name} className="min-w-0">
+          <p className="text-label-sm font-semibold text-on-surface mb-xs">{name}</p>
+          {previewSections(sections).map((s) => (
+            <div key={s.key} className="mb-sm">
+              <p className="text-label-sm text-on-surface-variant">{s.label}</p>
+              {s.text.split('\n').map((l, i) => <p key={i} className={`text-body-md break-words min-h-[1em] ${l.trim() && !other.has(plain(l)) ? 'text-on-surface bg-primary/20' : 'text-on-surface-variant'}`}>{l}</p>)}
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// Preview / confirm step for song import. `preview` is one row per song (parseSongFiles, then
+// markExisting): new songs come ticked, ones the library has don't, and one of the same name with
+// other words asks which to keep. Failed files are shown but cannot be selected.
 export default function SongImportModal({ preview, onCancel, onImported }) {
   useModalGuard();
   const rows = React.useMemo(
-    () => (preview || []).map((p, i) => ({ ...p, _id: i, title: p.title || 'Untitled' })),
+    () => (preview || []).map((p, i) => ({ ...p, _id: i, title: p.title || 'Untitled' }))
+      .sort((a, b) => (a.ok ? ORDER[a.state] ?? 1 : 2) - (b.ok ? ORDER[b.state] ?? 1 : 2)),
     [preview]
   );
   // Selection in state (per-click); titles uncontrolled in a ref so editing a name
   // in a large import (EasyWorship can be 1000s of songs) doesn't re-render every row.
-  // Duplicates (already in the library) start unselected.
-  const [selected, setSelected] = useState(() => new Set(rows.filter((r) => r.ok && !r.existing).map((r) => r._id)));
+  const [selected, setSelected] = useState(() => new Set(rows.filter((r) => r.ok && r.state === 'new').map((r) => r._id)));
+  const [choice, setChoice] = useState({}); // id -> 'new' | 'both'; nothing said keeps yours
+  const [open, setOpen] = useState(null);   // the row being compared
   const titlesRef = useRef(Object.fromEntries(rows.map((r) => [r._id, r.title])));
   const panelRef = useRef(null);
   useFocusTrap(panelRef);
@@ -27,32 +58,34 @@ export default function SongImportModal({ preview, onCancel, onImported }) {
     return () => document.removeEventListener('keydown', handleKey);
   }, [onCancel, committing]);
 
-  const okRows      = rows.filter((r) => r.ok);
-  const failedCount = rows.length - okRows.length;
-  const selCount    = okRows.reduce((n, r) => n + (selected.has(r._id) ? 1 : 0), 0);
-  const allSelected = okRows.length > 0 && selCount === okRows.length;
+  const count = (state) => rows.filter((r) => r.ok && r.state === state).length;
+  const counts = [[count('new'), 'new'], [count('different'), 'with different words'], [count('same'), 'you already have'], [rows.filter((r) => !r.ok).length, 'failed']]
+    .filter(([n]) => n).map(([n, what]) => `${n} ${what}`).join(' · ');
+  const fresh = rows.filter((r) => r.ok && r.state === 'new');
+  const chosen = rows.filter((r) => r.ok && (r.state === 'different' ? choice[r._id] && choice[r._id] !== 'mine' : selected.has(r._id)));
+  const picked = new Set(chosen);
+  const allSelected = fresh.length > 0 && fresh.every((r) => selected.has(r._id));
 
   function toggle(id) {
     setSelected((prev) => { const next = new Set(prev); next.has(id) ? next.delete(id) : next.add(id); return next; });
   }
   function toggleAll() {
-    setSelected(allSelected ? new Set() : new Set(okRows.map((r) => r._id)));
+    setSelected((prev) => { const next = new Set(prev); fresh.forEach((r) => (allSelected ? next.delete(r._id) : next.add(r._id))); return next; });
   }
 
   async function handleImport() {
-    if (selCount === 0) return;
+    if (!chosen.length) return;
     setCommitting(true);
     try {
-      const payload = okRows.filter((r) => selected.has(r._id)).map((r) => ({
+      onImported(await window.cue.songs.importCommit(chosen.map((r) => ({
         title: (titlesRef.current[r._id] ?? r.title).trim() || 'Untitled',
         author: r.author,
         copyright: r.copyright,
         sections: r.sections,
         arrangement: r.arrangement,
         tags: r.tags,
-      }));
-      const result = await window.cue.songs.importCommit(payload);
-      onImported(result.count);
+        ...(choice[r._id] === 'new' ? { replaceId: r.have.id } : {}),
+      }))));
     } finally {
       setCommitting(false);
     }
@@ -65,7 +98,7 @@ export default function SongImportModal({ preview, onCancel, onImported }) {
         role="dialog"
         aria-modal="true"
         aria-label="Import songs"
-        className="bg-surface-container-low border border-outline-variant/30 rounded-xl w-full max-w-2xl max-h-[82vh] flex flex-col shadow-2xl ring-1 ring-white/5"
+        className="bg-surface-container-low border border-outline-variant/30 rounded-xl w-full max-w-3xl max-h-[82vh] flex flex-col shadow-2xl ring-1 ring-white/5"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -74,24 +107,20 @@ export default function SongImportModal({ preview, onCancel, onImported }) {
             <span className="material-symbols-outlined text-primary">library_add</span>
             <div className="min-w-0">
               <h2 className="text-headline-md font-bold text-on-surface tracking-tight">Import Songs</h2>
-              <p className="text-label-sm font-label-sm text-on-surface-variant">
-                {okRows.length} parsed{failedCount ? ` · ${failedCount} failed` : ''}
-              </p>
+              <p className="text-label-sm font-label-sm text-on-surface-variant">{counts}</p>
             </div>
           </div>
-          <button onClick={onCancel} disabled={committing} className="btn-icon">
+          <button onClick={onCancel} disabled={committing} title="Close" aria-label="Close" className="btn-icon">
             <span className="material-symbols-outlined text-[18px]">close</span>
           </button>
         </div>
 
         {/* Select-all bar */}
-        {okRows.length > 0 && (
+        {fresh.length > 0 && (
           <div className="px-lg py-xs border-b border-outline-variant/20 flex items-center gap-sm flex-shrink-0">
             <label className="flex items-center gap-sm cursor-pointer select-none">
               <input type="checkbox" checked={allSelected} onChange={toggleAll} className="accent-primary w-4 h-4 cursor-pointer" />
-              <span className="text-label-sm font-label-sm text-on-surface-variant">
-                Select all · {selCount}/{okRows.length}
-              </span>
+              <span className="text-label-sm font-label-sm text-on-surface-variant">All new songs</span>
             </label>
           </div>
         )}
@@ -104,55 +133,64 @@ export default function SongImportModal({ preview, onCancel, onImported }) {
             </div>
           )}
 
-          {rows.map((r) => (
-            <div
-              key={r._id}
-              className={`flex items-center gap-md px-md py-sm rounded-lg border transition-colors ${
-                r.ok
-                  ? selected.has(r._id)
-                    ? 'border-primary/40 bg-primary/5'
-                    : 'border-outline-variant/30 bg-surface-container'
-                  : 'border-error/40 bg-error-container/10'
-              }`}
-            >
-              {r.ok ? (
-                <input type="checkbox" checked={selected.has(r._id)} onChange={() => toggle(r._id)} className="accent-primary w-4 h-4 cursor-pointer flex-shrink-0" />
-              ) : (
-                <span className="material-symbols-outlined text-error text-[18px] flex-shrink-0">error</span>
-              )}
+          {rows.map((r) => {
+            const differs = r.ok && r.state === 'different', on = picked.has(r);
+            return (
+              <div
+                key={r._id}
+                data-import={r.ok ? r.state : 'failed'}
+                className={`px-md py-sm rounded-lg border transition-colors ${
+                  r.ok
+                    ? on
+                      ? 'border-primary/40 bg-primary/5'
+                      : 'border-outline-variant/30 bg-surface-container'
+                    : 'border-error/40 bg-error-container/10'
+                }`}
+              >
+                <div className="flex items-center gap-md">
+                  {!r.ok ? (
+                    <span className="material-symbols-outlined text-error text-[18px] flex-shrink-0">error</span>
+                  ) : !differs && (
+                    <input type="checkbox" aria-label={`Import ${r.title}`} checked={selected.has(r._id)} onChange={() => toggle(r._id)} className="accent-primary w-4 h-4 cursor-pointer flex-shrink-0" />
+                  )}
 
-              <div className="flex-1 min-w-0">
-                {r.ok ? (
-                  <input
-                    defaultValue={r.title}
-                    onChange={(e) => { titlesRef.current[r._id] = e.target.value; }}
-                    className="w-full bg-transparent text-body-md text-on-surface font-medium focus:outline-none focus:bg-surface-container-lowest rounded px-xs -mx-xs"
-                  />
-                ) : (
-                  <span className="text-body-md text-on-surface font-medium truncate block">{r.title}</span>
-                )}
-                <div className="flex items-center gap-sm mt-[2px] text-label-sm font-label-sm text-on-surface-variant">
-                  <span className="truncate max-w-[160px] text-outline">{r.file}</span>
-                  {r.ok ? (
-                    <>
-                      <span>·</span>
-                      <span>{r.sections.length} section{r.sections.length === 1 ? '' : 's'}</span>
-                      {r.author && (<><span>·</span><span className="truncate max-w-[140px] normal-case tracking-normal">{r.author}</span></>)}
-                      {r.existing && (<><span>·</span><span className="text-tertiary">already imported</span></>)}
-                    </>
-                  ) : (
-                    <span className="text-error normal-case tracking-normal">{r.error}</span>
+                  <div className="flex-1 min-w-0">
+                    {r.ok && choice[r._id] !== 'new' ? (
+                      <input
+                        defaultValue={titlesRef.current[r._id]}
+                        onChange={(e) => { titlesRef.current[r._id] = e.target.value; }}
+                        className="w-full bg-transparent text-body-md text-on-surface font-medium focus:outline-none focus:bg-surface-container-lowest rounded px-xs -mx-xs"
+                      />
+                    ) : (
+                      <span className="text-body-md text-on-surface font-medium truncate block">{r.ok ? r.have.title : r.title}</span>
+                    )}
+                    <div className="flex items-center gap-sm mt-[2px] text-label-sm font-label-sm text-on-surface-variant">
+                      {r.ok ? (
+                        <span className="truncate">
+                          {r.state === 'same' ? <span className="text-tertiary">{!r.have.id ? 'Twice in this import' : r.have.title.trim().toLowerCase() === r.title.trim().toLowerCase() ? 'Already have' : `Already have, as “${r.have.title}”`}</span>
+                            : differs ? <span className="text-yellow-400">Different words</span> : <span className="text-primary">New</span>}
+                          {[r.author, r.format, r.file !== r.format && r.file].filter(Boolean).map((t) => ` · ${t}`).join('')}
+                        </span>
+                      ) : (
+                        <span className="text-error normal-case tracking-normal">{r.file}: {r.error}</span>
+                      )}
+                    </div>
+                  </div>
+
+                  {differs && (
+                    <div className="flex items-center gap-xs shrink-0">
+                      <button className="btn btn-xs btn-ghost" aria-expanded={open === r._id} onClick={() => setOpen(open === r._id ? null : r._id)}>Compare</button>
+                      {CHOICES.map(([id, label]) => (
+                        <button key={id} aria-pressed={(choice[r._id] || 'mine') === id} onClick={() => setChoice((c) => ({ ...c, [r._id]: id }))}
+                          className={`btn btn-xs btn-toggle ${(choice[r._id] || 'mine') === id ? 'is-on' : ''}`}>{label}</button>
+                      ))}
+                    </div>
                   )}
                 </div>
+                {open === r._id && differs && <Compare row={r} />}
               </div>
-
-              {r.ok && (
-                <span className="text-label-sm font-label-sm text-on-surface-variant flex-shrink-0">
-                  {r.format}
-                </span>
-              )}
-            </div>
-          ))}
+            );
+          })}
         </div>
 
         {/* Footer */}
@@ -166,10 +204,10 @@ export default function SongImportModal({ preview, onCancel, onImported }) {
           </button>
           <button
             onClick={handleImport}
-            disabled={committing || selCount === 0}
+            disabled={committing || !chosen.length}
             className="btn btn-go"
           >
-            {committing ? 'Importing…' : `Import ${selCount || ''} Song${selCount === 1 ? '' : 's'}`.trim()}
+            {committing ? 'Importing…' : `Import ${chosen.length || ''} Song${chosen.length === 1 ? '' : 's'}`.trim()}
           </button>
         </div>
       </div>

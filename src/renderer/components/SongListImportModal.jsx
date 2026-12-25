@@ -6,6 +6,7 @@ import { useModalGuard } from '../utils/modalGuard';
 import { useFocusTrap } from '../utils/useFocusTrap';
 import { useLyricsCopy, sectionChipClass } from '../utils/lyricsClipboard';
 import { sectionLabels } from '../utils/sectionLabels';
+import { useCopiedLyrics, COPY_SITES } from '../utils/onlineSongs';
 
 // How a row was matched — shown as the confidence badge's tooltip so the operator
 // can judge a guess ("similar title" deserves a look; "hymn number" doesn't).
@@ -16,6 +17,7 @@ const VIA_LABEL = {
   lyrics: 'Matched by lyrics',
   fuzzy: 'Matched by a similar title (check spelling)',
   online: 'Found online, not in your library yet. Read the words, then tick it',
+  copied: 'The lyrics you copied. They are saved to your library when you add the songs',
   alias: 'Remembered: you matched this name to this song before',
 };
 
@@ -47,6 +49,7 @@ const CONFIDENCE_META = {
   low:   { icon: 'warning',      cls: 'text-yellow-400', label: 'Fuzzy' },
   online: { icon: 'cloud_download', cls: 'text-primary', label: 'Found online' },
   none:  { icon: 'cancel',       cls: 'text-error',    label: 'Not found' },
+  unchecked: { icon: 'cloud_off', cls: 'text-on-surface-variant', label: 'Not checked' },
 };
 
 // A single library song the operator can preview or pick — used both for the
@@ -73,7 +76,7 @@ function SongOption({ song, current, onPick, onPreview, isPreviewing }) {
   );
 }
 
-function ResultRow({ row, index, dupOf, onChange, onPreview, onCreate, onSplit, onFindOnline, previewId }) {
+function ResultRow({ row, index, dupOf, onChange, onPreview, onCreate, onSplit, onFindOnline, onCopyFrom, copyingFrom, previewId }) {
   const [open, setOpen] = useState(false);
   const [showLines, setShowLines] = useState(false);
   const [q, setQ] = useState('');
@@ -86,7 +89,7 @@ function ResultRow({ row, index, dupOf, onChange, onPreview, onCreate, onSplit, 
   const overridden = !!row.override;
   const meta = overridden
     ? { icon: isOnline(row.override) ? 'cloud_download' : 'check_circle', cls: 'text-tertiary', label: 'Chosen' }
-    : CONFIDENCE_META[row.confidence];
+    : CONFIDENCE_META[row.confidence === 'none' && row.unchecked && !row.searched ? 'unchecked' : row.confidence];
 
   useEffect(() => { if (open) setTimeout(() => searchRef.current?.focus(), 0); }, [open]);
 
@@ -211,9 +214,9 @@ function ResultRow({ row, index, dupOf, onChange, onPreview, onCreate, onSplit, 
             <span className="text-body-md truncate">Looking online…</span>
           </div>
         ) : (
-          <div className="flex items-center gap-sm min-w-0">
+          <div className="flex items-center flex-wrap gap-sm min-w-0">
             <span className={`material-symbols-outlined text-[16px] shrink-0 ${meta.cls}`}>{meta.icon}</span>
-            <span className="text-body-md text-on-surface-variant truncate">{row.searched ? 'Not in library or online' : 'Not in library'}</span>
+            <span className="text-body-md text-on-surface-variant">{copyingFrom ? `Copy the lyrics on ${copyingFrom}, then come back here` : row.searched && row.unchecked ? 'Not found, but some sites didn’t answer' : row.searched ? 'Not in library or online' : row.unchecked ? 'Not in library. Not checked online' : 'Not in library'}</span>
             <button
               onClick={create}
               title={row.parsed ? 'Create from the pasted lyrics' : 'Create with this title'}
@@ -225,6 +228,11 @@ function ResultRow({ row, index, dupOf, onChange, onPreview, onCreate, onSplit, 
             {row.alternates.some(isOnline) && (
               <button onClick={() => setOpen(true)} className="btn btn-xs btn-secondary shrink-0">See similar songs</button>
             )}
+            {(row.searched || row.alternates.some(isOnline)) && !row.lyrics && COPY_SITES.map((site) => (
+              <button key={site} onClick={() => onCopyFrom(site)} title={`Look for it on ${site} in your browser`} className="btn btn-xs btn-ghost shrink-0">
+                <span className="material-symbols-outlined text-[14px]">open_in_new</span>{site}
+              </button>
+            ))}
           </div>
         )}
       </div>
@@ -521,32 +529,58 @@ export default function SongListImportModal({ onCancel, onAddManyToRundown }) {
 
   // Look for songs the library doesn't have, one after another. What is found waits for the operator to read and tick it;
   // nothing is saved before "Add". Only a song with the very same title is offered by itself, the rest go under the search icon.
+  const [offline, setOffline] = useState(false); // no site answered: the rest of the list is not checked, which is not the same as not found
   const looking = useRef(0);
   useEffect(() => () => { looking.current = -1; }, []);
-  async function findOnline(list, term) {
+  async function findOnline(list, term, again = false, second = false) {
     const run = looking.current;
     const patch = (key, change) => setRows((prev) => prev.map((r) => (r.key === key ? { ...r, ...change(r) } : r)));
     // A library song that only has the pasted words somewhere in its lyrics is a weak guess: the very same title online beats it.
     const weak = (r) => r.confidence === 'none' || (r.confidence === 'low' && r.via === 'lyrics');
     const todo = term ? list : list.filter((r) => weak(r) && !r.override && !r.lyrics && r.input.length <= 80);
     if (!todo.length) return;
-    setError(null);
-    todo.forEach((r) => patch(r.key, () => ({ searching: true })));
+    setError(null); setOffline(false);
+    todo.forEach((r) => patch(r.key, () => ({ searching: true, searched: false, unchecked: false })));
+    const partial = [];
     for (const row of todo) {
-      const res = await window.cue.songs.findOnline(term || row.input).catch(() => ({ ok: false }));
+      const res = navigator.onLine === false ? { ok: false } : await window.cue.songs.findOnline(term || row.input, { again }).catch(() => ({ ok: false }));
+      again = false; // ask the sites that were down once more, not for every song
       if (looking.current !== run) return; // closed, or back to the text
       if (!res.ok) {
-        setError(res.error || 'Couldn’t reach the lyrics service.');
-        todo.forEach((r) => patch(r.key, () => ({ searching: false })));
+        setOffline(true);
+        const rest = new Set([...partial, ...todo.slice(todo.indexOf(row))].map((r) => r.key)); // what was already found stays
+        setRows((prev) => prev.map((r) => (rest.has(r.key) ? { ...r, searching: false, searched: false, unchecked: true } : r)));
         return;
       }
+      const partly = !res.songs.length && res.missed?.length > 0; // some sites didn't answer: "not found" would be a guess
+      if (partly) partial.push(row);
       patch(row.key, (r) => {
         const best = res.songs.find((s) => s.same), others = [...res.songs, ...[r.match, ...r.alternates].filter((a) => a && !res.songs.some((s) => s.id === a.id))];
         const offer = best && !r.override && !r.selected && weak(r);
-        return { searching: false, searched: !res.songs.length, alternates: others, ...(offer ? { match: best, confidence: 'online', via: 'online' } : {}) };
+        return { searching: false, searched: !res.songs.length, unchecked: partly, alternates: others, ...(offer ? { match: best, confidence: 'online', via: 'online' } : {}) };
       });
     }
+    if (partial.length && !second) await findOnline(partial, term, true, true); // a slow moment is usually over by now
   }
+
+  const checkRest = () => findOnline(rows.filter((r) => r.unchecked), null, true);
+  const recheck = useRef(checkRest);
+  recheck.current = checkRest;
+  useEffect(() => {
+    if (!offline || step !== 'results') return undefined;
+    const back = () => recheck.current();
+    window.addEventListener('online', back);
+    return () => window.removeEventListener('online', back);
+  }, [offline, step]);
+
+  // Lyrics copied on SongSelect or Genius go straight into the row they were looked up for.
+  const [copying, copyFrom, cancelCopy] = useCopiedLyrics(async (words, { title, about: key }) => {
+    const r = await window.cue.songs.scrapeFetch({ provider: 'text', text: words, title });
+    if (!r.ok) { setError(r.error); return; }
+    const song = { id: `copied-${key}-${Date.now()}`, title: r.title, author: r.author, copyright: r.copyright, sections: r.sections, arrangement: r.arrangement };
+    setRows((prev) => prev.map((x) => (x.key === key ? { ...x, override: song, via: 'copied', selected: true } : x)));
+    requestPreview(song);
+  });
 
   // Live detection while typing/pasting: the operator sees how the list was split
   // and what matched BEFORE committing, so a bad split is obvious immediately.
@@ -617,7 +651,7 @@ export default function SongListImportModal({ onCancel, onAddManyToRundown }) {
       for (const r of rows) {
         const s = r.override ?? r.match;
         if (!r.selected || !isOnline(s) || saved.has(s.id)) continue;
-        const id = await window.cue.songs.create({ title: s.title, author: s.author || null, sections: s.sections, arrangement: s.arrangement });
+        const id = await window.cue.songs.create({ title: s.title, author: s.author || null, copyright: s.copyright || null, sections: s.sections, arrangement: s.arrangement });
         saved.set(s.id, { id, title: s.title, author: s.author });
       }
     } catch (e) {
@@ -644,6 +678,7 @@ export default function SongListImportModal({ onCancel, onAddManyToRundown }) {
 
   const selectedCount = rows.filter((r) => r.selected && (r.override ?? r.match)).length;
   const notFoundCount = rows.filter((r) => r.confidence === 'none' && !r.override).length;
+  const uncheckedCount = rows.filter((r) => r.unchecked && !r.searching && !r.override).length;
   const onlineCount = rows.filter((r) => isOnline(r.override ?? r.match)).length;
   const checkCount = rows.filter((r) => r.confidence === 'low' && !r.override).length;
   const totalCount = rows.length;
@@ -752,7 +787,9 @@ export default function SongListImportModal({ onCancel, onAddManyToRundown }) {
                   <ResultRow
                     key={row.key}
                     index={i}
-                    onFindOnline={(term) => findOnline([row], term)}
+                    onFindOnline={(term) => findOnline([row], term, true)}
+                    onCopyFrom={(site) => copyFrom(site, (row.query || row.input).split(/\s+[-–—|]\s+/)[0].trim(), row.key)}
+                    copyingFrom={copying?.about === row.key ? copying.site : null}
                     dupOf={dupOf[i]}
                     onSplit={() => splitRow(i)}
                     row={row}
@@ -785,7 +822,7 @@ export default function SongListImportModal({ onCancel, onAddManyToRundown }) {
           <div className="flex items-center gap-sm min-w-0">
             {step === 'results' && (
               <button
-                onClick={() => { looking.current++; setStep('input'); setRows([]); setPreview(null); setError(null); }}
+                onClick={() => { looking.current++; cancelCopy(); setOffline(false); setStep('input'); setRows([]); setPreview(null); setError(null); }}
                 className="btn btn-xs btn-ghost"
               >
                 <span className="material-symbols-outlined text-[14px]">arrow_back</span>
@@ -793,6 +830,13 @@ export default function SongListImportModal({ onCancel, onAddManyToRundown }) {
               </button>
             )}
             {step === 'results' && error && <p className="text-label-sm text-error truncate">{error}</p>}
+            {step === 'results' && !error && (offline || uncheckedCount > 0) && (
+              <p role="status" className="flex items-center gap-sm min-w-0 text-label-sm text-on-surface-variant">
+                {offline && <span className="material-symbols-outlined text-[16px] shrink-0">cloud_off</span>}
+                <span className="truncate">{offline ? `Can’t search online right now. ${uncheckedCount} not checked` : `Some sites didn’t answer for ${uncheckedCount} ${uncheckedCount === 1 ? 'song' : 'songs'}`}</span>
+                <button onClick={checkRest} className="btn btn-xs btn-secondary shrink-0">Try again</button>
+              </p>
+            )}
           </div>
           <div className="flex items-center gap-sm shrink-0">
             <button

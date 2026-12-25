@@ -11,6 +11,8 @@ import SongImportModal from '../components/SongImportModal';
 import SongListImportModal from '../components/SongListImportModal';
 import SingerNotesCleanupModal from '../components/SingerNotesCleanupModal';
 import SongScrapeModal from '../components/SongScrapeModal';
+import OnlineSongs, { UnderList, ListWithMore, ROW, BAR } from '../components/OnlineSongs';
+import { useOnlineSongs, useCopiedLyrics } from '../utils/onlineSongs';
 import SongEditor from '../components/SongEditor';
 import ContextMenu from '../components/ContextMenu';
 import AnchoredMenu from '../components/AnchoredMenu';
@@ -419,7 +421,8 @@ export default function LibraryPanel({ folded = false, onFold, activeServiceId, 
   const searchInputRef = useRef(null);
   const ghsSearchRef = useRef(null);
   const searchDebounce = useRef(null);
-  const listRef = useRef(null);
+  const scrollRef = useRef(null); // the song list's scrolling box, library and online rows together
+  const jump = useRef(false);     // "Search online" was pressed: go to what it finds
   const importBtnRef = useRef(null);
 
   // Expose a focus function so OperatorView can trigger search focus via keyboard
@@ -518,13 +521,15 @@ export default function LibraryPanel({ folded = false, onFold, activeServiceId, 
     if (tab !== 'songs' || !containerRef.current) return;
     const obs = new ResizeObserver((entries) => {
       const h = entries[0]?.contentRect.height;
-      if (h) setListHeight(Math.max(h - 8, 60));
+      if (h) setListHeight(Math.max(h, 60));
     });
     obs.observe(containerRef.current);
     return () => obs.disconnect();
   }, [tab]);
 
-  function loadSongs() { window.cue.songs.listAll().then(setSongs); }
+  const typed = useRef('');
+  typed.current = searchQuery;
+  function loadSongs() { (typed.current.trim() ? window.cue.songs.search(typed.current) : window.cue.songs.listAll()).then(setSongs); }
   function loadMedia() {
     window.cue.media.list(activeFolderId ?? undefined).then(setMediaAssets);
     window.cue.media.folders.tree().then(setFolderTree);
@@ -541,19 +546,15 @@ export default function LibraryPanel({ folded = false, onFold, activeServiceId, 
   useEffect(() => { handleSearch(searchQuery); }, [searchQuery, handleSearch]);
 
   // Reset highlight whenever the query or active tab changes.
-  useEffect(() => { setHighlightIdx(-1); }, [searchQuery, tab]);
+  useEffect(() => { setHighlightIdx(-1); jump.current = false; if (scrollRef.current) scrollRef.current.scrollTop = 0; }, [searchQuery, tab]);
+
+  // Online results go on under the library's: by themselves when the library found few, or when asked.
+  const [online, searchOnline] = useOnlineSongs(searchQuery, tab === 'songs' && !folded && selectedTagIds.length === 0, songs.length >= 10);
 
   // Clamp highlight after a debounce refresh shrinks the list.
   useEffect(() => {
-    setHighlightIdx((i) => (i <= 0 ? i : Math.min(i, songs.length - 1)));
-  }, [songs]);
-
-  // Scroll the highlighted row into view using react-window's imperative API.
-  useEffect(() => {
-    if (highlightIdx >= 0 && listRef.current) {
-      listRef.current.scrollToItem(highlightIdx, 'smart');
-    }
-  }, [highlightIdx]);
+    setHighlightIdx((i) => (i <= 0 ? i : Math.min(i, songs.length + online.songs.length - 1)));
+  }, [songs, online.songs]);
 
   const filteredSongs = selectedTagIds.length === 0
     ? songs
@@ -573,6 +574,44 @@ export default function LibraryPanel({ folded = false, onFold, activeServiceId, 
         .filter(({ n }) => !ghsQuery || (n != null && String(n).startsWith(ghsQuery)))
         .map(({ s }) => s)
     : filteredSongs;
+
+  const [openOnline, setOpenOnline] = useState(null);
+  // Keep the highlighted row clear of the "Online" bar, which sits over the foot of the list, or over its top further down.
+  useEffect(() => {
+    const box = scrollRef.current, lib = displaySongs.length, below = highlightIdx - lib, bar = online.phase === 'idle' ? 0 : BAR;
+    if (!box || highlightIdx < 0) return;
+    const top = highlightIdx * ROW + (below >= 0 ? BAR + (lib ? 0 : ROW) : 0);
+    box.scrollTop = Math.min(top - (below >= 0 ? BAR : 0), Math.max(box.scrollTop, top + ROW + (below >= 0 ? 0 : bar) - box.clientHeight));
+  }, [highlightIdx]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (jump.current && online.songs.length) { jump.current = false; scrollRef.current.scrollTop = displaySongs.length * ROW; }
+  }, [online.songs]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [savedOnline, setSavedOnline] = useState(() => new Map()); // online id -> library id
+  const saving = useRef(new Map());
+  const [copying, copyFrom, cancelCopy] = useCopiedLyrics((text, { site, title }) => setScrapeModal({ text, title, site }));
+  useEffect(() => { cancelCopy(); }, [searchQuery]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Save a song found online, once: pressing twice, or saving and then adding, uses the same one.
+  function saveOnline(song) {
+    if (saving.current.has(song.id)) return saving.current.get(song.id);
+    const work = (async () => {
+      const had = savedOnline.get(song.id);
+      if (had && await window.cue.songs.get(had)) return had;
+      const r = await window.cue.songs.scrapeFetch(song);
+      if (!r.ok) throw new Error(r.error);
+      const id = await window.cue.songs.create({ title: r.title, author: r.author, copyright: r.copyright, sections: r.sections, arrangement: r.arrangement });
+      setSavedOnline((m) => new Map(m).set(song.id, id));
+      loadSongs();
+      return id;
+    })().catch((e) => { toast.error(`Couldn’t save “${song.title}”: ${cleanErrorMessage(e)}`); return null; })
+      .finally(() => saving.current.delete(song.id));
+    saving.current.set(song.id, work);
+    return work;
+  }
+  async function addOnline(song) {
+    const id = await saveOnline(song);
+    if (id) onAddToRundown(id);
+  }
 
   // Swapping in/out of GHS view: clear the other view's query so a stale search
   // doesn't constrain the list (clearing searchQuery re-runs listAll via its effect).
@@ -669,9 +708,14 @@ export default function LibraryPanel({ folded = false, onFold, activeServiceId, 
     }
   }
 
-  function handleImportedSongs(count) {
+  function handleImportedSongs({ count, replaced = [] }) {
     setImportPreview(null);
     loadSongs();
+    const n = replaced.length, done = [count && `${count} song${count === 1 ? '' : 's'} added`, n && `${n} replaced`].filter(Boolean).join(', ');
+    toast.show({ message: done, kind: 'success', duration: n ? 10000 : 4000, ...(n ? { action: { label: 'Undo the replaced', onClick: async () => {
+      for (const { id, ...before } of replaced) await window.cue.songs.update(id, before);
+      loadSongs(); onSongSave?.();
+    } } } : {}) });
     window.cue.tags.list().then(setTags); // surface the GHS folder if it was just created
     onSongSave?.();
   }
@@ -782,7 +826,7 @@ export default function LibraryPanel({ folded = false, onFold, activeServiceId, 
                 onKeyDown={(e) => {
                   if (e.key === 'ArrowDown') {
                     e.preventDefault();
-                    setHighlightIdx((i) => Math.min(i + 1, displaySongs.length - 1));
+                    setHighlightIdx((i) => Math.min(i + 1, displaySongs.length + online.songs.length - 1));
                   } else if (e.key === 'ArrowUp') {
                     e.preventDefault();
                     setHighlightIdx((i) => Math.max(i - 1, -1));
@@ -791,7 +835,7 @@ export default function LibraryPanel({ folded = false, onFold, activeServiceId, 
                     if (idx >= 0 && idx < displaySongs.length) {
                       onAddToRundown(displaySongs[idx].id);
                       searchInputRef.current?.select();
-                    }
+                    } else if (online.songs[idx - displaySongs.length]) setOpenOnline(online.songs[idx - displaySongs.length]); // not read by anyone here yet: open it first
                   } else if (e.key === 'Escape') {
                     e.stopPropagation();
                     if (searchQuery) {
@@ -1015,7 +1059,7 @@ export default function LibraryPanel({ folded = false, onFold, activeServiceId, 
           {/* Song list + inline preview strip */}
           <div className="flex-1 flex flex-col min-h-0 min-w-0">
           <div ref={containerRef} className="flex-1 min-h-0 overflow-hidden">
-            {displaySongs.length === 0 ? (
+            {displaySongs.length === 0 && online.phase === 'idle' ? (
               <div className="flex flex-col items-center justify-center h-full gap-xs text-on-surface-variant/80 px-lg text-center">
                 <span className="material-symbols-outlined text-4xl">{searchQuery || ghsQuery ? 'search_off' : 'library_music'}</span>
                 <span className="text-label-sm font-label-sm">
@@ -1023,11 +1067,17 @@ export default function LibraryPanel({ folded = false, onFold, activeServiceId, 
                 </span>
               </div>
             ) : (
+              <UnderList.Provider value={<>
+                {displaySongs.length === 0 && <p style={{ height: ROW }} className="flex items-center px-[12px] text-[12px] text-on-surface-variant">Not in your library</p>}
+                <OnlineSongs at={online} onSearch={() => { jump.current = true; searchOnline(); }} openId={openOnline?.id} saved={savedOnline} onOpen={setOpenOnline} onAdd={addOnline}
+                  waiting={copying} onCopyFrom={(site) => copyFrom(site, searchQuery.trim())} onCancelCopy={cancelCopy} litIdx={highlightIdx - displaySongs.length} />
+              </>}>
               <List
-                ref={listRef}
+                outerRef={scrollRef}
+                outerElementType={ListWithMore}
                 height={listHeight}
                 itemCount={displaySongs.length}
-                itemSize={46}
+                itemSize={ROW}
                 itemData={{
                   songs: displaySongs,
                   selectedId: previewSong?.id,
@@ -1041,8 +1091,19 @@ export default function LibraryPanel({ folded = false, onFold, activeServiceId, 
               >
                 {SongRow}
               </List>
+              </UnderList.Provider>
             )}
           </div>
+          {openOnline && (() => {
+            const at = online.songs.findIndex((x) => x.id === openOnline.id);
+            return (
+              <SongPreview song={openOnline} onClose={() => setOpenOnline(null)} onAdd={addOnline}
+                onSave={async (s) => { if (await saveOnline(s)) toast.success(`“${s.title}” saved to your library`); }}
+                onEdit={(s) => setEditSong({ prefillTitle: s.title, prefillAuthor: s.author, prefillCopyright: s.copyright, prefillSections: s.sections, prefillArrangement: s.arrangement, onlineId: openOnline.id })}
+                onPrev={at > 0 ? () => setOpenOnline(online.songs[at - 1]) : null}
+                onNext={at >= 0 && at < online.songs.length - 1 ? () => setOpenOnline(online.songs[at + 1]) : null} />
+            );
+          })()}
           {previewSong && (() => {
             const at = displaySongs.findIndex((x) => x.id === previewSong.id);
             return (
@@ -1230,7 +1291,7 @@ export default function LibraryPanel({ folded = false, onFold, activeServiceId, 
       {editSong !== null && (
         <SongEditor song={editSong.id ? editSong : ((editSong.prefillSections?.length || editSong.prefillTitle) ? editSong : null)}
           onClose={() => setEditSong(null)}
-          onSave={() => { setEditSong(null); loadSongs(); window.cue.tags.list().then(setTags); onSongSave?.(); }} />
+          onSave={(id) => { if (editSong.onlineId) setSavedOnline((m) => new Map(m).set(editSong.onlineId, id)); setEditSong(null); loadSongs(); window.cue.tags.list().then(setTags); onSongSave?.(); }} />
       )}
       {importPreview && (
         <SongImportModal
@@ -1250,6 +1311,7 @@ export default function LibraryPanel({ folded = false, onFold, activeServiceId, 
       )}
       {scrapeModal && (
         <SongScrapeModal
+          copied={scrapeModal === true ? null : scrapeModal}
           onClose={() => setScrapeModal(false)}
           onSaved={() => { setScrapeModal(false); loadSongs(); window.cue.tags.list().then(setTags); onSongSave?.(); }} />
       )}

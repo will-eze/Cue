@@ -79,6 +79,8 @@ export async function start({ fresh = true } = {}) {
   const cue = {
     child, op, decodersBefore: before,
     do: (body) => op.eval(`(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms)); ${body} })()`),
+    set: (world) => fetch(`http://127.0.0.1:${STATS}/set?world=${encodeURIComponent(JSON.stringify(world))}`), // see shim.cjs
+    world: async () => (await fetch(`http://127.0.0.1:${STATS}/world`)).json(),
     async stop() {
       op.close(); child.kill('SIGTERM');
       for (let i = 0; i < 40 && child.exitCode == null && child.signalCode == null; i++) await wait(250);

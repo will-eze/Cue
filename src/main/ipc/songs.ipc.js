@@ -12,15 +12,22 @@ const h = (fn) => async (e, ...args) => {
 export function registerSongsIpc() {
   ipcMain.handle('songs:search', h((_e, query) => songs.search(query)));
 
-  // Online Song Finder — search the web, then fetch+clean one candidate. Both
-  // wrap errors into an { ok } envelope so a dead provider/network surfaces in the
-  // modal instead of rejecting the IPC.
-  ipcMain.handle('songScrape:search', async (_e, query) => {
-    try { return { ok: true, results: await searchSongs(query) }; }
-    catch (err) { return { ok: false, error: err.message }; }
+  // Online songs — search every site at once, then split one candidate. All wrap errors into an { ok }
+  // envelope so no network shows in the window instead of rejecting the IPC. Each result says whether the
+  // library has it. A new search drops the one before it, and sends what is in so far as 'songScrape:part'.
+  const known = (list) => songs.markExisting(list.map((s) => ({ ...s, words: s.text }))).map(({ words, ...s }) => s);
+  let live = null;
+  ipcMain.handle('songScrape:search', async (e, query, { again = false } = {}) => {
+    live?.abort();
+    const mine = live = new AbortController();
+    try {
+      const onPart = (list) => { if (!mine.signal.aborted && !e.sender.isDestroyed()) e.sender.send('songScrape:part', { query, results: known(list) }); };
+      const { songs: found, missed } = await searchSongs(query, { signal: mine.signal, again, onPart });
+      return { ok: true, results: known(found), missed };
+    } catch (err) { return mine.signal.aborted ? { ok: false, stale: true } : { ok: false, error: err.message }; }
   });
-  ipcMain.handle('songScrape:find', async (_e, title) => {
-    try { return { ok: true, songs: await findSongs(title) }; }
+  ipcMain.handle('songScrape:find', async (_e, title, { again = false } = {}) => {
+    try { return { ok: true, ...(await findSongs(title, { again })) }; }
     catch (err) { return { ok: false, error: err.message }; }
   });
   ipcMain.handle('songScrape:fetch', async (_e, candidate) => {
@@ -35,8 +42,8 @@ export function registerSongsIpc() {
   ipcMain.handle('songs:listAliases', h((_e, songId) => songs.listAliases(songId)));
   ipcMain.handle('songs:forgetAlias', h((_e, songId, alias) => songs.forgetAlias(songId, alias)));
   ipcMain.handle('songs:readLines', h((_e, lines) => readLines(lines, path.join(app.isPackaged ? process.resourcesPath : path.join(app.getAppPath(), 'resources'), 'line-reader'))));
-  ipcMain.handle('songs:importParse', h((_e, filePaths) => parseSongFiles(filePaths)));
-  ipcMain.handle('songs:importGhs', h(() => songs.readBundledGhsRows()));
+  ipcMain.handle('songs:importParse', h((_e, filePaths) => songs.markExisting(parseSongFiles(filePaths))));
+  ipcMain.handle('songs:importGhs', h(() => songs.markExisting(songs.readBundledGhsRows())));
   ipcMain.handle('songs:importCommit', h((_e, parsedSongs) => songs.importSongs(parsedSongs)));
   ipcMain.handle('songs:listAll', h(() => songs.listAll()));
   ipcMain.handle('songs:get', h((_e, id) => songs.getById(id)));

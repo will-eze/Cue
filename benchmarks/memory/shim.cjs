@@ -53,8 +53,27 @@ const systemPreferences = new Proxy({}, {
     return typeof v === 'function' ? v.bind(electron.systemPreferences) : v;
   },
 });
+// What a check says about the outside world: /set?world={...}. net: { 'host': answer | 'off' | 'hang' | 'portal' }, '*' for the
+// rest. copied: what the clipboard holds. files: what the file chooser returns. Unset, everything is real, except that no
+// browser is ever opened in front of whoever is using the machine: /world lists the pages asked for.
+const world = { opened: [], asked: [] };
+const realFetch = globalThis.fetch;
+globalThis.fetch = async (to, o = {}) => {
+  const url = String(to?.url || to), host = new URL(url).hostname, say = world.net && (world.net[host] ?? world.net['*']);
+  if (say === undefined) return realFetch(to, o);
+  world.asked.push(url);
+  if (say === 'off') throw new TypeError('fetch failed');
+  if (say === 'hang') return new Promise((_ok, no) => { o.signal?.addEventListener('abort', () => no(o.signal.reason)); });
+  if (say === 'portal') return new Response('<html>Sign in to the wifi</html>', { headers: { 'content-type': 'text/html' } });
+  const q = (new URL(url).searchParams.get('q') || new URL(url).searchParams.get('search') || '').toLowerCase().replace(/ worship$/, '');
+  return Response.json(Array.isArray(say) ? say : say[q] || []);
+};
+const stand = (name, own) => new Proxy({}, { get(_t, k) { if (k in own) return own[k]; const v = electron[name][k]; return typeof v === 'function' ? v.bind(electron[name]) : v; } });
+const shell = stand('shell', { openExternal: async (u) => { world.opened.push(u); } });
+const clipboard = stand('clipboard', { readText: () => world.copied ?? electron.clipboard.readText() });
+const dialog = stand('dialog', { showOpenDialog: async (...a) => (world.files ? { canceled: false, filePaths: world.files } : electron.dialog.showOpenDialog(...a)) });
 const patched = new Proxy({}, {
-  get: (_t, k) => ({ BrowserWindow, screen, systemPreferences })[k] ?? electron[k],
+  get: (_t, k) => ({ BrowserWindow, screen, systemPreferences, shell, clipboard, dialog })[k] ?? electron[k],
   has: (_t, k) => k in electron,
 });
 const load = Module._load;
@@ -71,6 +90,8 @@ http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   if (url.pathname === '/heap') { res.end(v8.writeHeapSnapshot(url.searchParams.get('to'))); return; }
   if (url.pathname === '/tell') { electron.webContents.getAllWebContents().find((w) => w.getURL().includes('index.html'))?.send(url.searchParams.get('what')); res.end(); return; } // as if main sent it
+  if (url.pathname === '/set') { Object.assign(world, JSON.parse(url.searchParams.get('world'))); res.end(); return; }
+  if (url.pathname === '/world') { res.end(JSON.stringify(world)); return; }
   if (url.searchParams.get('gc')) gc();
   const pages = electron.webContents.getAllWebContents().map((w) => ({
     pid: w.getOSProcessId(), role: role.get(w) || 'other', url: w.getURL().split('/').pop().slice(0, 60),

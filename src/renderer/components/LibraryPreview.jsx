@@ -14,14 +14,16 @@ import { TextPosition } from './ThemeControls';
 // What a click in the library opens: one pop-up for songs, media, themes and
 // presentations, always the real thing at full size. Looking never airs anything.
 
-export function SongPreview({ song, onClose, onEdit, onAdd, ...nav }) {
+// song: one from the library, or one found online (it has a provider). Nothing found online is saved until a button here is pressed.
+export function SongPreview({ song, onClose, onEdit, onAdd, onSave, ...nav }) {
+  const online = !!song.provider;
   const [full, setFull] = useState(null);
   const [copied, setCopied] = useState(false);
   const words = useRef(null);
   const toast = useToast();
   // ⌘C copies with section labels, ⌘⇧C the words only, same as the Song Editor.
   useLyricsCopy(words, (msg) => toast.show({ message: msg, duration: 2000 }));
-  useEffect(() => { let on = true; setFull(null); window.cue.songs.get(song.id).then((s) => { if (on) setFull(s); }); return () => { on = false; }; }, [song.id]);
+  useEffect(() => { let on = true; setFull(null); (online ? window.cue.songs.scrapeFetch(song) : window.cue.songs.get(song.id)).then((s) => { if (on) setFull(s || {}); }); return () => { on = false; }; }, [song.id]);
   const copy = async () => {
     const body = sections.map((s) => `${s.label}\n${s.text}`).join('\n\n');
     try {
@@ -32,11 +34,12 @@ export function SongPreview({ song, onClose, onEdit, onAdd, ...nav }) {
   };
   const sections = useMemo(() => (full ? previewSections(full.sections) : []), [full]);
   return (
-    <PopupWindow title={song.title} subtitle={[full?.author, full?.copyright].filter(Boolean).join(', ') || undefined} onClose={onClose} {...nav}
+    <PopupWindow title={song.title} subtitle={online ? [song.artist, `From ${song.site}. Read the words before you use it`].filter(Boolean).join(' · ') : [full?.author, full?.copyright].filter(Boolean).join(', ') || undefined} onClose={onClose} {...nav}
       footer={<>
         {sections.length > 0 && <button className="btn btn-secondary mr-auto" onClick={copy}><Icon name={copied ? 'check' : 'content_copy'} size={16} />{copied ? 'Copied' : 'Copy song'}</button>}
-        <button className="btn btn-secondary" onClick={() => { onEdit(full || song); onClose(); }}>Edit song</button>
-        {onAdd && <button className="btn btn-primary" onClick={() => { onAdd(song.id); onClose(); }}>Add to rundown</button>}
+        <button className="btn btn-secondary" disabled={online && !sections.length} onClick={() => { onEdit(full || song); onClose(); }}>Edit song</button>
+        {online && <button className="btn btn-secondary" disabled={!sections.length} onClick={() => { onSave(song); onClose(); }}>Save to library</button>}
+        {onAdd && <button className="btn btn-primary" disabled={online && !sections.length} onClick={() => { onAdd(online ? song : song.id); onClose(); }}>Add to rundown</button>}
       </>}>
       {!full ? <p className="p-lg text-[13px] text-on-surface-variant">Loading…</p>
         : !sections.length ? <p className="p-lg text-[13px] text-on-surface-variant">This song has no words yet. Choose Edit song to add them.</p>
