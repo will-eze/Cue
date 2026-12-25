@@ -1,0 +1,53 @@
+{
+  "name": "Assembly Teal",
+  "category": "song",
+  "sort_order": -464,
+  "style": {
+    "collection": "Families",
+    "family": "Assembly",
+    "version": "Teal",
+    "fontFamily": "Bebas Neue",
+    "color": "#ffffff",
+    "fontSize": 122,
+    "lineSpacing": 1.06,
+    "textShadow": {
+      "enabled": true,
+      "x": 0,
+      "y": 2,
+      "blur": 20,
+      "color": "rgba(0,0,0,0.6)"
+    },
+    "bgMotion": {
+      "look": "stage-lights",
+      "darkness": 24,
+      "layers": [
+        {
+          "type": "haze",
+          "opacity": 25
+        },
+        {
+          "type": "spots",
+          "count": 6,
+          "width": 24
+        }
+      ],
+      "colors": [
+        "#02100f",
+        "#0a4b4a",
+        "#2ba08f",
+        "#e2f4d2"
+      ]
+    },
+    "accent": {
+      "enabled": true,
+      "color": "#e2f4d2"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(2,16,15,0.94) 0%, rgba(2,16,15,0.82) 70%, rgba(2,16,15,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "Bebas Neue",
+      "fontSize": 77
+    }
+  }
+}

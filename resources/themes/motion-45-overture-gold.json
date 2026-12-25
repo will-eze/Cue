@@ -1,0 +1,57 @@
+{
+  "name": "Overture Gold",
+  "category": "song",
+  "sort_order": -456,
+  "style": {
+    "collection": "Families",
+    "family": "Overture",
+    "version": "Gold",
+    "fontFamily": "Jost",
+    "color": "#ffffff",
+    "fontSize": 88,
+    "lineSpacing": 1.14,
+    "textShadow": {
+      "enabled": true,
+      "x": 0,
+      "y": 2,
+      "blur": 20,
+      "color": "rgba(0,0,0,0.6)"
+    },
+    "bgMotion": {
+      "look": "arc-lines",
+      "clear": 45,
+      "darkness": 14,
+      "layers": [
+        {
+          "type": "glow",
+          "y": -60,
+          "radius": 70,
+          "opacity": 22,
+          "tint": 1
+        },
+        {
+          "type": "arcs",
+          "radius": 88,
+          "band": 24
+        }
+      ],
+      "colors": [
+        "#0b0603",
+        "#6a3a10",
+        "#d0923c",
+        "#fff0c8"
+      ]
+    },
+    "accent": {
+      "enabled": true,
+      "color": "#fff0c8"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(11,6,3,0.94) 0%, rgba(11,6,3,0.82) 70%, rgba(11,6,3,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "Jost",
+      "fontSize": 55
+    }
+  }
+}

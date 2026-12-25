@@ -1,0 +1,53 @@
+{
+  "name": "Kindle Blue",
+  "category": "song",
+  "sort_order": -478,
+  "style": {
+    "collection": "Families",
+    "family": "Kindle",
+    "version": "Blue",
+    "fontFamily": "Archivo",
+    "color": "#ffffff",
+    "fontSize": 88,
+    "lineSpacing": 1.1,
+    "bold": true,
+    "textShadow": {
+      "enabled": true,
+      "x": 0,
+      "y": 2,
+      "blur": 20,
+      "color": "rgba(0,0,0,0.6)"
+    },
+    "bgMotion": {
+      "look": "holy-fire",
+      "layers": [
+        {
+          "type": "fire",
+          "height": 26,
+          "y": -24
+        },
+        {
+          "type": "embers",
+          "amount": 55
+        }
+      ],
+      "colors": [
+        "#02050f",
+        "#0c2f8a",
+        "#3f86ee",
+        "#d5e8ff"
+      ]
+    },
+    "accent": {
+      "enabled": true,
+      "color": "#d5e8ff"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(2,5,15,0.94) 0%, rgba(2,5,15,0.82) 70%, rgba(2,5,15,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "Archivo",
+      "fontSize": 55
+    }
+  }
+}

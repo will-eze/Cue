@@ -1,0 +1,53 @@
+{
+  "name": "Assembly Amber",
+  "category": "song",
+  "sort_order": -462,
+  "style": {
+    "collection": "Families",
+    "family": "Assembly",
+    "version": "Amber",
+    "fontFamily": "Bebas Neue",
+    "color": "#ffffff",
+    "fontSize": 122,
+    "lineSpacing": 1.06,
+    "textShadow": {
+      "enabled": true,
+      "x": 0,
+      "y": 2,
+      "blur": 20,
+      "color": "rgba(0,0,0,0.6)"
+    },
+    "bgMotion": {
+      "look": "stage-lights",
+      "darkness": 24,
+      "layers": [
+        {
+          "type": "haze",
+          "opacity": 25
+        },
+        {
+          "type": "spots",
+          "count": 6,
+          "width": 24
+        }
+      ],
+      "colors": [
+        "#0c0502",
+        "#7a300c",
+        "#e07f2a",
+        "#ffe0b0"
+      ]
+    },
+    "accent": {
+      "enabled": true,
+      "color": "#ffe0b0"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(12,5,2,0.94) 0%, rgba(12,5,2,0.82) 70%, rgba(12,5,2,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "Bebas Neue",
+      "fontSize": 77
+    }
+  }
+}

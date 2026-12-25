@@ -1,0 +1,54 @@
+{
+  "name": "Harbour Slate",
+  "category": "song",
+  "sort_order": -498,
+  "style": {
+    "collection": "Families",
+    "family": "Harbour",
+    "version": "Slate",
+    "fontFamily": "Lato",
+    "color": "#ffffff",
+    "fontSize": 88,
+    "lineSpacing": 1.16,
+    "textShadow": {
+      "enabled": true,
+      "x": 0,
+      "y": 2,
+      "blur": 20,
+      "color": "rgba(0,0,0,0.6)"
+    },
+    "bgMotion": {
+      "look": "sunset-sea",
+      "glow": 25,
+      "layers": [
+        {
+          "type": "sky",
+          "height": 28,
+          "sun": 22
+        },
+        {
+          "type": "water",
+          "line": 24,
+          "shine": 75
+        }
+      ],
+      "colors": [
+        "#07090c",
+        "#2a3541",
+        "#6f8394",
+        "#e3eaee"
+      ]
+    },
+    "accent": {
+      "enabled": true,
+      "color": "#e3eaee"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(7,9,12,0.94) 0%, rgba(7,9,12,0.82) 70%, rgba(7,9,12,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "Lato",
+      "fontSize": 55
+    }
+  }
+}

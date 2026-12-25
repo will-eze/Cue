@@ -1,7 +1,7 @@
 // Changing the live item's theme never shows its words unstyled, on the screen or the Live monitor. CUE_BENCH=~/cue-check node theme-flash-check.mjs
 import { start, wait } from './run.mjs'; import { live, screen, tab, useTheme } from './situations.mjs';
 const cue = await start(); let bad = 0;
-const page = async (match) => { const t = (await (await fetch('http://127.0.0.1:9391/json')).json()).find((x) => x.type === 'page' && x.url.includes(match)); const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((r) => { ws.onopen = r; }); let id = 0; return async (expression) => { const i = ++id; ws.send(JSON.stringify({ id: i, method: 'Runtime.evaluate', params: { expression, returnByValue: true } })); return new Promise((r) => { const h = (m) => { const d = JSON.parse(m.data); if (d.id === i) { ws.removeEventListener('message', h); r(d.result.result.value); } }; ws.addEventListener('message', h); }); }; };
+const page = async (match) => { const t = (await (await fetch(`http://127.0.0.1:${process.env.CUE_PORT || 9391}/json`)).json()).find((x) => x.type === 'page' && x.url.includes(match)); const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((r) => { ws.onopen = r; }); let id = 0; return async (expression) => { const i = ++id; ws.send(JSON.stringify({ id: i, method: 'Runtime.evaluate', params: { expression, returnByValue: true } })); return new Promise((r) => { const h = (m) => { const d = JSON.parse(m.data); if (d.id === i) { ws.removeEventListener('message', h); r(d.result.result.value); } }; ws.addEventListener('message', h); }); }; };
 try {
   await screen(cue, 1); await live(cue, 'song'); await tab(cue, 'Themes'); await wait(1500);
   const out = await page('fullscreen.html'), op = await page('main_window/index.html');

@@ -1,0 +1,53 @@
+{
+  "name": "Kindle Rose",
+  "category": "song",
+  "sort_order": -477,
+  "style": {
+    "collection": "Families",
+    "family": "Kindle",
+    "version": "Rose",
+    "fontFamily": "Archivo",
+    "color": "#ffffff",
+    "fontSize": 88,
+    "lineSpacing": 1.1,
+    "bold": true,
+    "textShadow": {
+      "enabled": true,
+      "x": 0,
+      "y": 2,
+      "blur": 20,
+      "color": "rgba(0,0,0,0.6)"
+    },
+    "bgMotion": {
+      "look": "holy-fire",
+      "layers": [
+        {
+          "type": "fire",
+          "height": 26,
+          "y": -24
+        },
+        {
+          "type": "embers",
+          "amount": 55
+        }
+      ],
+      "colors": [
+        "#0c0308",
+        "#6e1038",
+        "#d8457a",
+        "#ffd0d8"
+      ]
+    },
+    "accent": {
+      "enabled": true,
+      "color": "#ffd0d8"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(12,3,8,0.94) 0%, rgba(12,3,8,0.82) 70%, rgba(12,3,8,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "Archivo",
+      "fontSize": 55
+    }
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "name": "Firmament Gold",
+  "category": "song",
+  "sort_order": -493,
+  "style": {
+    "collection": "Families",
+    "family": "Firmament",
+    "version": "Gold",
+    "fontFamily": "Poppins",
+    "color": "#ffffff",
+    "fontSize": 80,
+    "lineSpacing": 1.2,
+    "textShadow": {
+      "enabled": true,
+      "x": 0,
+      "y": 2,
+      "blur": 20,
+      "color": "rgba(0,0,0,0.6)"
+    },
+    "bgMotion": {
+      "look": "heavens-open",
+      "darkness": 24,
+      "colors": [
+        "#0f0703",
+        "#8a430c",
+        "#e0953a",
+        "#ffe6b0"
+      ]
+    },
+    "accent": {
+      "enabled": true,
+      "color": "#ffe6b0"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(15,7,3,0.94) 0%, rgba(15,7,3,0.82) 70%, rgba(15,7,3,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "Poppins",
+      "fontSize": 50
+    }
+  }
+}

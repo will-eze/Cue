@@ -1,0 +1,42 @@
+{
+  "name": "Firmament Blue",
+  "category": "song",
+  "sort_order": -494,
+  "style": {
+    "collection": "Families",
+    "family": "Firmament",
+    "version": "Blue",
+    "fontFamily": "Poppins",
+    "color": "#ffffff",
+    "fontSize": 80,
+    "lineSpacing": 1.2,
+    "textShadow": {
+      "enabled": true,
+      "x": 0,
+      "y": 2,
+      "blur": 20,
+      "color": "rgba(0,0,0,0.6)"
+    },
+    "bgMotion": {
+      "look": "heavens-open",
+      "darkness": 24,
+      "colors": [
+        "#020614",
+        "#0b2f8f",
+        "#2f7df0",
+        "#dcecff"
+      ]
+    },
+    "accent": {
+      "enabled": true,
+      "color": "#dcecff"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(2,6,20,0.94) 0%, rgba(2,6,20,0.82) 70%, rgba(2,6,20,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "Poppins",
+      "fontSize": 50
+    }
+  }
+}

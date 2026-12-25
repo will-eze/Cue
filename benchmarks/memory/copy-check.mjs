@@ -18,7 +18,7 @@ const look = async () => {
   console.log(JSON.stringify(r)); return r;
 };
 const page = async (expression) => { // in the first screen
-  const t = (await (await fetch('http://127.0.0.1:9391/json')).json()).find((x) => x.url.includes('fullscreen.html')), ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((r) => { ws.onopen = r; });
+  const t = (await (await fetch(`http://127.0.0.1:${process.env.CUE_PORT || 9391}/json`)).json()).find((x) => x.url.includes('fullscreen.html')), ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((r) => { ws.onopen = r; });
   const out = new Promise((r) => { ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id === 1) r(d.result.result.value); }; }); ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression, returnByValue: true } })); const v = await out; ws.close(); return v;
 };
 const thumbs = path.join(process.env.CUE_BENCH, 'library', 'thumbnails'), copies = () => (fs.existsSync(thumbs) ? fs.readdirSync(thumbs) : []).filter((f) => /-1920x1080\.(mp4|want|skip|part)$/.test(f));

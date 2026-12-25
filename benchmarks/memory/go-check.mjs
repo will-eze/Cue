@@ -6,7 +6,7 @@ const thumbs = path.join(process.env.CUE_BENCH, 'library', 'thumbnails'), files 
 const making = () => { try { return (process.platform === 'win32' ? /ffmpeg/i.test(execSync('tasklist /fi "imagename eq ffmpeg.exe"', { encoding: 'utf8' })) : execSync('pgrep -f "force_original_aspect_ratio=increase"', { encoding: 'utf8' }).trim() !== ''); } catch { return false; } };
 const until = async (f, ms) => { const t = Date.now(); while (!f() && Date.now() - t < ms) await wait(100); return f(); };
 const onScreen = async (expression) => {
-  const t = (await (await fetch('http://127.0.0.1:9391/json')).json()).find((x) => x.url.includes('fullscreen.html')), ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((r) => { ws.onopen = r; });
+  const t = (await (await fetch(`http://127.0.0.1:${process.env.CUE_PORT || 9391}/json`)).json()).find((x) => x.url.includes('fullscreen.html')), ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((r) => { ws.onopen = r; });
   const out = new Promise((r) => { ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id === 1) r(d.result.result.value); }; }); ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression, returnByValue: true, awaitPromise: true } })); const v = await out; ws.close(); return v;
 };
 // Milliseconds from the double click to the first frame of the new video, and how wide that video is.

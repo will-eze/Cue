@@ -1,0 +1,54 @@
+{
+  "name": "Harbour Rose",
+  "category": "song",
+  "sort_order": -499,
+  "style": {
+    "collection": "Families",
+    "family": "Harbour",
+    "version": "Rose",
+    "fontFamily": "Lato",
+    "color": "#ffffff",
+    "fontSize": 88,
+    "lineSpacing": 1.16,
+    "textShadow": {
+      "enabled": true,
+      "x": 0,
+      "y": 2,
+      "blur": 20,
+      "color": "rgba(0,0,0,0.6)"
+    },
+    "bgMotion": {
+      "look": "sunset-sea",
+      "glow": 25,
+      "layers": [
+        {
+          "type": "sky",
+          "height": 28,
+          "sun": 22
+        },
+        {
+          "type": "water",
+          "line": 24,
+          "shine": 75
+        }
+      ],
+      "colors": [
+        "#0d0610",
+        "#6a1f3b",
+        "#cf5f48",
+        "#ffc9a0"
+      ]
+    },
+    "accent": {
+      "enabled": true,
+      "color": "#ffc9a0"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(13,6,16,0.94) 0%, rgba(13,6,16,0.82) 70%, rgba(13,6,16,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "Lato",
+      "fontSize": 55
+    }
+  }
+}

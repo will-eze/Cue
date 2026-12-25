@@ -1,12 +1,12 @@
-// The theme families in the real output page, with their real backgrounds, hidden.   npx electron scripts/themes-check.cjs [picture folder] [part of a name]
+// The theme families in the real output page, with their real backgrounds, hidden.   npx electron scripts/themes-check.cjs [picture folder] [part of a name, or a|b]
 // Fails if the words aren't at least 4.5 to 1 against what is behind them (3 to 1 on photos with a shade), or don't fit.
 const { app, BrowserWindow, protocol, net } = require('electron');
 const path = require('path'), fs = require('fs'), os = require('os'), { pathToFileURL } = require('url');
 const ROOT = path.resolve(__dirname, '..'), out = process.argv[2], CACHE = path.join(os.tmpdir(), 'cue-theme-check'); fs.mkdirSync(CACHE, { recursive: true });
 protocol.registerSchemesAsPrivileged([{ scheme: 'cue-media', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }]);
 app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'cue-themes-'))); app.dock?.hide(); app.on('window-all-closed', () => {});
-setTimeout(() => { console.log('TIMEOUT'); app.exit(1); }, 115000);
-const themes = fs.readdirSync(path.join(ROOT, 'resources/themes')).sort().map((f) => JSON.parse(fs.readFileSync(path.join(ROOT, 'resources/themes', f)))).filter((t) => t.style.family && t.name.includes(process.argv[3] || ''));
+setTimeout(() => { console.log('TIMEOUT'); app.exit(1); }, 170000);
+const themes = fs.readdirSync(path.join(ROOT, 'resources/themes')).sort().map((f) => JSON.parse(fs.readFileSync(path.join(ROOT, 'resources/themes', f)))).filter((t) => t.style.family && new RegExp(process.argv[3] || '').test(t.name));
 const manifest = Object.values(JSON.parse(fs.readFileSync(path.join(ROOT, 'resources/media-manifest.json')))).find(Array.isArray);
 const WORDS = 'Amazing grace how sweet the sound\nThat saved a wretch like me\nI once was lost but now am found\nWas blind but now I see';
 const lin = (v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);

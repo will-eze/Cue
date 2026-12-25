@@ -1,0 +1,43 @@
+{
+  "name": "Quietude Charcoal",
+  "category": "song",
+  "sort_order": -452,
+  "style": {
+    "collection": "Families",
+    "family": "Quietude",
+    "version": "Charcoal",
+    "fontFamily": "Inter",
+    "color": "#ffffff",
+    "fontSize": 62,
+    "lineSpacing": 1.34,
+    "textShadow": {
+      "enabled": true,
+      "x": 0,
+      "y": 2,
+      "blur": 20,
+      "color": "rgba(0,0,0,0.6)"
+    },
+    "bgMotion": {
+      "look": "silk",
+      "darkness": 30,
+      "speed": 70,
+      "colors": [
+        "#08090b",
+        "#22262c",
+        "#4a525c",
+        "#a9b3bd"
+      ]
+    },
+    "accent": {
+      "enabled": true,
+      "color": "#a9b3bd"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(8,9,11,0.94) 0%, rgba(8,9,11,0.82) 70%, rgba(8,9,11,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "Inter",
+      "fontSize": 39
+    }
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "name": "Firmament Silver",
+  "category": "song",
+  "sort_order": -492,
+  "style": {
+    "collection": "Families",
+    "family": "Firmament",
+    "version": "Silver",
+    "fontFamily": "Poppins",
+    "color": "#ffffff",
+    "fontSize": 80,
+    "lineSpacing": 1.2,
+    "textShadow": {
+      "enabled": true,
+      "x": 0,
+      "y": 2,
+      "blur": 20,
+      "color": "rgba(0,0,0,0.6)"
+    },
+    "bgMotion": {
+      "look": "heavens-open",
+      "darkness": 24,
+      "colors": [
+        "#050709",
+        "#2f3d4c",
+        "#8b9bab",
+        "#f4f8fb"
+      ]
+    },
+    "accent": {
+      "enabled": true,
+      "color": "#f4f8fb"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(5,7,9,0.94) 0%, rgba(5,7,9,0.82) 70%, rgba(5,7,9,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "Poppins",
+      "fontSize": 50
+    }
+  }
+}

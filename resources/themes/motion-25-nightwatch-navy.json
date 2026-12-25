@@ -1,0 +1,49 @@
+{
+  "name": "Nightwatch Navy",
+  "category": "song",
+  "sort_order": -476,
+  "style": {
+    "collection": "Families",
+    "family": "Nightwatch",
+    "version": "Navy",
+    "fontFamily": "Cormorant Garamond",
+    "color": "#ffffff",
+    "fontSize": 100,
+    "lineSpacing": 1.08,
+    "textShadow": {
+      "enabled": true,
+      "x": 0,
+      "y": 2,
+      "blur": 20,
+      "color": "rgba(0,0,0,0.6)"
+    },
+    "bgMotion": {
+      "look": "night-sky",
+      "clear": 45,
+      "layers": [
+        {
+          "type": "stars",
+          "amount": 50,
+          "dust": 80
+        }
+      ],
+      "colors": [
+        "#02040c",
+        "#1b2f6b",
+        "#8fa8e8",
+        "#ffffff"
+      ]
+    },
+    "accent": {
+      "enabled": true,
+      "color": "#ffffff"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(2,4,12,0.94) 0%, rgba(2,4,12,0.82) 70%, rgba(2,4,12,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "Cormorant Garamond",
+      "fontSize": 63
+    }
+  }
+}

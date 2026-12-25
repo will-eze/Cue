@@ -1,0 +1,43 @@
+{
+  "name": "Fathom Plum",
+  "category": "song",
+  "sort_order": -453,
+  "style": {
+    "collection": "Families",
+    "family": "Fathom",
+    "version": "Plum",
+    "fontFamily": "Inter",
+    "color": "#ffffff",
+    "fontSize": 78,
+    "lineSpacing": 1.2,
+    "bold": true,
+    "textShadow": {
+      "enabled": true,
+      "x": 0,
+      "y": 2,
+      "blur": 20,
+      "color": "rgba(0,0,0,0.6)"
+    },
+    "bgMotion": {
+      "look": "deep-blue",
+      "darkness": 14,
+      "colors": [
+        "#08030f",
+        "#3c1a6b",
+        "#8a55b8",
+        "#ecd4ff"
+      ]
+    },
+    "accent": {
+      "enabled": true,
+      "color": "#ecd4ff"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(8,3,15,0.94) 0%, rgba(8,3,15,0.82) 70%, rgba(8,3,15,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "Inter",
+      "fontSize": 49
+    }
+  }
+}

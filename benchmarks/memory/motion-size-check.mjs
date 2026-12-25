@@ -3,7 +3,7 @@
 // A slow chip draws them smaller to keep up (motion-bg.js tick()), which looks soft on a big screen.
 import { start, wait } from './run.mjs'; import { live, screen } from './situations.mjs';
 const one = process.argv.includes('--one'), ids = process.argv.slice(2).filter((a) => a !== '--one'), cue = await start(); let bad = 0;
-const pages = async () => (await (await fetch('http://127.0.0.1:9391/json')).json()).filter((x) => x.url.includes('fullscreen.html'));
+const pages = async () => (await (await fetch(`http://127.0.0.1:${process.env.CUE_PORT || 9391}/json`)).json()).filter((x) => x.url.includes('fullscreen.html'));
 const look = (t) => new Promise((ok) => { const ws = new WebSocket(t.webSocketDebuggerUrl); ws.onmessage = (m) => { ws.close(); ok(JSON.parse(m.data).result.result.value); };
   ws.onopen = () => ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { returnByValue: true, awaitPromise: true, expression: `new Promise((ok) => { let n = 0; const c = document.querySelector('#background canvas'), P = CanvasRenderingContext2D.prototype, real = P.drawImage; P.drawImage = function (...a) { n++; return real.apply(this, a); }; setTimeout(() => { P.drawImage = real; ok([c?.width, innerWidth * devicePixelRatio, Math.round(n / 3)]); }, 3000); })` } })); });
 try {

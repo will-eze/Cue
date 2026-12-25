@@ -1,0 +1,57 @@
+{
+  "name": "Threshold Gold",
+  "category": "song",
+  "sort_order": -473,
+  "style": {
+    "collection": "Families",
+    "family": "Threshold",
+    "version": "Gold",
+    "fontFamily": "Cinzel",
+    "color": "#ffffff",
+    "fontSize": 74,
+    "lineSpacing": 1.22,
+    "textShadow": {
+      "enabled": true,
+      "x": 0,
+      "y": 2,
+      "blur": 20,
+      "color": "rgba(0,0,0,0.6)"
+    },
+    "bgMotion": {
+      "look": "doorway",
+      "clear": 60,
+      "darkness": 30,
+      "layers": [
+        {
+          "type": "arches",
+          "scale": 215,
+          "y": -10,
+          "rings": 25,
+          "inner": 90,
+          "shade": 75
+        },
+        {
+          "type": "dust",
+          "opacity": 45
+        }
+      ],
+      "colors": [
+        "#080403",
+        "#5a2a10",
+        "#c9762e",
+        "#fff0cc"
+      ]
+    },
+    "accent": {
+      "enabled": true,
+      "color": "#fff0cc"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(8,4,3,0.94) 0%, rgba(8,4,3,0.82) 70%, rgba(8,4,3,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "Cinzel",
+      "fontSize": 47
+    }
+  }
+}

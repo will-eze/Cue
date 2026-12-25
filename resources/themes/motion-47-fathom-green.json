@@ -1,0 +1,43 @@
+{
+  "name": "Fathom Green",
+  "category": "song",
+  "sort_order": -454,
+  "style": {
+    "collection": "Families",
+    "family": "Fathom",
+    "version": "Green",
+    "fontFamily": "Inter",
+    "color": "#ffffff",
+    "fontSize": 78,
+    "lineSpacing": 1.2,
+    "bold": true,
+    "textShadow": {
+      "enabled": true,
+      "x": 0,
+      "y": 2,
+      "blur": 20,
+      "color": "rgba(0,0,0,0.6)"
+    },
+    "bgMotion": {
+      "look": "deep-blue",
+      "darkness": 14,
+      "colors": [
+        "#010a08",
+        "#0a4a3c",
+        "#2f957a",
+        "#c4f2de"
+      ]
+    },
+    "accent": {
+      "enabled": true,
+      "color": "#c4f2de"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(1,10,8,0.94) 0%, rgba(1,10,8,0.82) 70%, rgba(1,10,8,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "Inter",
+      "fontSize": 49
+    }
+  }
+}

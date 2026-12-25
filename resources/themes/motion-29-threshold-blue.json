@@ -1,0 +1,57 @@
+{
+  "name": "Threshold Blue",
+  "category": "song",
+  "sort_order": -472,
+  "style": {
+    "collection": "Families",
+    "family": "Threshold",
+    "version": "Blue",
+    "fontFamily": "Cinzel",
+    "color": "#ffffff",
+    "fontSize": 74,
+    "lineSpacing": 1.22,
+    "textShadow": {
+      "enabled": true,
+      "x": 0,
+      "y": 2,
+      "blur": 20,
+      "color": "rgba(0,0,0,0.6)"
+    },
+    "bgMotion": {
+      "look": "doorway",
+      "clear": 60,
+      "darkness": 30,
+      "layers": [
+        {
+          "type": "arches",
+          "scale": 215,
+          "y": -10,
+          "rings": 25,
+          "inner": 90,
+          "shade": 75
+        },
+        {
+          "type": "dust",
+          "opacity": 45
+        }
+      ],
+      "colors": [
+        "#03060f",
+        "#173a7c",
+        "#5f93e0",
+        "#e4efff"
+      ]
+    },
+    "accent": {
+      "enabled": true,
+      "color": "#e4efff"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(3,6,15,0.94) 0%, rgba(3,6,15,0.82) 70%, rgba(3,6,15,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "Cinzel",
+      "fontSize": 47
+    }
+  }
+}

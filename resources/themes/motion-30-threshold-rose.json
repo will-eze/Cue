@@ -1,0 +1,57 @@
+{
+  "name": "Threshold Rose",
+  "category": "song",
+  "sort_order": -471,
+  "style": {
+    "collection": "Families",
+    "family": "Threshold",
+    "version": "Rose",
+    "fontFamily": "Cinzel",
+    "color": "#ffffff",
+    "fontSize": 74,
+    "lineSpacing": 1.22,
+    "textShadow": {
+      "enabled": true,
+      "x": 0,
+      "y": 2,
+      "blur": 20,
+      "color": "rgba(0,0,0,0.6)"
+    },
+    "bgMotion": {
+      "look": "doorway",
+      "clear": 60,
+      "darkness": 30,
+      "layers": [
+        {
+          "type": "arches",
+          "scale": 215,
+          "y": -10,
+          "rings": 25,
+          "inner": 90,
+          "shade": 75
+        },
+        {
+          "type": "dust",
+          "opacity": 45
+        }
+      ],
+      "colors": [
+        "#0c0308",
+        "#5c0f2c",
+        "#b83a52",
+        "#ffd6c9"
+      ]
+    },
+    "accent": {
+      "enabled": true,
+      "color": "#ffd6c9"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(12,3,8,0.94) 0%, rgba(12,3,8,0.82) 70%, rgba(12,3,8,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "Cinzel",
+      "fontSize": 47
+    }
+  }
+}

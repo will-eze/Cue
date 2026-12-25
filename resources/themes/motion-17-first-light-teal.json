@@ -1,0 +1,53 @@
+{
+  "name": "First Light Teal",
+  "category": "song",
+  "sort_order": -484,
+  "style": {
+    "collection": "Families",
+    "family": "First Light",
+    "version": "Teal",
+    "fontFamily": "DM Serif Display",
+    "color": "#ffffff",
+    "fontSize": 92,
+    "lineSpacing": 1.1,
+    "textShadow": {
+      "enabled": true,
+      "x": 0,
+      "y": 2,
+      "blur": 20,
+      "color": "rgba(0,0,0,0.6)"
+    },
+    "bgMotion": {
+      "look": "planet-dawn",
+      "layers": [
+        {
+          "type": "stars",
+          "opacity": 55,
+          "dust": 25
+        },
+        {
+          "type": "horizon",
+          "y": -52,
+          "reach": 60
+        }
+      ],
+      "colors": [
+        "#021010",
+        "#0a5552",
+        "#36b3a0",
+        "#e4fbf3"
+      ]
+    },
+    "accent": {
+      "enabled": true,
+      "color": "#e4fbf3"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(2,16,16,0.94) 0%, rgba(2,16,16,0.82) 70%, rgba(2,16,16,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "DM Serif Display",
+      "fontSize": 58
+    }
+  }
+}

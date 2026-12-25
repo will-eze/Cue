@@ -1,0 +1,55 @@
+{
+  "name": "Crossway Crimson",
+  "category": "song",
+  "sort_order": -465,
+  "style": {
+    "collection": "Families",
+    "family": "Crossway",
+    "version": "Crimson",
+    "fontFamily": "Playfair Display",
+    "color": "#ffffff",
+    "fontSize": 84,
+    "lineSpacing": 1.14,
+    "textShadow": {
+      "enabled": true,
+      "x": 0,
+      "y": 2,
+      "blur": 20,
+      "color": "rgba(0,0,0,0.6)"
+    },
+    "bgMotion": {
+      "look": "cross-and-light",
+      "darkness": 22,
+      "layers": [
+        {
+          "type": "crosslight",
+          "size": 170,
+          "y": 32,
+          "thick": 38,
+          "light": 55
+        },
+        {
+          "type": "dust",
+          "opacity": 45
+        }
+      ],
+      "colors": [
+        "#0c0303",
+        "#6e1410",
+        "#d04a34",
+        "#ffd3bd"
+      ]
+    },
+    "accent": {
+      "enabled": true,
+      "color": "#ffd3bd"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(12,3,3,0.94) 0%, rgba(12,3,3,0.82) 70%, rgba(12,3,3,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "Playfair Display",
+      "fontSize": 53
+    }
+  }
+}

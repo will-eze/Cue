@@ -1,0 +1,43 @@
+{
+  "name": "Fathom Blue",
+  "category": "song",
+  "sort_order": -455,
+  "style": {
+    "collection": "Families",
+    "family": "Fathom",
+    "version": "Blue",
+    "fontFamily": "Inter",
+    "color": "#ffffff",
+    "fontSize": 78,
+    "lineSpacing": 1.2,
+    "bold": true,
+    "textShadow": {
+      "enabled": true,
+      "x": 0,
+      "y": 2,
+      "blur": 20,
+      "color": "rgba(0,0,0,0.6)"
+    },
+    "bgMotion": {
+      "look": "deep-blue",
+      "darkness": 14,
+      "colors": [
+        "#01040c",
+        "#0a2a6b",
+        "#2f6fc0",
+        "#b9dcff"
+      ]
+    },
+    "accent": {
+      "enabled": true,
+      "color": "#b9dcff"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(1,4,12,0.94) 0%, rgba(1,4,12,0.82) 70%, rgba(1,4,12,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "Inter",
+      "fontSize": 49
+    }
+  }
+}

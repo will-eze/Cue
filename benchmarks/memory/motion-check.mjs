@@ -5,7 +5,7 @@ import { start, wait, measure } from './run.mjs';
 import { live, screen, tab } from './situations.mjs';
 const sharp = createRequire(import.meta.url)('sharp'); let bad = 0; const ok = (n, v, x = '') => { if (!v) bad++; console.log(v ? 'ok    ' : 'FAILED', n, x); };
 let cue = await start(); const shot = async (n) => { const s = await cue.op.send('Page.captureScreenshot', { format: 'jpeg', quality: 85 }); fs.writeFileSync(`${process.env.CUE_BENCH}/${n}.jpg`, Buffer.from(s.result.data, 'base64')); };
-const pages = async (match) => Promise.all((await (await fetch('http://127.0.0.1:9391/json')).json()).filter((x) => x.type === 'page' && x.url.includes(match)).map(async (t) => {
+const pages = async (match) => Promise.all((await (await fetch(`http://127.0.0.1:${process.env.CUE_PORT || 9391}/json`)).json()).filter((x) => x.type === 'page' && x.url.includes(match)).map(async (t) => {
   const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((r) => { ws.onopen = r; }); let id = 0; const errors = [];
   const send = (method, params = {}) => new Promise((r) => { const i = ++id; const h = (m) => { const d = JSON.parse(m.data); if (d.id === i) { ws.removeEventListener('message', h); r(d.result); } }; ws.addEventListener('message', h); ws.send(JSON.stringify({ id: i, method, params })); });
   ws.addEventListener('message', (m) => { const d = JSON.parse(m.data); if (d.method === 'Runtime.consoleAPICalled' && d.params.type === 'error') errors.push(d.params.args.map((a) => a.value).join(' ')); }); await send('Runtime.enable');

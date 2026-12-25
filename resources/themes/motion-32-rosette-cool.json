@@ -1,0 +1,68 @@
+{
+  "name": "Rosette Cool",
+  "category": "song",
+  "sort_order": -469,
+  "style": {
+    "collection": "Families",
+    "family": "Rosette",
+    "version": "Cool",
+    "fontFamily": "Marcellus",
+    "color": "#ffffff",
+    "fontSize": 80,
+    "lineSpacing": 1.18,
+    "textBox": {
+      "x": 14,
+      "y": 14,
+      "w": 72,
+      "h": 72
+    },
+    "treatment": {
+      "glass": {
+        "enabled": true,
+        "tint": "#08090c",
+        "opacity": 0.72,
+        "blur": 10,
+        "radius": 10,
+        "pad": 56
+      }
+    },
+    "textShadow": {
+      "enabled": true,
+      "x": 0,
+      "y": 2,
+      "blur": 20,
+      "color": "rgba(0,0,0,0.6)"
+    },
+    "bgMotion": {
+      "look": "stained-glass",
+      "darkness": 30,
+      "saturation": 78,
+      "edges": 30,
+      "layers": [
+        {
+          "type": "glass",
+          "size": 34,
+          "light": 80
+        }
+      ],
+      "colors": [
+        "#04070d",
+        "#1b4fa8",
+        "#1f8a8b",
+        "#7fb0e0",
+        "#5a3fa0"
+      ]
+    },
+    "accent": {
+      "enabled": true,
+      "color": "#7fb0e0"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(4,7,13,0.94) 0%, rgba(4,7,13,0.82) 70%, rgba(4,7,13,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "Marcellus",
+      "fontSize": 50
+    }
+  }
+}

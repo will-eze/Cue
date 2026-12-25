@@ -1,0 +1,43 @@
+{
+  "name": "Prism Blue",
+  "category": "song",
+  "sort_order": -460,
+  "style": {
+    "collection": "Families",
+    "family": "Prism",
+    "version": "Blue",
+    "fontFamily": "Archivo",
+    "color": "#ffffff",
+    "fontSize": 88,
+    "lineSpacing": 1.12,
+    "bold": true,
+    "textShadow": {
+      "enabled": true,
+      "x": 0,
+      "y": 2,
+      "blur": 20,
+      "color": "rgba(0,0,0,0.6)"
+    },
+    "bgMotion": {
+      "look": "sun-glass",
+      "darkness": 22,
+      "colors": [
+        "#02040c",
+        "#0f2fa0",
+        "#3f8af0",
+        "#c8e4ff"
+      ]
+    },
+    "accent": {
+      "enabled": true,
+      "color": "#c8e4ff"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(2,4,12,0.94) 0%, rgba(2,4,12,0.82) 70%, rgba(2,4,12,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "Archivo",
+      "fontSize": 55
+    }
+  }
+}

@@ -108,7 +108,7 @@ Media › Motion opens `MotionStudio.jsx`: first the ready-made backgrounds by k
 
 **Readable words.** `bright` holds back wide bright areas and leaves thin lines and sparks alone. `brightest()` looks at 24 moments over the hour and returns the brightest letter-sized patch behind the words. Over `READABLE` the editor warns and offers "Darken it".
 
-**Files from 37.4 to 37.9** (`{design: ...}`, and the first maker's `design: 'maker'`) open as the nearest new background in their own colours, through the `OLD` maps. 28 built-in themes still use that form.
+**Files from 37.4 to 37.9** (`{design: ...}`, and the first maker's `design: 'maker'`) open as the nearest new background in their own colours, through the `OLD` maps. The built-in themes use the new form since 37.12.
 
 Hide, move, duplicate and remove are on the right and on a right-click of a layer or filter in the strip (one `actions` list feeds both). "More like this" (`moreLike()` in `utils/motionMix.js`) gives nine versions that keep the first layer, each darkened if it needs it. Colours can come from a logo or photo (`pictureColours()`, darkest first). Right-click › Export writes a `.motion` file with the name added, and "Open a file" reads one. Renderer only, no IPC.
 

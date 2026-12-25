@@ -26,7 +26,7 @@ export function themeSearchText(theme) {
   }
 
   if (st.family) parts.push(st.family, st.version, 'family');
-  if (st.bgMotion) parts.push('motion moving animated', String(st.bgMotion.design).replace(/-/g, ' '));
+  if (st.bgMotion) parts.push('motion moving animated', String(st.bgMotion.look || st.bgMotion.design || '').replace(/-/g, ' '));
   if (st.align === 'left') parts.push('left aligned');
   if (st.bgRef) parts.push(/\.(mp4|webm|mov|m4v)/i.test(st.bgRef) ? 'video motion' : 'photo image');
   else if (st.bgCss) parts.push('gradient solid');

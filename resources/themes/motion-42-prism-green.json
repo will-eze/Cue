@@ -1,0 +1,43 @@
+{
+  "name": "Prism Green",
+  "category": "song",
+  "sort_order": -459,
+  "style": {
+    "collection": "Families",
+    "family": "Prism",
+    "version": "Green",
+    "fontFamily": "Archivo",
+    "color": "#ffffff",
+    "fontSize": 88,
+    "lineSpacing": 1.12,
+    "bold": true,
+    "textShadow": {
+      "enabled": true,
+      "x": 0,
+      "y": 2,
+      "blur": 20,
+      "color": "rgba(0,0,0,0.6)"
+    },
+    "bgMotion": {
+      "look": "sun-glass",
+      "darkness": 22,
+      "colors": [
+        "#020a07",
+        "#0c5a3c",
+        "#3aa878",
+        "#d6f5d8"
+      ]
+    },
+    "accent": {
+      "enabled": true,
+      "color": "#d6f5d8"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(2,10,7,0.94) 0%, rgba(2,10,7,0.82) 70%, rgba(2,10,7,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "Archivo",
+      "fontSize": 55
+    }
+  }
+}

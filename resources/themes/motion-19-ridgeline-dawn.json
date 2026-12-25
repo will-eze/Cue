@@ -1,0 +1,56 @@
+{
+  "name": "Ridgeline Dawn",
+  "category": "song",
+  "sort_order": -482,
+  "style": {
+    "collection": "Families",
+    "family": "Ridgeline",
+    "version": "Dawn",
+    "fontFamily": "Lora",
+    "color": "#ffffff",
+    "fontSize": 84,
+    "lineSpacing": 1.16,
+    "textShadow": {
+      "enabled": true,
+      "x": 0,
+      "y": 2,
+      "blur": 20,
+      "color": "rgba(0,0,0,0.6)"
+    },
+    "bgMotion": {
+      "look": "mountains",
+      "layers": [
+        {
+          "type": "sky",
+          "height": 34,
+          "sun": 16,
+          "fade": 45
+        },
+        {
+          "type": "hills",
+          "height": 20,
+          "rows": 4,
+          "mist": 65,
+          "y": -18
+        }
+      ],
+      "colors": [
+        "#0f1a2c",
+        "#4f6791",
+        "#e59a6c",
+        "#ffdfae"
+      ]
+    },
+    "accent": {
+      "enabled": true,
+      "color": "#ffdfae"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(15,26,44,0.94) 0%, rgba(15,26,44,0.82) 70%, rgba(15,26,44,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "Lora",
+      "fontSize": 53
+    }
+  }
+}

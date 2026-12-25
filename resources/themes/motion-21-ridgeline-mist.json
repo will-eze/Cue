@@ -1,0 +1,56 @@
+{
+  "name": "Ridgeline Mist",
+  "category": "song",
+  "sort_order": -480,
+  "style": {
+    "collection": "Families",
+    "family": "Ridgeline",
+    "version": "Mist",
+    "fontFamily": "Lora",
+    "color": "#ffffff",
+    "fontSize": 84,
+    "lineSpacing": 1.16,
+    "textShadow": {
+      "enabled": true,
+      "x": 0,
+      "y": 2,
+      "blur": 20,
+      "color": "rgba(0,0,0,0.6)"
+    },
+    "bgMotion": {
+      "look": "mountains",
+      "layers": [
+        {
+          "type": "sky",
+          "height": 34,
+          "sun": 16,
+          "fade": 45
+        },
+        {
+          "type": "hills",
+          "height": 20,
+          "rows": 4,
+          "mist": 65,
+          "y": -18
+        }
+      ],
+      "colors": [
+        "#0a1214",
+        "#345058",
+        "#7fa09c",
+        "#e6efe6"
+      ]
+    },
+    "accent": {
+      "enabled": true,
+      "color": "#e6efe6"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(10,18,20,0.94) 0%, rgba(10,18,20,0.82) 70%, rgba(10,18,20,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "Lora",
+      "fontSize": 53
+    }
+  }
+}

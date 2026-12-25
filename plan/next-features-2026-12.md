@@ -1,8 +1,7 @@
 # Next features: plan, 23 December 2026
 
-**Where it stands (25 December 2026, v37.11.0):** every part is built. Part 7 at the end is Will's feedback on 37.10.0 and what was done. Work from the
-`component-refresh` branch (local only).
-Nothing goes to GitHub until Will says so.
+**Where it stands (25 December 2026, v37.12.0):** every part is built and released from `main`. Part 7 at the end is Will's feedback on 37.10.0 and what was
+done. 37.12.0 rebuilt the built-in motion themes on the new backgrounds: 17 designs, 51 colours, general subjects only.
 
 Build order: **0 Benchmark, 1 Stage, 2 Text size, 3 Memory, 4 Motion backgrounds, 5 Themes.**
 Themes go last because they need the text size rules and the motion backgrounds.

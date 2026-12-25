@@ -23,7 +23,7 @@ const res = path.join(app, MAC ? 'Contents/Resources' : 'resources');
 const exe = path.join(app, MAC ? 'Contents/MacOS/cue' : 'cue.exe');
 const lib = path.join(WORK, 'library');
 const media = path.join(WORK, 'media');
-const CDP = 9391, STATS = 9392;
+const CDP = Number(process.env.CUE_PORT) || 9391, STATS = CDP + 1; // a CUE_PORT and CUE_BENCH each: checks can run side by side
 
 export const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const argv = process.argv.slice(2);

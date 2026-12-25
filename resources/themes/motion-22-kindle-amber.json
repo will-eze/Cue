@@ -1,0 +1,53 @@
+{
+  "name": "Kindle Amber",
+  "category": "song",
+  "sort_order": -479,
+  "style": {
+    "collection": "Families",
+    "family": "Kindle",
+    "version": "Amber",
+    "fontFamily": "Archivo",
+    "color": "#ffffff",
+    "fontSize": 88,
+    "lineSpacing": 1.1,
+    "bold": true,
+    "textShadow": {
+      "enabled": true,
+      "x": 0,
+      "y": 2,
+      "blur": 20,
+      "color": "rgba(0,0,0,0.6)"
+    },
+    "bgMotion": {
+      "look": "holy-fire",
+      "layers": [
+        {
+          "type": "fire",
+          "height": 26,
+          "y": -24
+        },
+        {
+          "type": "embers",
+          "amount": 55
+        }
+      ],
+      "colors": [
+        "#0c0403",
+        "#7d1408",
+        "#e2541a",
+        "#ffc46b"
+      ]
+    },
+    "accent": {
+      "enabled": true,
+      "color": "#ffc46b"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(12,4,3,0.94) 0%, rgba(12,4,3,0.82) 70%, rgba(12,4,3,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "Archivo",
+      "fontSize": 55
+    }
+  }
+}

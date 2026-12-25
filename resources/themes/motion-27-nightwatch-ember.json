@@ -1,0 +1,49 @@
+{
+  "name": "Nightwatch Ember",
+  "category": "song",
+  "sort_order": -474,
+  "style": {
+    "collection": "Families",
+    "family": "Nightwatch",
+    "version": "Ember",
+    "fontFamily": "Cormorant Garamond",
+    "color": "#ffffff",
+    "fontSize": 100,
+    "lineSpacing": 1.08,
+    "textShadow": {
+      "enabled": true,
+      "x": 0,
+      "y": 2,
+      "blur": 20,
+      "color": "rgba(0,0,0,0.6)"
+    },
+    "bgMotion": {
+      "look": "night-sky",
+      "clear": 45,
+      "layers": [
+        {
+          "type": "stars",
+          "amount": 50,
+          "dust": 80
+        }
+      ],
+      "colors": [
+        "#0a0403",
+        "#5e2412",
+        "#d08a5c",
+        "#fff1dc"
+      ]
+    },
+    "accent": {
+      "enabled": true,
+      "color": "#fff1dc"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(10,4,3,0.94) 0%, rgba(10,4,3,0.82) 70%, rgba(10,4,3,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "Cormorant Garamond",
+      "fontSize": 63
+    }
+  }
+}

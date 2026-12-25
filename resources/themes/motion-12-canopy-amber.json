@@ -1,0 +1,45 @@
+{
+  "name": "Canopy Amber",
+  "category": "song",
+  "sort_order": -489,
+  "style": {
+    "collection": "Families",
+    "family": "Canopy",
+    "version": "Amber",
+    "fontFamily": "Montserrat",
+    "color": "#ffffff",
+    "fontSize": 84,
+    "lineSpacing": 1.14,
+    "bold": true,
+    "textShadow": {
+      "enabled": true,
+      "x": 0,
+      "y": 2,
+      "blur": 20,
+      "color": "rgba(0,0,0,0.6)"
+    },
+    "bgMotion": {
+      "look": "golden-light",
+      "darkness": 18,
+      "saturation": 82,
+      "edges": 25,
+      "colors": [
+        "#0d0703",
+        "#7a3d0e",
+        "#d98a2b",
+        "#ffe3a8"
+      ]
+    },
+    "accent": {
+      "enabled": true,
+      "color": "#ffe3a8"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(13,7,3,0.94) 0%, rgba(13,7,3,0.82) 70%, rgba(13,7,3,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "Montserrat",
+      "fontSize": 53
+    }
+  }
+}

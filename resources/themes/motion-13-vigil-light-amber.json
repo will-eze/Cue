@@ -1,0 +1,54 @@
+{
+  "name": "Vigil Light Amber",
+  "category": "song",
+  "sort_order": -488,
+  "style": {
+    "collection": "Families",
+    "family": "Vigil Light",
+    "version": "Amber",
+    "fontFamily": "EB Garamond",
+    "color": "#ffffff",
+    "fontSize": 98,
+    "lineSpacing": 1.12,
+    "textShadow": {
+      "enabled": true,
+      "x": 0,
+      "y": 2,
+      "blur": 20,
+      "color": "rgba(0,0,0,0.6)"
+    },
+    "bgMotion": {
+      "look": "candlelight",
+      "layers": [
+        {
+          "type": "bokeh",
+          "opacity": 24,
+          "size": 35
+        },
+        {
+          "type": "candles",
+          "tall": 14,
+          "flame": 40,
+          "count": 9
+        }
+      ],
+      "colors": [
+        "#080403",
+        "#5a2a10",
+        "#c9762e",
+        "#fff0cc"
+      ]
+    },
+    "accent": {
+      "enabled": true,
+      "color": "#fff0cc"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(8,4,3,0.94) 0%, rgba(8,4,3,0.82) 70%, rgba(8,4,3,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "EB Garamond",
+      "fontSize": 62
+    }
+  }
+}

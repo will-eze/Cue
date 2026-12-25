@@ -1,0 +1,42 @@
+{
+  "name": "Northlight Amber",
+  "category": "song",
+  "sort_order": -495,
+  "style": {
+    "collection": "Families",
+    "family": "Northlight",
+    "version": "Amber",
+    "fontFamily": "Jost",
+    "color": "#ffffff",
+    "fontSize": 88,
+    "lineSpacing": 1.14,
+    "textShadow": {
+      "enabled": true,
+      "x": 0,
+      "y": 2,
+      "blur": 20,
+      "color": "rgba(0,0,0,0.6)"
+    },
+    "bgMotion": {
+      "look": "northern-lights",
+      "darkness": 12,
+      "colors": [
+        "#0a0604",
+        "#b8641a",
+        "#8a2f3a",
+        "#ffd08a"
+      ]
+    },
+    "accent": {
+      "enabled": true,
+      "color": "#ffd08a"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(10,6,4,0.94) 0%, rgba(10,6,4,0.82) 70%, rgba(10,6,4,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "Jost",
+      "fontSize": 55
+    }
+  }
+}

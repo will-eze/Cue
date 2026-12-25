@@ -1,0 +1,57 @@
+{
+  "name": "Overture Plum",
+  "category": "song",
+  "sort_order": -458,
+  "style": {
+    "collection": "Families",
+    "family": "Overture",
+    "version": "Plum",
+    "fontFamily": "Jost",
+    "color": "#ffffff",
+    "fontSize": 88,
+    "lineSpacing": 1.14,
+    "textShadow": {
+      "enabled": true,
+      "x": 0,
+      "y": 2,
+      "blur": 20,
+      "color": "rgba(0,0,0,0.6)"
+    },
+    "bgMotion": {
+      "look": "arc-lines",
+      "clear": 45,
+      "darkness": 14,
+      "layers": [
+        {
+          "type": "glow",
+          "y": -60,
+          "radius": 70,
+          "opacity": 22,
+          "tint": 1
+        },
+        {
+          "type": "arcs",
+          "radius": 88,
+          "band": 24
+        }
+      ],
+      "colors": [
+        "#0a0410",
+        "#4a1a55",
+        "#a8478c",
+        "#ffd0d8"
+      ]
+    },
+    "accent": {
+      "enabled": true,
+      "color": "#ffd0d8"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(10,4,16,0.94) 0%, rgba(10,4,16,0.82) 70%, rgba(10,4,16,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "Jost",
+      "fontSize": 55
+    }
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "name": "Crossway Blue",
+  "category": "song",
+  "sort_order": -466,
+  "style": {
+    "collection": "Families",
+    "family": "Crossway",
+    "version": "Blue",
+    "fontFamily": "Playfair Display",
+    "color": "#ffffff",
+    "fontSize": 84,
+    "lineSpacing": 1.14,
+    "textShadow": {
+      "enabled": true,
+      "x": 0,
+      "y": 2,
+      "blur": 20,
+      "color": "rgba(0,0,0,0.6)"
+    },
+    "bgMotion": {
+      "look": "cross-and-light",
+      "darkness": 22,
+      "layers": [
+        {
+          "type": "crosslight",
+          "size": 170,
+          "y": 32,
+          "thick": 38,
+          "light": 55
+        },
+        {
+          "type": "dust",
+          "opacity": 45
+        }
+      ],
+      "colors": [
+        "#020614",
+        "#0b2f8f",
+        "#2f7df0",
+        "#dcecff"
+      ]
+    },
+    "accent": {
+      "enabled": true,
+      "color": "#dcecff"
+    },
+    "ltBar": {
+      "css": "linear-gradient(to top, rgba(2,6,20,0.94) 0%, rgba(2,6,20,0.82) 70%, rgba(2,6,20,0) 100%)"
+    },
+    "lt": {
+      "fontFamily": "Playfair Display",
+      "fontSize": 53
+    }
+  }
+}

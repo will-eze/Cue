@@ -168,7 +168,8 @@ export function seedBundledThemes() {
 // Built-in themes that were dropped (a road marked SLOW, a motorbike crossing the sunset, a duplicate...). Copies of
 // Cue that already have them lose them too, unless a rundown, an item or a default is using one: that one stays,
 // out of the picker, and goes once nothing uses it. Songs keep a look that was applied to them.
-const RETIRED = ['Valley Road', 'Overcast', 'Fallen Leaves', 'Lisbon Dawn', 'Beacon', 'Wild Meadow', 'Autumn Praise', 'Desert Dawn', 'Graphite', 'Still Waters', 'Wonder'];
+const RETIRED = ['Valley Road', 'Overcast', 'Fallen Leaves', 'Lisbon Dawn', 'Beacon', 'Wild Meadow', 'Autumn Praise', 'Desert Dawn', 'Graphite', 'Still Waters', 'Wonder',
+  'Harbour Moss', ...['Advent', 'Christmas', 'Lent', 'Easter', 'Pentecost', 'Harvest'].map((s) => `Church Year ${s}`)];
 function retireThemes(db) {
   const defaults = ['default_theme_id', 'default_theme_id_song', 'default_theme_id_scripture', 'default_theme_id_slide'].map((k) => Number(getSetting(k)));
   for (const t of db.prepare(`SELECT id, style_json FROM themes WHERE builtin=1 AND name IN (${RETIRED.map(() => '?').join(',')})`).all(...RETIRED)) {
