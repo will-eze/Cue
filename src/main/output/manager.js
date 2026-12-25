@@ -68,9 +68,15 @@ function getLtFontScalePct() {
   return lowerthirdFontScale;
 }
 // Text sizing carried on every content payload. textFit is how full-screen words are sized:
-// 'auto' (default, fill the text box), 'shrink' (theme size, smaller if it overflows) or 'fixed'
-// (theme size × the channel's Content Size, which goes separately on 'content:scale').
-const TEXT_FITS = ['auto', 'shrink', 'fixed'];
+// 'auto' (default: a comfortable size, one for a whole song), 'max' (every slide as big as it goes) or 'shrink' (a line of
+// a song never breaks). The channel's Content Size moves auto and shrink, and goes separately on 'content:scale'.
+const TEXT_FITS = ['auto', 'max', 'shrink'];
+// Content Size used to count in 'fixed' only, a fourth way that is gone. One left over from then would now show.
+export function tidyTextFit() {
+  if (getSetting('text_fit_ways') === '3') return;
+  if (getSetting('text_fit') !== 'fixed') getDb().prepare('UPDATE output_channels SET content_font_scale = 100').run();
+  setSetting('text_fit_ways', '3');
+}
 function textSizing() {
   return { ltFontScale: getLtFontScalePct() / 100, textFit: TEXT_FITS.find((f) => f === getSetting('text_fit')) || 'auto' };
 }
@@ -1956,7 +1962,7 @@ function resolveLogo(channel) {
   return { path: null, fromOverride: false };
 }
 
-// Flat background cascade: lock → slot override → song default → effective theme
+// Flat background cascade: lock → slot override → the item's own theme → song default → effective theme
 // (item→service→app) → legacy per-surface global → black. (Renderer
 // OperatorView.resolveBackground is the live source of truth; this mirror keeps the
 // exported helper honest. Best-effort: it resolves a theme's media background_id, not
@@ -1982,7 +1988,10 @@ export function resolveBackground(item) {
     return pathOf(item.song.default_background_id);
   }
   if (item.background_override_id) return pathOf(item.background_override_id);
-  if (item.item_type === 'song' && item.song?.default_background_id) {
+  // A theme set on this item beats the song's own background.
+  const itemBg = themeBgPath(item.theme_override_id);
+  if (itemBg) return itemBg;
+  if (item.item_type === 'song' && !item.theme_override_id && item.song?.default_background_id) {
     const p = pathOf(item.song.default_background_id);
     if (p) return p;
     // fall through to the theme / live global below

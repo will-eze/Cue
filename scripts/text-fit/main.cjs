@@ -1,4 +1,4 @@
-// Auto fit on every built-in song theme, in the real output template, hidden.
+// Auto fit, Max fit and Shrink to fit on every built-in song theme, in the real output template, hidden.
 //   npx electron scripts/text-fit/main.cjs [folder for pictures]
 // Fails if a word is cut off, the padding is under 5%, a lyric line breaks in a different place from one theme to
 // the next, or the biggest theme's letters are more than 1.5 times the smallest's (themes with their own size left out).
@@ -56,6 +56,21 @@ app.whenReady().then(async () => {
   if (edge.side < CLEAR || edge.ends < CLEAR) fail(`text box to the edge: ${JSON.stringify(edge)}`);
   const runs = await show({ ...base, runs: [{ start: 0, end: 7, bold: true }, { start: 60, end: 70, color: '#ff0000' }] }, SAMPLES.long2);
   if (runs.breaks !== (await show(base, SAMPLES.long2)).breaks) fail(`bold words moved a break: ${runs.breaks}`);
+  // The three ways, on a song: auto and shrink keep one size all through it, shrink never breaks a line, max is never smaller.
+  const LONG = 'And though this world with devils filled should threaten to undo us we will not fear', song = [SAMPLES.verse6, 'Hallelujah', SAMPLES.verse4, SAMPLES.chorus];
+  const sized = (textFit, style, text, songText = song) => js(`__cbs.onSlideUpdate(${JSON.stringify({ type: 'content', text, songText, styleJson: { ...style, bgRef: undefined }, textFit, backgroundPath: null, transition: { type: 'none' } })}); ${READ}`);
+  for (const t of themes) {
+    const own = !!t.style.textBox, seen = {}; // a theme with its words in part of the screen may have to break a line
+    for (const fit of ['auto', 'shrink', 'max']) { seen[fit] = []; for (const s of [...song].reverse()) seen[fit].push(await sized(fit, t.style, s)); }
+    for (const fit of ['auto', 'shrink']) if (!own && new Set(seen[fit].map((x) => x.px)).size > 1) fail(`${t.name}, ${fit}: not one size, ${seen[fit].map((x) => x.px)}`);
+    [...song].reverse().forEach((s, i) => { if (!own && seen.shrink[i].rows !== s.split('\n').length) fail(`${t.name}, shrink: a line broke, ${seen.shrink[i].breaks}`); if (seen.max[i].px < seen.auto[i].px - 1 || seen.max[i].px < seen.shrink[i].px - 1) fail(`${t.name}, max: ${seen.max[i].px} against ${seen.auto[i].px} and ${seen.shrink[i].px}`); });
+    if (seen.auto[0].px < seen.shrink[0].px - 1) fail(`${t.name}: auto ${seen.auto[0].px} is smaller than shrink ${seen.shrink[0].px}`);
+    for (const x of Object.values(seen).flat()) if (x.side < CLEAR || x.ends < CLEAR || x.breaks.includes('WORD BROKEN')) fail(`${t.name}: ${JSON.stringify(x)}`);
+  }
+  // One very long line makes its own slide small, not the song. One nobody could read breaks.
+  const mixed = [LONG, SAMPLES.chorus], [long, rest, alone] = [await sized('shrink', base, LONG, mixed), await sized('shrink', base, SAMPLES.chorus, mixed), await sized('shrink', base, SAMPLES.chorus, [SAMPLES.chorus])];
+  if (long.rows !== 1 && long.px < 60 || rest.px !== alone.px || long.px >= rest.px) fail(`a long line: ${long.px} on ${long.rows} lines, the rest ${rest.px}, usually ${alone.px}`);
+  const endless = await sized('shrink', base, `${LONG} ${LONG}`, [`${LONG} ${LONG}`, SAMPLES.chorus]); if (endless.rows < 2 || endless.px < 40) fail(`an endless line: ${endless.px} on ${endless.rows}`);
   if (out) {
     fs.mkdirSync(out, { recursive: true });
     for (const n of ['Headline', 'Cathedral', 'Grace', 'Modern Worship', 'Starlit', 'Vintage Press', 'Broadcast', 'Basilica', 'Cinema', 'Reverence']) {

@@ -1,0 +1,25 @@
+// node --experimental-detect-module src/shared/theme-mix.test.mjs
+import assert from 'node:assert/strict';
+import { textStyles, mixStyle, mixName, suggestName } from './theme-mix.js';
+const harbour = { fontFamily: 'Lato', color: '#ffffff', fontSize: 88, lineSpacing: 1.16, align: 'left', textShadow: { enabled: true }, bgMotion: { look: 'sea' }, treatment: { scrim: 'left', tint: { amount: 0.1 }, glass: { enabled: true } }, ltBar: { css: 'x' }, lt: { fontFamily: 'Lato', fontSize: 55 } };
+const paper = { fontFamily: 'Lora', color: '#14171c', fontSize: 80, bgCss: '#f4f1ea' }, cinzel = { fontFamily: 'Cinzel', uppercase: true, fontSize: 74, lt: { fontSize: 50 } };
+const texts = textStyles([harbour, paper, cinzel, { ...cinzel, fontSize: 60 }, null, {}]);
+assert.deepEqual(texts.map((t) => t.name), ['Cinzel capitals', 'Lato', 'Lora']);
+const before = JSON.stringify(harbour);
+let m = mixStyle(harbour, { text: texts[0] });
+assert.equal(m.fontFamily, 'Cinzel'); assert.equal(m.uppercase, true); assert.equal(m.lineSpacing, undefined, 'the old line spacing goes with the old text');
+assert.deepEqual([m.lt.fontFamily, m.lt.fontSize], ['Cinzel', 50]); assert.equal(m.align, 'left'); assert.deepEqual(m.bgMotion, harbour.bgMotion); assert.equal('name' in m || 'ltFontSize' in m, false);
+m = mixStyle(harbour, { background: { name: 'Hall', picture: true } });
+assert.equal(m.bgMotion, undefined); assert.deepEqual(m.treatment, { glass: { enabled: true }, scrim: 'flat', scrimStrength: 0.35 }); assert.equal(m.fontFamily, 'Lato'); assert.equal(m.color, '#ffffff');
+m = mixStyle(harbour, { background: { name: 'Fire', motion: { look: 'fire' } } });
+assert.deepEqual(m.bgMotion, { look: 'fire' }); assert.deepEqual(m.treatment, { glass: { enabled: true } });
+assert.equal(mixStyle(harbour, { background: { name: 'Cream', css: '#f4f1ea' } }).color, '#14171c', 'light words on a light colour turn dark');
+assert.equal(mixStyle(paper, { background: { name: 'Fire', motion: {} } }).color, '#ffffff', 'dark words on a picture turn white');
+assert.equal(mixStyle(paper, { background: { name: 'White', css: '#ffffff' } }).color, '#14171c');
+assert.equal(mixStyle(harbour, { background: { name: 'x', css: 'linear-gradient(#000, #111)' } }).color, '#ffffff');
+assert.deepEqual(mixStyle(harbour, {}), harbour); assert.equal(JSON.stringify(harbour), before, 'the theme it came from is not touched');
+const mix = { text: { name: 'Cinzel' }, background: { name: 'Fire' } };
+assert.equal(mixName('Harbour Blue', mix), 'Harbour Blue with Cinzel and Fire'); assert.equal(mixName('Harbour Blue', {}), 'Harbour Blue');
+assert.equal(suggestName('Harbour Blue', mix), 'Cinzel on Fire'); assert.equal(suggestName('Harbour Blue', { background: mix.background }), 'Harbour Blue, Fire');
+assert.deepEqual(textStyles([{ fontFamily: 'Bebas Neue' }, { fontFamily: 'Bebas Neue', uppercase: true }]).map((t) => t.name), ['Bebas Neue']);
+console.log('theme-mix: passed');

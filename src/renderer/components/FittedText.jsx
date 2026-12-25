@@ -3,9 +3,9 @@ import '../../output/text-fit.js';
 
 // How full-screen words are sized, for every output (`settings.text_fit`).
 export const TEXT_FITS = [
-  { id: 'auto', label: 'Auto fit', icon: 'fit_screen' },
-  { id: 'shrink', label: 'Shrink to fit', icon: 'close_fullscreen' },
-  { id: 'fixed', label: 'Fixed size', icon: 'format_size' },
+  { id: 'auto', label: 'Auto fit', icon: 'fit_screen', about: 'A comfortable size, the same all through a song' },
+  { id: 'max', label: 'Max fit', icon: 'open_in_full', about: 'Every slide as big as it goes' },
+  { id: 'shrink', label: 'Shrink to fit', icon: 'close_fullscreen', about: 'Each line of a song stays on one line' },
 ];
 
 export function useTextFit() {
@@ -20,12 +20,13 @@ export function useTextFit() {
   return fit;
 }
 
-const { fitFont, textRoom, autoFit, reset } = window.CueTextFit; // the same code the output windows run
-export const { AUTO_MAX } = window.CueTextFit;
+const { textRoom, fitWords, fitFont, reset } = window.CueTextFit; // the same code the output windows run
+export const { AUTO_MAX, MAX } = window.CueTextFit;
 
-// The words of one text box at basePx × scale, sized the way `fit` says ('fixed' leaves them). Looks again on
-// every render, since any restyle can change the height, but only refits when something it depends on moved.
-export default function FittedText({ html, style, basePx, scale = 1, minPx = 24, fit, footerRef = null, verticalAlign, autoScale }) {
+// The words of one text box, sized the way `fit` says: one of TEXT_FITS, 'box' for basePx × scale or what fits, or
+// 'fixed' for exactly that. song: the words of
+// all the song's slides, which share one size. Looks again on every render, since any restyle can change the height, but only refits when something it depends on moved.
+export default function FittedText({ html, style, basePx, scale = 1, minPx = 24, fit, footerRef = null, verticalAlign, autoScale, song = null }) {
   const ref = useRef(null);
   const fitted = useRef('');
   const [fonts, fontsLoaded] = useState(0);
@@ -37,16 +38,16 @@ export default function FittedText({ html, style, basePx, scale = 1, minPx = 24,
   const max = Math.round(basePx * scale);
   useLayoutEffect(() => {
     const el = ref.current, box = el.parentElement, foot = footerRef?.current;
-    const now = JSON.stringify([html, style, max, minPx, fit, autoScale, verticalAlign, fonts, box.style.cssText, box.offsetLeft, box.offsetTop, box.clientWidth, box.clientHeight, foot?.textContent, foot?.offsetTop, foot?.offsetHeight]);
+    const now = JSON.stringify([html, song, style, max, minPx, fit, autoScale, verticalAlign, fonts, box.style.cssText, box.offsetLeft, box.offsetTop, box.clientWidth, box.clientHeight, foot?.textContent, foot?.offsetTop, foot?.offsetHeight]);
     if (now === fitted.current) return;
     fitted.current = now;
     reset(el);
     el.style.fontSize = max + 'px';
     if (fit === 'fixed' || !el.textContent || !box.clientHeight) return;
-    const room = textRoom(box, foot, verticalAlign);
-    if (fit === 'auto') autoFit(el, minPx, AUTO_MAX, room, (Number(autoScale) || 100) / 100);
-    else fitFont(el, minPx, max, () => el.offsetHeight <= room + 1);
+    const room = textRoom(box, foot, verticalAlign), full = textRoom(box, null);
+    if (fit === 'box') fitFont(el, minPx, max, () => el.offsetHeight <= room + 1);
+    else fitWords(el, { mode: fit, size: scale, room, full, scale: (Number(autoScale) || 100) / 100, song });
   });
-  // Keyed by its words: autoFit rearranges the lines, so new words need a clean element.
+  // Keyed by its words: fitWords rearranges the lines, so new words need a clean element.
   return <div key={html} ref={ref} style={style} dangerouslySetInnerHTML={{ __html: html }} />;
 }

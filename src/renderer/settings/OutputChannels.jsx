@@ -210,7 +210,7 @@ export default function OutputChannels() {
         </span>
         <div className="flex gap-[2px]">
           {TEXT_FITS.map((f) => (
-            <button key={f.id} aria-pressed={textFit === f.id} onClick={() => window.cue.output.setTextFit(f.id)}
+            <button key={f.id} aria-pressed={textFit === f.id} title={f.about} onClick={() => window.cue.output.setTextFit(f.id)}
               className={`btn btn-sm btn-toggle btn-toggle-outline ${textFit === f.id ? 'is-on' : ''}`}>{f.label}</button>
           ))}
         </div>
@@ -357,7 +357,7 @@ export default function OutputChannels() {
               onDelete={() => handleDeleteChannel(ch.id)}
               onAddMonitor={(display) => handleAddMonitor(ch.id, display)}
               onRemoveMonitor={handleRemoveMonitor}
-              fixedSize={textFit === 'fixed'}
+              sizable={textFit !== 'max'}
               ndiError={ndiErrors[ch.id] || null}
             />
           ))}
@@ -369,7 +369,7 @@ export default function OutputChannels() {
 
 // ─── Channel Card ────────────────────────────────────────────────────────────
 
-function ChannelCard({ channel, monitors, screens, assignedBounds, onUpdate, onDelete, onAddMonitor, onRemoveMonitor, ndiError, fixedSize }) {
+function ChannelCard({ channel, monitors, screens, assignedBounds, onUpdate, onDelete, onAddMonitor, onRemoveMonitor, ndiError, sizable }) {
   const [editing, setEditing] = useState(false);
   const [editData, setEditData] = useState({});
   const [showScreenPicker, setShowScreenPicker] = useState(false);
@@ -507,8 +507,8 @@ function ChannelCard({ channel, monitors, screens, assignedBounds, onUpdate, onD
       </div>
 
       {/* Content size — full-screen lyric/scripture output only (lower-third has its
-          own global scale), and only while Text size is Fixed: otherwise Cue sets it. Screen + NDI fullscreen channels. */}
-      {fixedSize && channel.template === 'fullscreen' && (
+          own global scale), and not in Max fit, which is always as big as it goes. Screen + NDI fullscreen channels. */}
+      {sizable && channel.template === 'fullscreen' && (
         <ContentSizeControl
           value={channel.content_font_scale ?? 100}
           onCommit={(pct) => onUpdate({ content_font_scale: pct })}

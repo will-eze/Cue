@@ -483,8 +483,8 @@ export default function PresentationEditor({ presentationId, onClose: closeNow, 
   }
 
   function onPickMedia(asset) {
-    if (picker === 'element') addElement(newImageElement(asset));
-    else if (picker === 'background') patchSlide({ background_id: asset.id, background_path: asset.path });
+    if (picker === 'element') { if (asset) addElement(newImageElement(asset)); }
+    else if (picker === 'background') patchSlide({ background_id: asset?.id ?? null, background_path: asset?.path ?? null });
     setPicker(null);
   }
 

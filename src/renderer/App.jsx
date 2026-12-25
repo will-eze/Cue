@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { warmStills } from './utils/motionStills';
 import cueLogo from '../../logo/cue-logo.svg';
 import OperatorView from './views/OperatorView';
 import MultiviewView from './views/MultiviewView';
@@ -96,6 +97,9 @@ export default function App() {
     window.cue.output.getState().then(applyState);
     return () => { offNdi(); offUpdate(); offState(); };
   }, []);
+
+  // Pictures of the motion backgrounds, a while after the start so it doesn't slow it down.
+  useEffect(() => { const t = setTimeout(() => warmStills().catch(() => {}), 4000); return () => clearTimeout(t); }, []);
 
   // Recovery / display / media-problem notices from main. One subscription each; the
   // dedupe maps keep a flapping output from stacking identical toasts.

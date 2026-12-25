@@ -1,15 +1,15 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import MediaThumb from './MediaThumb';
+import MediaThumb, { VideoMark } from './MediaThumb';
 import { useModalGuard } from '../utils/modalGuard';
 import { useFocusTrap } from '../utils/useFocusTrap';
 
+// A click picks and closes, like every other picker. The None tile clears it.
 export default function MediaPickerModal({ onSelect, onClose, initialId = null }) {
   useModalGuard();
   const trapRef = React.useRef(null);
   useFocusTrap(trapRef);
   const [assets, setAssets] = useState([]);
-  const [selectedId, setSelectedId] = useState(initialId);
   const fileInputRef = useRef(null);
 
   useEffect(() => {
@@ -31,10 +31,9 @@ export default function MediaPickerModal({ onSelect, onClose, initialId = null }
     const paths = files.map((f) => f.path).filter(Boolean);
     if (!paths.length) return;
     const imported = await window.cue.media.import(paths);
-    setAssets((prev) => [
-      ...prev,
-      ...imported.filter((a) => a.type === 'image' || a.type === 'video'),
-    ]);
+    const added = imported.filter((a) => a.type === 'image' || a.type === 'video');
+    if (added.length === 1) { onSelect(added[0]); return; }
+    setAssets((prev) => [...added, ...prev]);
     e.target.value = '';
   }
 
@@ -60,27 +59,28 @@ export default function MediaPickerModal({ onSelect, onClose, initialId = null }
           <div className="grid gap-sm" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))' }}>
 
             {/* None tile */}
-            <div
+            <button
               className={`cursor-pointer rounded-lg border-2 aspect-video flex flex-col items-center justify-center gap-xs bg-surface-container transition-colors ${
-                selectedId === null ? 'border-primary' : 'border-outline-variant/30 hover:border-outline-variant'
+                initialId === null ? 'border-primary' : 'border-outline-variant/30 hover:border-outline-variant'
               }`}
-              onClick={() => setSelectedId(null)}
+              onClick={() => onSelect(null)}
             >
               <span className="material-symbols-outlined text-on-surface-variant/70 text-2xl">block</span>
               <span className="text-[11px] font-mono text-on-surface-variant/70">None</span>
-            </div>
+            </button>
 
             {assets.map((asset) => (
-              <div
-                key={asset.id}
-                className={`cursor-pointer rounded-lg border-2 overflow-hidden transition-colors ${
-                  selectedId === asset.id ? 'border-primary' : 'border-transparent hover:border-outline-variant'
+              <button
+                key={asset.id} data-media-id={asset.id}
+                className={`text-left cursor-pointer rounded-lg border-2 overflow-hidden transition-colors ${
+                  initialId === asset.id ? 'border-primary' : 'border-transparent hover:border-outline-variant'
                 }`}
-                onClick={() => setSelectedId(asset.id)}
+                onClick={() => onSelect(asset)}
               >
                 <div className="aspect-video bg-black relative">
                   <MediaThumb path={asset.path} alt={asset.filename} className="w-full h-full object-cover" />
-                  {selectedId === asset.id && (
+                  {asset.type === 'video' && <VideoMark />}
+                  {initialId === asset.id && (
                     <div className="absolute inset-0 bg-primary/20 flex items-center justify-center">
                       <span
                         className="material-symbols-outlined text-primary text-2xl"
@@ -92,7 +92,7 @@ export default function MediaPickerModal({ onSelect, onClose, initialId = null }
                 <p className="text-[11px] font-mono text-on-surface truncate px-xs py-[3px] bg-surface-container">
                   {asset.filename}
                 </p>
-              </div>
+              </button>
             ))}
 
             {assets.length === 0 && (
@@ -129,15 +129,6 @@ export default function MediaPickerModal({ onSelect, onClose, initialId = null }
               className="btn btn-secondary"
             >
               Cancel
-            </button>
-            <button
-              onClick={() => {
-                const asset = selectedId !== null ? (assets.find((a) => a.id === selectedId) || null) : null;
-                onSelect(asset);
-              }}
-              className="btn btn-primary"
-            >
-              {selectedId === null ? 'Clear Background' : 'Set Background'}
             </button>
           </div>
         </div>

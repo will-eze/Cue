@@ -14,6 +14,12 @@
 // "content edits are not the theme."
 const CONTENT_ONLY_KEYS = new Set(['runs', 'textBox']);
 
+// A section's style without its base look: for an item given a theme of its own, which beats a look saved in the song.
+export function contentOnly(sectionStyle) {
+  const kept = Object.entries(sectionStyle || {}).filter(([k]) => CONTENT_ONLY_KEYS.has(k));
+  return kept.length ? Object.fromEntries(kept) : null;
+}
+
 export function mergeSlideStyle(sectionStyle, themeStyle) {
   const hasBaseLook = sectionStyle && Object.keys(sectionStyle).some((k) => !CONTENT_ONLY_KEYS.has(k));
   if (hasBaseLook) return sectionStyle;          // explicit baked look wins

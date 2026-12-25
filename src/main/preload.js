@@ -56,7 +56,7 @@ contextBridge.exposeInMainWorld('cue', {
     setItemContent: (itemId, content) => ipcRenderer.invoke('services:setItemContent', itemId, content),
     setItemAdvance: (itemId, seconds, loop, wrap) => ipcRenderer.invoke('services:setItemAdvance', itemId, seconds, loop, wrap),
     setServiceTheme: (serviceId, themeId) => ipcRenderer.invoke('services:setServiceTheme', serviceId, themeId),
-    setItemTheme: (itemId, themeId) => ipcRenderer.invoke('services:setItemTheme', itemId, themeId),
+    setItemTheme: (itemId, themeId, backgroundId) => ipcRenderer.invoke('services:setItemTheme', itemId, themeId, backgroundId),
     duplicateItem: (itemId) => ipcRenderer.invoke('services:duplicateItem', itemId),
     applyBackgroundToRundown: (serviceId, mediaId) => ipcRenderer.invoke('services:applyBackgroundToRundown', serviceId, mediaId),
     clearItems: (serviceId) => ipcRenderer.invoke('services:clearItems', serviceId),
@@ -202,6 +202,8 @@ contextBridge.exposeInMainWorld('cue', {
     listAll: () => ipcRenderer.invoke('media:listAll'),
     delete: (id) => ipcRenderer.invoke('media:delete', id),
     deleteMany: (ids) => ipcRenderer.invoke('media:deleteMany', ids),
+    motionStills: (code) => ipcRenderer.invoke('media:motionStills', code),
+    saveMotionStill: (file, bytes) => ipcRenderer.invoke('media:saveMotionStill', file, bytes),
     saveMotion: (m) => ipcRenderer.invoke('media:saveMotion', m), // {id?, name, settings}
     deleteAll: () => ipcRenderer.invoke('media:deleteAll'),
     findUnused: () => ipcRenderer.invoke('media:findUnused'),
@@ -242,8 +244,8 @@ contextBridge.exposeInMainWorld('cue', {
     setLayout:      (id, layout)             => ipcRenderer.invoke('themes:setLayout', id, layout),
     delete:         (id)                     => ipcRenderer.invoke('themes:delete', id),
     applyToSong:       (themeId, songId, setBg) => ipcRenderer.invoke('themes:applyToSong', themeId, songId, setBg),
-    applyToRundown:    (themeId, svcId, setBg)  => ipcRenderer.invoke('themes:applyToRundown', themeId, svcId, setBg),
-    applyToAllSongs:   (themeId, setBg)         => ipcRenderer.invoke('themes:applyToAllSongs', themeId, setBg),
+    ownBackgrounds:    ()                       => ipcRenderer.invoke('themes:ownBackgrounds'),
+    addOwnBackground:  (b)                      => ipcRenderer.invoke('themes:addOwnBackground', b), // { id } or { css, name }
     resolveBackground: (themeId)                => ipcRenderer.invoke('themes:resolveBackground', themeId),
     resetSongToTheme:    (songId)               => ipcRenderer.invoke('themes:resetSongToTheme', songId),
     resetAllSongsToTheme: ()                    => ipcRenderer.invoke('themes:resetAllSongsToTheme'),

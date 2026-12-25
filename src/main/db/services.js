@@ -193,9 +193,11 @@ export function getById(id) {
   return service;
 }
 
+// A new rundown starts with the theme of the last one, unless it is given one (or null).
 export function create(data) {
+  const last = () => getDb().prepare('SELECT theme_id FROM services ORDER BY id DESC LIMIT 1').get()?.theme_id;
   const { lastInsertRowid } = getDb().prepare('INSERT INTO services (title, date, notes, theme_id) VALUES (?, ?, ?, ?)')
-    .run(data.title, data.date || null, data.notes || null, data.theme_id || null);
+    .run(data.title, data.date || null, data.notes || null, (data.theme_id === undefined ? last() : data.theme_id) || null);
   return Number(lastInsertRowid);
 }
 
@@ -296,15 +298,13 @@ export function setItemBackground(itemId, mediaId) {
   const item = db.prepare('SELECT item_type, ref_id FROM service_items WHERE id=?').get(itemId);
   // A locked song's background is pinned — a per-slot override must not change what
   // shows. Resolution already puts lock above the slot override, but skip writing the
-  // override (and the song default) entirely so the lock is honoured end to end.
+  // override entirely so the lock is honoured end to end.
   if (item?.item_type === 'song' && item.ref_id) {
     const song = db.prepare('SELECT background_locked FROM songs WHERE id=?').get(item.ref_id);
     if (song?.background_locked) return;
   }
+  // Only this item: the song in the library keeps no background, or it would turn up in other rundowns.
   db.prepare('UPDATE service_items SET background_override_id=? WHERE id=?').run(mediaId || null, itemId);
-  if (item?.item_type === 'song' && item.ref_id) {
-    db.prepare(`UPDATE songs SET default_background_id=?, updated_at=datetime('now') WHERE id=?`).run(mediaId || null, item.ref_id);
-  }
 }
 
 // Edit the text of a text-only item in place: a section header's label (v37) or a
@@ -327,8 +327,9 @@ export function setServiceTheme(serviceId, themeId) {
   getDb().prepare('UPDATE services SET theme_id=? WHERE id=?').run(themeId || null, serviceId);
 }
 
-export function setItemTheme(itemId, themeId) {
-  getDb().prepare('UPDATE service_items SET theme_override_id=? WHERE id=?').run(themeId || null, itemId);
+// A theme brings its own background, so one set on this item before goes. `backgroundId` puts one back (Undo).
+export function setItemTheme(itemId, themeId, backgroundId = null) {
+  getDb().prepare('UPDATE service_items SET theme_override_id=?, background_override_id=? WHERE id=?').run(themeId || null, backgroundId || null, itemId);
 }
 
 // Auto-advance interval in seconds + loop mode. Falsy / <= 0 seconds clears the

@@ -7,7 +7,7 @@
     "color": "#e8c878",
     "uppercase": true,
     "fontSize": 60,
-    "letterSpacing": 0.08,
+    "letterSpacing": 0.05,
     "textShadow": {
       "enabled": true,
       "x": 0,

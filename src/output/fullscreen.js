@@ -299,26 +299,24 @@ let CONTENT_FONT_SCALE = (() => {
   return isFinite(v) && v > 0 ? v : 1;
 })();
 
-// Setting `text_fit` ('auto' | 'shrink' | 'fixed'), carried on every content payload.
+// Setting `text_fit` ('auto' | 'max' | 'shrink'), carried on every content payload.
 let TEXT_FIT = 'auto';
-// Content Size counts in 'fixed' only: the other two set the size themselves.
-const contentScale = () => (TEXT_FIT === 'fixed' ? CONTENT_FONT_SCALE : 1);
+// Content Size moves the usual size. Max fit has no usual size: it is always as big as it goes.
+const contentScale = () => (TEXT_FIT === 'max' ? 1 : CONTENT_FONT_SCALE);
 let _baseFontPx = 72;
+let _songText = null; // the words of every slide of the song, which share one size
 
-const { AUTO_MAX, fitFont, textRoom, autoFit, reset: resetFit } = window.CueTextFit; // text-fit.js, shared with the operator
+const { AUTO_MAX, MAX, fitFont, textRoom, fitWords, reset: resetFit } = window.CueTextFit; // text-fit.js, shared with the operator
 
 // Size the slide's words the way TEXT_FIT says.
 function sizeText() {
   resetFit(textEl);
-  if (lastSplitMax) { fitSplitText(lastSplitMax); return; }
+  if (split) { fitSplitText(); return; }
   const vs = viewportScale();
-  const max = Math.round(_baseFontPx * contentScale() * vs);
-  textEl.style.fontSize = max + 'px';
-  if (TEXT_FIT === 'fixed' || !textWrap.clientHeight || !textEl.textContent) return;
-  const room = textRoom(textWrap, _liveCopyrightStyle?.pos ? null : copyright, _liveStyle?.verticalAlign);
-  const min = Math.round(24 * vs);
-  if (TEXT_FIT === 'auto') autoFit(textEl, min, Math.round(AUTO_MAX * vs), room, (Number(_liveStyle?.autoScale) || 100) / 100);
-  else fitFont(textEl, min, max, () => textEl.offsetHeight <= room + 1);
+  textEl.style.fontSize = Math.round(_baseFontPx * vs) + 'px';
+  if (!textWrap.clientHeight || !textEl.textContent) return;
+  const room = textRoom(textWrap, _liveCopyrightStyle?.pos ? null : copyright, _liveStyle?.verticalAlign), full = textRoom(textWrap, null);
+  fitWords(textEl, { mode: TEXT_FIT, unit: vs, size: contentScale(), room, full, scale: (Number(_liveStyle?.autoScale) || 100) / 100, song: _songText });
 }
 // A slide's text boxes keep their authored size at 100%; Content Size makes them smaller, or
 // bigger as far as their own box allows.
@@ -333,15 +331,13 @@ function sizeElements() {
 }
 
 // Split-verse auto-fit: binary-search the font size so the stacked translations fill
-// — but never overflow — the text box. `maxPx` caps it at the authored scripture size
-// (× the per-channel content scale) so a single short verse pair never blows up larger
-// than normal scripture, while a large-screen channel still scales the cap up.
-let lastSplitMax = 0;
-function fitSplitText(maxPx) {
+// — but never overflow — the text box, up to the same limit as other words.
+let split = false;
+function fitSplitText() {
   const vs = viewportScale();
   textEl.style.textWrap = '';
   const maxH = textWrap.clientHeight;
-  const cap = Math.max(Math.round(22 * vs), Math.round((TEXT_FIT === 'auto' ? AUTO_MAX : maxPx * contentScale()) * vs));
+  const cap = Math.max(Math.round(22 * vs), Math.round((TEXT_FIT === 'max' ? MAX : AUTO_MAX * contentScale()) * vs));
   if (!maxH) { textEl.style.fontSize = cap + 'px'; return; }
   fitFont(textEl, Math.round(22 * vs), cap, () => textEl.scrollHeight <= maxH);
 }
@@ -1002,15 +998,12 @@ function renderSlide(payload) {
       `<div class="split-verse"><div class="split-verse-body">${renderWithRuns(b.text || '', styleJson?.runs, _baseFontPx)}</div>`
       + `<div class="split-verse-attr">${esc(b.attribution || '')}</div></div>`).join('');
     copyright.textContent = '';
-    // Auto-fit: pick the LARGEST font (up to the authored scripture size × content
-    // scale) at which both translations still fit the verse box. Short verses keep
-    // the full size; only long readings shrink.
-    const splitMax = Number(styleJson?.fontSize) || 72;
-    fitSplitText(splitMax);
-    lastSplitMax = splitMax;
+    split = true;
+    fitSplitText();
     return;
   }
-  lastSplitMax = 0;
+  split = false;
+  _songText = payload.songText || null;
   textEl.classList.remove('split');
   textEl.innerHTML = renderTextContent(text || '', styleJson?.runs, styleJson, _baseFontPx);
   copyright.textContent = copy || '';

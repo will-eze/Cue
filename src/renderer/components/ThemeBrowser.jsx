@@ -2,23 +2,24 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { SlidePreview, DEFAULT_STYLE } from './SongEditor';
 import { SAMPLE_TEXT } from './ThemeControls';
 import { ThemePreview } from './LibraryPreview';
-import ThemeCascadeBar from './ThemeCascadeBar';
 import ThemeEditor from './ThemeEditor';
 import BackgroundPicker from './BackgroundPicker';
 import LazyVisible from './LazyVisible';
 import { useToast } from './Toast';
-import { Icon, useClickOrDouble } from '../ui/kit';
+import { Icon, useClickOrDouble, useMore } from '../ui/kit';
 import { safeParse } from '../utils/safeParse';
 import { normalizeLookStyle } from '../utils/presentationThemes';
-import { sortThemes, filterBrowseThemes, groupFamilies, backgroundOf, BACKGROUNDS } from '../utils/themeSort';
+import { sortThemes, browsableThemes, groupFamilies, backgroundOf, BACKGROUNDS } from '../utils/themeSort';
 import { ensureThemeBg } from '../utils/ensureThemeBg';
 import { getThemeFavs, toggleThemeFav } from '../utils/themeFavorites';
 import { themeSearchText } from '../utils/themeSearch';
-import { onThemes, themeDraft, themesChanged, putInRundown } from '../utils/themeActions';
+import { onThemes, themeDraft, themesChanged } from '../utils/themeActions';
 
 // The one list of themes: the Themes tab, the rundown's theme window, the song and scripture editors, and Settings.
-// Click looks at a theme, double-click uses it. onPick + pickLabel: what "use" means where it isn't the rundown.
-// onUsed: the rundown took a theme (its window closes).
+// In the library a click looks at a theme and a double-click uses it, like songs and media. In a window opened to choose
+// one (onPick), a click picks it. In the rundown's theme window (tries) that only tries it on, and a double-click uses it:
+// onPick(theme, true). usedId: the theme shown there.
+// Only that window changes a whole rundown. Everywhere else a theme goes on the selected item.
 const DEFAULTS = { all: 'default_theme_id', song: 'default_theme_id_song', scripture: 'default_theme_id_scripture', slide: 'default_theme_id_slide' };
 const DEFAULT_NAMES = { all: 'Default', song: 'Default for songs', scripture: 'Default for scripture', slide: 'Default for slides' };
 const styleOf = (theme) => ({ ...DEFAULT_STYLE, ...(normalizeLookStyle(safeParse(theme.style_json, null)) || {}) });
@@ -30,32 +31,32 @@ function dotOf(theme) {
   return `linear-gradient(135deg, ${/^#/.test(base || '') ? base : `rgb(${base || '60,60,60'})`} 50%, ${s.accent?.color || '#fff'} 50%)`;
 }
 
-function Card({ theme, versions, onVersion, thumb, uses, isOpen, isFav, onOpen, onUse, onFav }) {
-  const style = useMemo(() => ({ ...styleOf(theme), ...(thumb ? { bgThumb: thumb } : {}) }), [theme, thumb]), click = useClickOrDouble(onOpen, onUse);
+function Card({ theme, versions, onVersion, thumb, uses, isOpen, isFav, onOpen, onUse, onFav, oneClick, onDouble }) {
+  const style = useMemo(() => ({ ...styleOf(theme), ...(thumb ? { bgThumb: thumb } : {}) }), [theme, thumb]), both = useClickOrDouble(onOpen, onUse), click = oneClick ? onUse : both;
   return (
-    <div data-theme-id={theme.id} className="group cursor-pointer" onClick={click}>
+    <div data-theme-id={theme.id} className="group cursor-pointer" onClick={click} onDoubleClick={onDouble}>
       <div className={`thumb pointer-events-none ${isOpen ? 'thumb-on' : ''}`}>
         <LazyVisible placeholder={<div className="w-full aspect-video bg-surface-container-high" />}><SlidePreview still text={SAMPLE_TEXT} runs={[]} style={style} backgroundPath={theme.background_path ?? null} /></LazyVisible>
       </div>
       <div className="flex items-start gap-xs pt-xs min-w-0">
         <div className="min-w-0 flex-1">
-          <button className="block max-w-full text-left text-[13px] font-medium text-on-surface truncate cursor-pointer" onClick={(e) => { e.stopPropagation(); onOpen(); }}><p className="truncate">{theme.name}</p></button>
+          <button className="block max-w-full text-left text-[13px] font-medium text-on-surface truncate cursor-pointer" aria-pressed={oneClick ? isOpen : undefined} onClick={(e) => { e.stopPropagation(); (oneClick ? onUse : onOpen)(); }}><p className="truncate">{theme.name}</p></button>
           {versions.length > 1 && <div className="flex gap-[5px] pt-[5px]">{versions.map((v) => (
             <button key={v.id} title={v.name} aria-label={v.name} aria-pressed={v.id === theme.id} onClick={(e) => { e.stopPropagation(); onVersion(v); }}
               className={`w-[18px] h-[18px] rounded-full cursor-pointer border ${v.id === theme.id ? 'border-white ring-1 ring-white' : 'border-outline-variant/60 hover:border-on-surface-variant'}`} style={{ background: dotOf(v) }} />))}</div>}
           {uses && <p className="text-[12px] text-primary truncate">{uses}</p>}
         </div>
-        <button onClick={(e) => { e.stopPropagation(); onFav(); }} aria-pressed={isFav} title={isFav ? 'Remove from favourites' : 'Add to favourites'} aria-label={isFav ? 'Remove from favourites' : 'Add to favourites'}
+        <button onDoubleClick={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); onFav(); }} aria-pressed={isFav} title={isFav ? 'Remove from favourites' : 'Add to favourites'} aria-label={isFav ? 'Remove from favourites' : 'Add to favourites'}
           className={`btn-icon btn-icon-sm shrink-0 ${isFav ? '!text-on-surface' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'}`}><Icon name="star" size={16} fill={isFav} /></button>
       </div>
     </div>
   );
 }
 
-export default function ThemeBrowser({ activeServiceId, onChanged, onApplyToItem, onPick, pickLabel, onUsed, className = 'h-full' }) {
-  const toast = useToast();
+export default function ThemeBrowser({ activeServiceId, onChanged, onApplyToItem, onPick, tries = false, usedId = null, startGroup = 'all', className = 'h-full' }) {
+  const toast = useToast(), oneClick = !!onPick;
   const [themes, setThemes] = useState(null), [thumbs, setThumbs] = useState({}), [defaults, setDefaults] = useState({}), [rundown, setRundown] = useState(null);
-  const [query, setQuery] = useState(''), [group, setGroup] = useState('all'), [background, setBackground] = useState('all');
+  const [query, setQuery] = useState(''), [group, setGroup] = useState(startGroup), [background, setBackground] = useState('all');
   const [favs, setFavs] = useState(getThemeFavs), [versions, setVersions] = useState({}), [openId, setOpenId] = useState(null);
   const [editing, setEditing] = useState(null), [choosing, setChoosing] = useState(false);
 
@@ -70,15 +71,14 @@ export default function ThemeBrowser({ activeServiceId, onChanged, onApplyToItem
 
   const usesOf = (t) => [t.id === rundown?.theme_id && 'This rundown', ...Object.keys(DEFAULTS).map((k) => defaults[k] === t.id && DEFAULT_NAMES[k])].filter(Boolean).join(', ');
   const cards = useMemo(() => {
-    const inUse = new Set([rundown?.theme_id, ...Object.values(defaults)].filter(Boolean)), q = query.trim().toLowerCase();
-    // The oldest built-in themes stay out of the way, but a search finds them.
-    let list = filterBrowseThemes(q ? (themes || []).filter((t) => themeSearchText(t).includes(q)) : themes || [], { showLegacy: !!q, keepIds: [...inUse] });
+    const inUse = new Set([usedId, rundown?.theme_id, ...Object.values(defaults)].filter(Boolean)), q = query.trim().toLowerCase();
+    let list = browsableThemes((themes || []).filter((t) => !q || themeSearchText(t).includes(q)), [...inUse]);
     if (group === 'mine') list = list.filter((t) => !t.builtin); else if (group === 'used') list = list.filter((t) => inUse.has(t.id)); else if (group === 'favourites') list = list.filter((t) => favs.has(t.id));
     if (background !== 'all') list = list.filter((t) => backgroundOf(t) === background);
     const sorted = sortThemes(list), first = {};
     for (const e of groupFamilies(sorted)) { const v = e.family && e.versions.find((t) => inUse.has(t.id)); if (v) first[e.family] = v.id; }
     return groupFamilies(sorted, { ...first, ...versions });
-  }, [themes, query, group, background, favs, versions, defaults, rundown]);
+  }, [themes, query, group, background, favs, versions, defaults, rundown, usedId]);
 
   async function setDefault(theme, kind) {
     const was = defaults[kind], next = was === theme.id ? null : theme.id;
@@ -102,19 +102,15 @@ export default function ThemeBrowser({ activeServiceId, onChanged, onApplyToItem
     if (rundown?.theme_id === from) await window.cue.services.setServiceTheme(activeServiceId, made.id);
     changed();
   }
-  const bake = (theme, all) => toast.promise(all ? window.cue.themes.applyToAllSongs(theme.id, true) : window.cue.themes.applyToRundown(theme.id, activeServiceId, true),
-    { pending: `Saving “${theme.name}” into songs…`, success: (n) => `Saved into ${n} song${n === 1 ? '' : 's'}`, error: 'Couldn’t save it into the songs' }).then(changed, () => {});
   const actions = (theme) => [
     { label: 'Duplicate', onClick: async () => { const { copiedFrom, collection, family, version, ...style } = safeParse(theme.style_json, {}); const id = await window.cue.themes.create({ name: `${theme.name} copy`, style_json: JSON.stringify(style), background_id: theme.background_id ?? null, category: 'song' }); changed(); setOpenId(null); setEditing(await window.cue.themes.get(Number(id))); } },
     { label: 'Export', onClick: async () => { const r = await window.cue.themes.export(theme.id).catch(() => null); if (r?.ok) toast.success('Exported'); else if (!r?.canceled) toast.error('Couldn’t export the theme'); } },
-    ...(!onPick && activeServiceId ? [{ label: 'Save into this rundown’s songs', onClick: () => bake(theme) }] : []),
-    ...(!onPick ? [{ label: 'Save into every song', confirm: 'Yes, change every song', onClick: () => bake(theme, true) }] : []),
     ...(!theme.builtin ? [{ label: 'Delete', danger: true, confirm: 'Yes, delete it', onClick: async () => { setOpenId(null); await window.cue.themes.delete(theme.id); changed(); } }] : []),
   ];
-  const use = onPick ? { label: pickLabel || 'Use this theme', run: onPick }
-    : activeServiceId ? { label: 'Use in this rundown', run: (t) => putInRundown(activeServiceId, t, toast, onChanged).then(onUsed) } : null;
+  const use = onApplyToItem ? { label: 'Use for the selected item', run: onApplyToItem } : null;
 
   const at = cards.findIndex(({ t }) => t.id === openId), open = cards[at]?.t;
+  const [shown, more] = useMore(cards, `${query} ${group} ${background}`);
   const groups = [['all', 'All'], ['used', 'In use'], ...(favs.size ? [['favourites', 'Favourites']] : []), ['mine', 'Yours']];
   return (
     <div className={`flex flex-col min-h-0 ${className}`}>
@@ -126,8 +122,6 @@ export default function ThemeBrowser({ activeServiceId, onChanged, onApplyToItem
         <div className="flex items-center gap-[2px] bg-surface-container rounded-lg p-[2px] shrink-0">{groups.map(([id, label]) => <button key={id} data-theme-group={id} aria-pressed={group === id} onClick={() => setGroup(id)} className={`btn btn-xs btn-toggle ${group === id ? 'is-on' : ''}`}>{label}</button>)}</div>
         <select aria-label="Background" data-theme-kind value={background} onChange={(e) => setBackground(e.target.value)} className="h-8 px-sm rounded-md bg-surface-container-lowest border border-outline-variant/40 text-[13px] text-on-surface outline-none focus:border-primary cursor-pointer"><option value="all">Any background</option>{BACKGROUNDS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select>
         <span className="flex-1" />
-        {!onPick && <ThemeCascadeBar themes={themes || []} rundownThemeId={rundown?.theme_id} rundownTitle={rundown?.title} defaultThemeId={defaults.all} songDefaultId={defaults.song} scriptureDefaultId={defaults.scripture} slideDefaultId={defaults.slide}
-          onClearRundown={activeServiceId ? async () => { await window.cue.services.setServiceTheme(activeServiceId, null); changed(); toast.success('Rundown theme cleared. Defaults now apply.'); } : null} />}
         <button className="btn btn-sm btn-secondary shrink-0" data-theme-new onClick={() => setChoosing(true)}><Icon name="add" size={16} />New theme</button>
       </div>
       <div className="flex-1 min-h-0 overflow-y-auto p-md custom-scrollbar">
@@ -137,17 +131,20 @@ export default function ThemeBrowser({ activeServiceId, onChanged, onApplyToItem
             {group === 'mine' && !query && <button className="btn btn-secondary" onClick={() => setChoosing(true)}>Make one</button>}
           </div>
         ) : (
+          <div className="flex flex-col gap-lg">
           <div className="grid gap-md" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))' }}>
-            {cards.map(({ t, family, versions: list }) => <Card key={family || t.id} theme={t} versions={list} onVersion={(v) => setVersions({ ...versions, [family]: v.id })} thumb={thumbs[safeParse(t.style_json, {})?.bgRef]} uses={usesOf(t)} isOpen={t.id === openId}
-              isFav={favs.has(t.id)} onFav={() => setFavs(new Set(toggleThemeFav(t.id)))} onOpen={() => setOpenId(t.id)} onUse={() => (onPick || onApplyToItem || use?.run || (() => setOpenId(t.id)))(t)} />)}
+            {shown.map(({ t, family, versions: list }) => <Card key={family || t.id} theme={t} versions={list} onVersion={(v) => { setVersions({ ...versions, [family]: v.id }); if (tries) onPick(v); }} onDouble={tries ? () => onPick(t, true) : undefined} thumb={thumbs[safeParse(t.style_json, {})?.bgRef]} uses={oneClick ? '' : usesOf(t)} oneClick={oneClick} isOpen={t.id === (oneClick ? usedId : openId)}
+              isFav={favs.has(t.id)} onFav={() => setFavs(new Set(toggleThemeFav(t.id)))} onOpen={() => setOpenId(t.id)} onUse={() => (onPick || use?.run || (() => setOpenId(t.id)))(t)} />)}
+          </div>
+          {more}
           </div>
         )}
       </div>
-      {open && <ThemePreview key={open.id} theme={open} use={use} inUse={!onPick && open.id === rundown?.theme_id} onApplyToItem={onApplyToItem} defaults={onPick ? null : defaults} onDefault={setDefault}
+      {open && <ThemePreview key={open.id} theme={open} use={use} defaults={defaults} onDefault={setDefault}
         onLayout={async (id) => { await window.cue.themes.setLayout(open.id, id); changed(); }} onEdit={() => edit(open)} actions={actions(open)} onClose={() => setOpenId(null)}
         onPrev={at > 0 ? () => setOpenId(cards[at - 1].t.id) : null} onNext={at < cards.length - 1 ? () => setOpenId(cards[at + 1].t.id) : null} />}
       {choosing && <BackgroundPicker title="New theme: choose a background" onClose={() => setChoosing(false)} onPick={(from) => { setChoosing(false); setEditing(themeDraft(from)); }} />}
-      {editing && <ThemeEditor key={editing.id || 'new'} theme={editing} activeServiceId={onPick ? null : activeServiceId} onChanged={onChanged} onClose={() => setEditing(null)} onSaved={async (made, used) => { await follow(made); if (used) onUsed?.(); setGroup('all'); setQuery(''); setBackground('all'); if (onPick) setOpenId(made.id); }} />}
+      {editing && <ThemeEditor key={editing.id || 'new'} theme={editing} onChanged={onChanged} onClose={() => setEditing(null)} onSaved={async (made) => { await follow(made); setGroup('all'); setQuery(''); setBackground('all'); onPick?.(made); }} />}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useModalGuard } from '../utils/modalGuard';
 import {
@@ -13,33 +13,13 @@ import { useToast } from '../components/Toast';
 import MediaPickerModal from '../components/MediaPickerModal';
 import { SongPreview } from '../components/LibraryPreview';
 import SongEditor from '../components/SongEditor';
-import ThemePickerModal from '../components/ThemePickerModal';
-import { ensureThemeBg } from '../utils/ensureThemeBg';
-import { onThemes } from '../utils/themeActions';
-import { isCuratedTheme } from '../utils/themeSort';
+import RundownThemeWindow, { RundownThemeButton } from '../components/RundownTheme';
 
-// Does a song rundown item carry legacy BAKED styling that "Clear baked styling" would
-// strip? True if any section has a base look (keys beyond inline runs/textBox), or the
-// song pins its own background / is locked, or the item has a per-slot bg override.
-// Mirrors what db/themes.js resetSongToTheme actually clears.
-const CONTENT_ONLY_KEYS = new Set(['runs', 'textBox']);
-function songHasBakedStyle(item) {
-  if (!item || item.item_type !== 'song') return false;
-  if (item.song?.default_background_id || item.song?.background_locked) return true;
-  if (item.background_override_id) return true;
-  for (const sec of item.sections || []) {
-    if (!sec.style_json) continue;
-    const s = safeParse(sec.style_json, null);
-    if (s && typeof s === 'object' && Object.keys(s).some((k) => !CONTENT_ONLY_KEYS.has(k))) return true;
-  }
-  return false;
-}
 import PresentationEditor from '../components/PresentationEditor';
 import MediaThumb from '../components/MediaThumb';
-import { safeParse } from '../utils/safeParse';
 import { formatElapsed } from '../../shared/operator-status';
 import { rundownOptionLabel, todayIso } from '../utils/rundownLabel';
-import { setItemBackgroundOverride } from '../utils/itemSettings';
+import { hasOwnLook, songHasBakedStyle } from '../utils/itemSettings';
 
 // A section header (v37, audit W2): a slim divider row ("Worship", "Word"). It never
 // airs and has no preview; Space and the arrows step over it. Double-click (or the
@@ -103,7 +83,7 @@ function HeaderRow({ item, tabStop, isSelected, editing, onStartEdit, onRename, 
   );
 }
 
-function SortableItem({ item, index, tabStop, bgPath, isPreview, isLive, isSelected, liveSlideIdx, liveSlideCount, autoAdvanceStartAt, onClick, onDoubleClick, onContextMenu, onSetItemBackground }) {
+function SortableItem({ item, index, tabStop, bgPath, look, isPreview, isLive, isSelected, liveSlideIdx, liveSlideCount, autoAdvanceStartAt, onClick, onDoubleClick, onContextMenu, onSetItemBackground }) {
   const [isDragOver, setIsDragOver] = useState(false);
   const canDropBg = item.item_type === 'song' || item.item_type === 'scripture';
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
@@ -224,17 +204,11 @@ function SortableItem({ item, index, tabStop, bgPath, isPreview, isLive, isSelec
         </svg>
       </button>
 
-      {/* Icon / background thumbnail */}
+      {/* Icon, or the background: of a media item, or of one that doesn't look like the rest of the rundown */}
       {(() => {
-        // Mirror the live output cascade (lock → override → song → global → black)
-        // via the resolver OperatorView passes down; fall back to the item's own
-        // assets if no resolver is wired (so the thumbnail never goes blank).
-        const thumbPath = bgPath
-          ?? (item.background_override || item.song?.default_background
-            || (item.item_type === 'media' ? item.asset : null))?.path
-          ?? null;
+        const thumbPath = (item.item_type === 'media' || item.item_type === 'youtube' ? bgPath ?? item.asset?.path : look?.path) ?? null;
         return (
-          <div className={`w-12 h-8 rounded-md overflow-hidden shrink-0 relative flex items-center justify-center ${isLive || isPreview ? 'bg-black/35' : 'bg-surface-container-highest'}`}>
+          <div className={`w-12 h-8 rounded-md overflow-hidden shrink-0 relative flex items-center justify-center ${isLive || isPreview ? 'bg-black/35' : 'bg-surface-container-highest'}`} style={look?.css ? { background: look.css } : undefined}>
             {thumbPath && (
               <MediaThumb path={thumbPath} className="absolute inset-0 w-full h-full object-cover" />
             )}
@@ -255,7 +229,7 @@ function SortableItem({ item, index, tabStop, bgPath, isPreview, isLive, isSelec
           {label}
         </p>
         <div className="flex items-center gap-sm min-w-0 mt-0.5">
-          <p className="text-[12px] leading-[16px] text-on-surface-variant truncate shrink-0">{sublabel}</p>
+          <p className={`text-[12px] leading-[16px] truncate ${look ? `min-w-0 ${isLive || isPreview ? 'text-white' : 'text-primary'}` : 'text-on-surface-variant shrink-0'}`} title={look ? `${look.name}, only on this item` : undefined}>{look ? look.name : sublabel}</p>
           {(item.song?.tags || []).length > 0 && (
             <div className="flex items-center gap-sm min-w-0 overflow-hidden">
               {item.song.tags.slice(0, 3).map((tag) => (
@@ -318,12 +292,6 @@ function SortableItem({ item, index, tabStop, bgPath, isPreview, isLive, isSelec
             {advanceRemaining != null ? `${advanceRemaining}s` : `${item.advance_seconds}s`}
           </span>
         )}
-        {/* This item overrides the service/app look (item tier of the cascade). */}
-        {item.theme_override_id ? (
-          <span title="Custom theme for this item" className="flex items-center font-label-sm text-[11px] px-xs py-[2px] rounded bg-primary/10 text-primary border border-primary/25">
-            <span className="material-symbols-outlined text-[12px] leading-none">palette</span>
-          </span>
-        ) : null}
       </div>
     </div>
   );
@@ -436,55 +404,6 @@ export function AutoAdvanceModal({ item, onApply, onClose }) {
   );
 }
 
-// The service "look" chip — the SERVICE tier of the theme cascade, shown in the
-// rundown header. It states the effective look and where it comes from (this
-// service, else the app default), and lets the operator set/clear the service look.
-// Setting it re-resolves every song in the rundown live via OperatorView's themeMap.
-function ServiceLookChip({ serviceData, onChanged }) {
-  const [appDefaultId, setAppDefaultId] = useState(null);
-  const [names, setNames] = useState({});
-  const [picking, setPicking] = useState(false);
-  const [tick, setTick] = useState(0);
-  useEffect(() => onThemes(() => setTick((n) => n + 1)), []);
-  useEffect(() => {
-    window.cue.settings.get('default_theme_id').then((v) => setAppDefaultId(Number(v) || null));
-    window.cue.themes.list().then((l) => {
-      const m = {};
-      for (const t of (l || [])) {
-        let accent = null;
-        try { accent = safeParse(t.style_json, null)?.accent?.color || null; } catch {}
-        m[t.id] = { name: t.name, accent };
-      }
-      setNames(m);
-    }).catch(() => {});
-  }, [serviceData?.id, tick]);
-
-  const svcId = serviceData?.theme_id || null;
-  const effId = svcId || appDefaultId || null;
-  const eff = effId ? names[effId] : null;
-  const source = svcId ? null : (appDefaultId ? 'Default' : null);
-
-  async function reset()  { await window.cue.services.setServiceTheme(serviceData.id, null); onChanged?.(); }
-
-  return (
-    <div className="flex items-center gap-xs px-md py-[5px] border-b border-background shrink-0">
-      <button onClick={() => setPicking(true)} title="Choose this rundown’s theme"
-        className="flex items-center gap-xs min-w-0 text-[12px] text-on-surface-variant hover:text-on-surface cursor-pointer">
-        <span className="w-2.5 h-2.5 rounded-sm shrink-0 " style={{ background: eff?.accent || '#8f9298' }} />
-        <span className="truncate">Theme <b className="text-on-surface font-semibold">{eff?.name || 'Default'}</b></span>
-        {source && <span className="text-on-surface-variant/80 shrink-0 whitespace-nowrap">{source}</span>}
-        <span className="material-symbols-outlined text-[15px] text-on-surface-variant/80 shrink-0">expand_more</span>
-      </button>
-      {svcId && (
-        <button onClick={reset} title="Reset to app default" aria-label="Reset rundown theme to app default" className="shrink-0 w-6 h-6 -m-1 flex items-center justify-center rounded-md text-on-surface-variant/80 hover:text-on-surface cursor-pointer">
-          <span className="material-symbols-outlined text-[13px]">close</span>
-        </button>
-      )}
-      {picking && <ThemePickerModal title="This rundown’s theme" activeServiceId={serviceData.id} onChanged={onChanged} onUsed={() => setPicking(false)} onClose={() => setPicking(false)} />}
-    </div>
-  );
-}
-
 export default function RundownPanel({
   services, activeServiceId, serviceData, previewItemId, liveItemId,
   selectedIds = new Set(),
@@ -492,7 +411,7 @@ export default function RundownPanel({
   onSelectService, onClickItem, onToggleSelect, onRangeSelect, onSetSelection, onClearSelection,
   onBulkDelete, onBulkSetBackground,
   onDoubleClickItem, onReorder, onRemoveItem, onDuplicate,
-  onAddService, onRenameService, onDeleteService, onRefresh, onSongEdited, onSetItemBackground, resolveItemBg,
+  onAddService, onRenameService, onDeleteService, onRefresh, onSongEdited, onSetItemBackground, resolveItemBg, itemLook,
   onOpenAdd, onAddHeader, onRenameItem, onDuplicateService, onEditQuickText,
 }) {
   const toast = useToast();
@@ -510,21 +429,13 @@ export default function RundownPanel({
   const [renameTitle, setRenameTitle] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [bgPickerForItem, setBgPickerForItem] = useState(null);
+  const [themeFor, setThemeFor] = useState(null); // 'rundown', or the id of the item whose theme is being chosen
+  const themedItem = serviceData?.items?.find((i) => i.id === themeFor) || null;
+  const closeTheme = useCallback(() => setThemeFor(null), []);
   const [advanceForItem, setAdvanceForItem] = useState(null);
   const [previewSong, setPreviewSong] = useState(null);
   const [editSong, setEditSong] = useState(null);
   const [editPresentation, setEditPresentation] = useState(null);
-  const [themes, setThemes] = useState([]);
-
-  // Themes for the item-look menu + the service-look chip. Every theme is one
-  // portable look; graphics presets are a separate system, so exclude only those.
-  useEffect(() => {
-    window.cue.themes.list()
-      .then((list) => setThemes((list || []).filter((t) => (t.category || 'song') !== 'graphic')))
-      .catch(() => {});
-  }, [serviceData?.id]);
-
   // When the selection clears (e.g. after a bulk delete), drop the inline confirm.
   useEffect(() => { if (selectedIds.size < 2) setConfirmBulkDelete(false); }, [selectedIds]);
 
@@ -792,9 +703,8 @@ export default function RundownPanel({
         )}
       </div>
 
-      {/* Service look — the SERVICE tier of the theme cascade (inherits app default). */}
       {activeServiceId && serviceData && (
-        <ServiceLookChip serviceData={serviceData} onChanged={onRefresh} />
+        <RundownThemeButton serviceData={serviceData} open={themeFor === 'rundown'} onClick={() => setThemeFor('rundown')} />
       )}
 
       {/* New service input */}
@@ -915,6 +825,7 @@ export default function RundownPanel({
                   index={index}
                   tabStop={item.id === (items.some((i) => i.id === previewItemId) ? previewItemId : items[0]?.id)}
                   bgPath={resolveItemBg ? resolveItemBg(item) : null}
+                  look={itemLook?.(item) || null}
                   isPreview={item.id === previewItemId}
                   isLive={item.id === liveItemId}
                   isSelected={selectedIds.has(item.id)}
@@ -996,99 +907,23 @@ export default function RundownPanel({
                   setContextMenu(null);
                 },
               },
-              { separator: true },
-              {
-                label: 'Set Background Override',
-                onClick: () => { setBgPickerForItem(contextMenu.item); setContextMenu(null); },
-              },
-              ...(contextMenu.item.background_override ? [{
-                label: 'Clear Background Override',
-                onClick: async () => {
-                  await window.cue.services.setItemBackground(contextMenu.item.id, null);
-                  onRefresh?.();
-                  setContextMenu(null);
-                },
-              }] : []),
-              ...(themes.length ? [
-                { separator: true },
-                {
-                  // Live theme override for THIS item (item tier of the cascade). Non-
-                  // destructive — the song keeps no baked style; resolution is live.
-                  label: contextMenu.item.theme_override_id ? 'Change theme for this item' : 'Set theme for this item',
-                  submenu: themes.filter((t) => isCuratedTheme(t) || t.id === contextMenu.item.theme_override_id).map((t) => ({
-                    label: t.name,
-                    onClick: async () => {
-                      await ensureThemeBg(t, toast); // download the photo/video bg first
-                      await window.cue.services.setItemTheme(contextMenu.item.id, t.id);
-                      setContextMenu(null);
-                      onRefresh?.();
-                    },
-                  })),
-                },
-                ...(contextMenu.item.theme_override_id ? [{
-                  label: 'Reset to rundown theme',
-                  onClick: async () => {
-                    await window.cue.services.setItemTheme(contextMenu.item.id, null);
-                    setContextMenu(null);
-                    onRefresh?.();
-                  },
-                }] : []),
-              ] : []),
-              ...(songHasBakedStyle(contextMenu.item) ? [
-                { separator: true },
-                {
-                  // Escape the old baked-theme paint-bucket: strip this song's stored
-                  // style + background so it follows the live theme cascade again. Only
-                  // offered when the song actually carries a baked style/background.
-                  label: 'Clear baked styling (follow theme)',
-                  onClick: async () => {
-                    await window.cue.themes.resetSongToTheme(contextMenu.item.song.id);
-                    setContextMenu(null);
-                    onSongEdited?.();
-                    onRefresh?.();
-                  },
-                },
-              ] : []),
             ] : []),
-            ...(contextMenu.item.item_type === 'scripture' ? [
+            ...(['song', 'scripture', 'presentation', 'slide'].includes(contextMenu.item.item_type) ? [
               { separator: true },
               {
-                label: 'Set Background Override',
-                onClick: () => { setBgPickerForItem(contextMenu.item); setContextMenu(null); },
+                label: hasOwnLook(contextMenu.item) ? 'Change theme for this item' : 'Set theme for this item',
+                onClick: () => { setThemeFor(contextMenu.item.id); setContextMenu(null); },
               },
-              ...(contextMenu.item.background_override ? [{
-                label: 'Clear Background Override',
+              ...(hasOwnLook(contextMenu.item) ? [{
+                label: 'Reset to rundown theme',
                 onClick: async () => {
-                  await window.cue.services.setItemBackground(contextMenu.item.id, null);
+                  const it = contextMenu.item; setContextMenu(null);
+                  await window.cue.services.setItemTheme(it.id, null);
+                  // A look saved into the song by an older version of Cue comes out of the song.
+                  if (songHasBakedStyle(it)) { await window.cue.themes.resetSongToTheme(it.song.id); onSongEdited?.(); }
                   onRefresh?.();
-                  setContextMenu(null);
                 },
               }] : []),
-              ...(themes.length ? [
-                { separator: true },
-                {
-                  // Item-tier theme override for a scripture verse — same live cascade
-                  // as songs (a scripture look inherits from the service / app default).
-                  label: contextMenu.item.theme_override_id ? 'Change theme for this item' : 'Set theme for this item',
-                  submenu: themes.filter((t) => isCuratedTheme(t) || t.id === contextMenu.item.theme_override_id).map((t) => ({
-                    label: t.name,
-                    onClick: async () => {
-                      await ensureThemeBg(t, toast); // download the photo/video bg first
-                      await window.cue.services.setItemTheme(contextMenu.item.id, t.id);
-                      setContextMenu(null);
-                      onRefresh?.();
-                    },
-                  })),
-                },
-                ...(contextMenu.item.theme_override_id ? [{
-                  label: 'Reset to rundown theme',
-                  onClick: async () => {
-                    await window.cue.services.setItemTheme(contextMenu.item.id, null);
-                    setContextMenu(null);
-                    onRefresh?.();
-                  },
-                }] : []),
-              ] : []),
             ] : []),
             ...(contextMenu.item.item_type === 'presentation' ? [
               { separator: true },
@@ -1159,16 +994,8 @@ export default function RundownPanel({
         />
       )}
 
-      {bgPickerForItem && (
-        <MediaPickerModal
-          initialId={bgPickerForItem.background_override?.id ?? null}
-          onSelect={async (asset) => {
-            await setItemBackgroundOverride(bgPickerForItem, asset?.id ?? null);
-            onRefresh?.();
-            setBgPickerForItem(null);
-          }}
-          onClose={() => setBgPickerForItem(null)}
-        />
+      {themeFor && serviceData && (themeFor === 'rundown' || themedItem) && (
+        <RundownThemeWindow key={themeFor} serviceData={serviceData} item={themedItem} liveItemId={liveItemId} onChanged={onRefresh} onClose={closeTheme} />
       )}
 
       {advanceForItem && (

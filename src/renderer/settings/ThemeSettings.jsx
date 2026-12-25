@@ -1,12 +1,13 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useToast } from '../components/Toast';
-import ThemeBrowser from '../components/ThemeBrowser';
+import ThemePickerModal from '../components/ThemePickerModal';
 import { ensureThemeBg } from '../utils/ensureThemeBg';
 import { onThemes, themesChanged } from '../utils/themeActions';
 
 export default function ThemeSettings({ activeServiceId, onBackgroundDefaultChanged }) {
   const toast = useToast();
   const [themes, setThemes] = useState([]);
+  const [open, setOpen] = useState(false);
   const [globalMaxLines, setGlobalMaxLines] = useState(0); // most lines on a slide for every song, 0 = no limit
   const [confirmResetAll, setConfirmResetAll] = useState(false);
   const [resettingAll, setResettingAll] = useState(false);
@@ -78,11 +79,10 @@ export default function ThemeSettings({ activeServiceId, onBackgroundDefaultChan
     <section className="space-y-md">
       <div className="flex items-center gap-sm">
         <h2 className="flex-1 text-headline-md font-semibold text-on-surface">Themes</h2>
-        <button onClick={handleImportTheme} title="Open a .cuetheme file" className="btn btn-sm btn-secondary">Import a theme</button>
+        <button onClick={handleImportTheme} title="Open a .cuetheme file" className="btn btn-secondary">Import a theme</button>
+        <button onClick={() => setOpen(true)} data-open-themes className="btn btn-primary">Open themes</button>
       </div>
-      <div className="bg-surface-container-high rounded-xl border border-outline-variant/30 overflow-hidden">
-        <ThemeBrowser activeServiceId={activeServiceId} onChanged={onBackgroundDefaultChanged} className="h-[70vh] min-h-[420px]" />
-      </div>
+      {open && <ThemePickerModal activeServiceId={activeServiceId} onChanged={onBackgroundDefaultChanged} onClose={() => setOpen(false)} />}
       {/* Global song legibility — max lines per slide across every song in the
           rundown. A per-song value (Song Editor) or a theme's own Max Lines
           overrides this; 0 = unlimited (no auto-pagination). */}

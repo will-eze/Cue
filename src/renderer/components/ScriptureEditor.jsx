@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import Picture from './Picture';
 import { createPortal } from 'react-dom';
 import { useEditorGuard } from '../utils/modalGuard';
-import { useTextFit } from './FittedText';
 import useDiscardGuard from '../utils/useDiscardGuard';
 import { useFocusTrap } from '../utils/useFocusTrap';
 import MediaPickerModal from './MediaPickerModal';
@@ -42,7 +41,6 @@ export default function ScriptureEditor({ onClose: closeNow, onSave }) {
     background: null,
   });
   const { style, refStyle, background } = doc.state;
-  const textFit = useTextFit();
   const [onClose, discardPrompt] = useDiscardGuard(doc.canUndo, closeNow);
   const setStyle = (updater) =>
     doc.set((d) => ({ ...d, style: typeof updater === 'function' ? updater(d.style) : updater }), 'sc:style');
@@ -228,7 +226,7 @@ export default function ScriptureEditor({ onClose: closeNow, onSave }) {
         )}
 
         {showThemePicker && (
-          <ThemePickerModal pickLabel="Use for scripture"
+          <ThemePickerModal title="Theme for scripture"
             onPick={(t) => { setShowThemePicker(false); handleLoadTheme(t); }}
             onClose={() => setShowThemePicker(false)}
           />
@@ -312,7 +310,7 @@ export default function ScriptureEditor({ onClose: closeNow, onSave }) {
               hasSelection={() => false}
               execCmd={() => {}}
               previewTemplate={previewTemplate}
-              autoSize={textFit === 'auto' && target !== 'reference' && previewTemplate !== 'lowerthird'}
+              autoSize={target !== 'reference' && previewTemplate !== 'lowerthird'}
               simple={target === 'reference'}
             />
 

@@ -1,16 +1,6 @@
-import { ensureThemeBg } from './ensureThemeBg';
-
 // Every open list of themes reloads when one changes, wherever that happened.
 export const themesChanged = () => window.dispatchEvent(new Event('cue-themes'));
 export function onThemes(fn) { window.addEventListener('cue-themes', fn); return () => window.removeEventListener('cue-themes', fn); }
-
-export async function putInRundown(serviceId, theme, toast, onChanged) {
-  await ensureThemeBg(theme, toast); // its background first, or it goes on black
-  const was = (await window.cue.services.get(serviceId))?.theme_id || null;
-  const set = async (id) => { await window.cue.services.setServiceTheme(serviceId, id); themesChanged(); onChanged?.(); };
-  await set(theme.id);
-  toast.show({ message: `“${theme.name}” is now this rundown’s theme`, kind: 'success', duration: 6000, action: { label: 'Undo', onClick: () => set(was) } });
-}
 
 // A new theme around a background, ready for the editor and not saved yet.
 // from: { asset } a file in Media, { motion, name } a ready-made moving one, { css, name } a colour, or nothing.

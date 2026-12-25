@@ -13,6 +13,13 @@ import Picture, { isMotion } from './Picture';
  */
 const MAX_RETRIES = 3;
 
+// Sits in the corner of a video's picture, so it can't be taken for a photo. time: how long it is, when known.
+export const VideoMark = ({ time }) => (
+  <span data-video className="absolute bottom-1 right-1 h-[18px] flex items-center gap-[2px] pl-[2px] pr-[3px] rounded bg-black/75 text-[11px] text-white tabular-nums">
+    <span role="img" aria-label="Video" className="material-symbols-outlined text-[15px] leading-none" style={{ fontVariationSettings: "'FILL' 1" }}>play_arrow</span>{time}
+  </span>
+);
+
 export default function MediaThumb({ path, alt = '', className = '' }) {
   const [failed, setFailed] = useState(false);
   // A cache-busting nonce appended on retry. A first miss can be transient — a

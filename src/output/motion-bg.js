@@ -261,24 +261,6 @@ precision highp float; uniform sampler2D u_tex; uniform vec2 u_resolution; out v
     }
     return peak;
   }
-  // A small still picture for a grid: an image, made once and kept, so a wall of backgrounds costs the graphics chip nothing.
-  // They are drawn one at a time with a breath between, or opening a grid would freeze the window.
-  const snaps = new Map(); let queue = Promise.resolve();
-  function snap(settings, width) {
-    const s = normalize(settings), key = `${width} ${JSON.stringify(s)}`;
-    if (snaps.has(key)) return snaps.get(key);
-    const made = { url: null };
-    made.ready = queue = queue.then(async () => {
-      await new Promise((r) => setTimeout(r, 0));
-      await Promise.all(s.layers.filter((l) => l.words).map((l) => document.fonts.load(`${FONTS[l.font][1]} 100px "${FONTS[l.font][2]}"`).catch(() => {})));
-      const c = document.createElement('canvas'); c.width = width; c.height = Math.round(width * 9 / 16);
-      try { if (paint(c.getContext('2d', { alpha: false }), s, c.width, c.height, 60000)) { const b = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.9)); if (b) made.url = URL.createObjectURL(b); } } catch (e) { console.error('[cue-motion]', e.message); }
-      if (!made.url) snaps.delete(key); // no graphics chip just now: the grid shows still() and asks again next time
-      return made.url;
-    });
-    for (const [k, old] of snaps) { if (snaps.size < 300) break; if (old.url) URL.revokeObjectURL(old.url); snaps.delete(k); }
-    snaps.set(key, made); return made;
-  }
   const READABLE = 0.27; // a little under, for the moments it did not look at
   // The darkness that makes white words readable over something this bright.
   const darkenFor = (s, peak) => (peak <= READABLE ? s.darkness : Math.min(90, Math.ceil((1 - (1 - s.darkness / 100) * (0.22 / peak) ** (1 / 2.2)) * 100)));
@@ -357,5 +339,5 @@ precision highp float; uniform sampler2D u_tex; uniform vec2 u_resolution; out v
     LAYERS: list(LAYERS, (type, d) => ({ group: d.group, words: !!d.words, symbols: d.symbol || null, own: d.own, blend: d.blend || 'normal', every: fields(type).slice(d.own.length, d.own.length + EVERY.length).filter(([id]) => id !== 'soft' || uses(d, 'u_soft')), place: fields(type).slice(-PLACE.length) })),
     FILTERS: list(FILTERS, (_, d) => ({ own: d.own })), SYMBOLS: list(SYMBOLS), BLENDS: Object.entries(BLENDS).map(([id, name]) => ({ id, name })), FONTS: Object.entries(FONTS).map(([id, [name]]) => ({ id, name })),
     COLOURS, WHOLE, TONE, MAX_LAYERS, MAX_FILTERS, LOOKS: LOOKS.map((l) => ({ id: l.id, name: l.name, group: l.group, also: l.also, colors: l.colors, settings: normalize({ look: l.id }) })), layer, filter, known,
-    brightest, darkenFor, READABLE, normalize, still, snap, mount, paint, load, loaded: (url) => files.get(url), isMotion };
+    brightest, darkenFor, READABLE, normalize, still, mount, paint, load, loaded: (url) => files.get(url), isMotion };
 })();

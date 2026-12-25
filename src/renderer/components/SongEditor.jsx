@@ -11,7 +11,7 @@ import UndoRedoButtons from './UndoRedoButtons';
 import useEditHistory, { useUndoRedoKeys } from '../utils/useEditHistory';
 import { useToast } from './Toast';
 import { mediaUrl, videoUrl } from '../utils/mediaUrl';
-import { sectionOrdinals, sectionLabels, SLIDE_BREAK, maxLinesOf } from '../utils/sectionLabels';
+import { sectionOrdinals, sectionLabels, SLIDE_BREAK, maxLinesOf, expandSongSections } from '../utils/sectionLabels';
 import { parseLyrics, parseHeaderLine, singerNamesIn, cleanSectionText } from '../../shared/lyrics-parse.js';
 import { sectionChipClass } from '../utils/lyricsClipboard';
 import { normalizeLookStyle } from '../utils/presentationThemes';
@@ -246,7 +246,7 @@ export function styleIsDefault(s) {
   return !s.fontFamily && !s.fontSize && !s.autoScale && !s.color && !s.bold && !s.italic &&
     !s.underline && !s.strikethrough && !s.uppercase && (!s.align || s.align === 'center') &&
     (!s.verticalAlign || s.verticalAlign === 'center') &&
-    !s.lineSpacing && !s.letterSpacing && !s.textShadow && !s.textStroke && !s.textBox && !s.boxFill && !s.ltBar &&
+    !s.lineSpacing && !s.letterSpacing && !s.textShadow && !s.textStroke && !s.textBox && !s.boxFill?.enabled && !s.ltBar &&
     !s.lt && !s.accent && (!s.bgSpeed || s.bgSpeed === 1) && !s.treatment &&
     !s.bgCss && !s.bgScrim && !s.listStyle && !s.bulletSpacing && !s.paragraphSpacing;
 }
@@ -486,7 +486,7 @@ export function BgVideo({ src, speed = 1, style, className }) {
     : <video ref={ref} src={src} style={style} className={className} autoPlay loop muted playsInline />;
 }
 
-export function SlidePreview({ text, runs, style, backgroundPath, copyright, copyrightAlign, copyrightStyle, still = false, onTextBoxChange, onRefPosChange, onCanvasTextChange }) {
+export function SlidePreview({ text, runs, style, song = null, backgroundPath, copyright, copyrightAlign, copyrightStyle, still = false, onTextBoxChange, onRefPosChange, onCanvasTextChange }) {
   const wrapRef  = useRef(null);
   const [scale, setScale] = useState(0.5);
   const scaleRef = useRef(scale);
@@ -669,7 +669,7 @@ export function SlidePreview({ text, runs, style, backgroundPath, copyright, cop
                 style={{ ...textCss, fontSize: editPx || basePx, outline: `${2 / scale}px solid rgba(255,255,255,0.75)`, caretColor: '#4d8eff', cursor: 'text' }}
               />
             ) : (
-              <FittedText key="static" html={rendered} style={textCss} basePx={basePx} fit={textFit} autoScale={style?.autoScale}
+              <FittedText key="static" html={rendered} style={textCss} basePx={basePx} fit={textFit} autoScale={style?.autoScale} song={song}
                 footerRef={copyrightStyle?.pos ? null : footerRef} verticalAlign={style?.verticalAlign} />
             )}
           </div>
@@ -1068,8 +1068,8 @@ export function FormattingToolbar({ style, onChange, fonts, hasSelection, execCm
         </select>
 
         {/* Font size — free entry (any px) with the preset ladder as a datalist,
-            so operators can both type an exact size and pick a common one. While Auto fit
-            sets the size, a theme can still ask to be bigger or smaller than usual. */}
+            so operators can both type an exact size and pick a common one. On full screens Cue
+            sets the size, and a theme can still ask to be bigger or smaller than usual. */}
         {autoSize && ownScale ? (
           <span className="relative flex-shrink-0">
             <input
@@ -1089,7 +1089,7 @@ export function FormattingToolbar({ style, onChange, fonts, hasSelection, execCm
             value={autoSize ? '' : style.fontSize ?? ''}
             disabled={autoSize}
             placeholder={autoSize ? 'Auto' : 'Size'}
-            title={autoSize ? 'Auto fit sets the size' : 'Font size'}
+            title={autoSize ? 'Cue fits the size to the words' : 'Font size'}
             onChange={(e) => set('fontSize', e.target.value === '' ? null : Number(e.target.value))}
             onBlur={(e) => { const v = e.target.value; if (v !== '') set('fontSize', Math.max(6, Math.min(500, Number(v) || 6))); }}
             onFocus={(e) => e.target.select()}
@@ -2009,7 +2009,6 @@ export default function SongEditor({ song, onClose: closeNow, onSave }) {
     }
   }, [song?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const textFit = useTextFit();
   const [onClose, discardPrompt] = useDiscardGuard(doc.canUndo, closeNow);
 
   // Escape to close
@@ -2834,6 +2833,7 @@ export default function SongEditor({ song, onClose: closeNow, onSave }) {
   const previewParts = splitForPreview(previewContent.text, previewContent.runs, capFor(sections.find((x) => x._key === activeSectionKey)));
   const partIdx      = Math.min(Math.max(previewPart, 0), previewParts.length - 1);
   const activePart   = previewParts[partIdx] || { text: '', runs: [] };
+  const songText     = expandSongSections(sections, null, { songMaxLines: maxLines, globalMaxLines }).map((s) => s.content || ''); // they share one size
 
   return createPortal(
     <div className="fixed inset-0 bg-background/90 backdrop-blur-sm flex items-center justify-center z-50 p-2">
@@ -3020,7 +3020,7 @@ export default function SongEditor({ song, onClose: closeNow, onSave }) {
         )}
 
         {showThemePicker && (
-          <ThemePickerModal pickLabel="Use for this song"
+          <ThemePickerModal title="Theme for this song"
             onPick={(t) => { setShowThemePicker(false); handleLoadTheme(t.id); }}
             onClose={() => setShowThemePicker(false)}
           />
@@ -3160,7 +3160,7 @@ export default function SongEditor({ song, onClose: closeNow, onSave }) {
                 hasSelection={hasSelection}
                 execCmd={execCmd}
                 previewTemplate={previewTemplate}
-                autoSize={textFit === 'auto' && previewTemplate !== 'lowerthird'}
+                autoSize={previewTemplate !== 'lowerthird'}
               />
 
               {/* Apply-to-all-sections strip — only available once the song is saved */}
@@ -3218,7 +3218,7 @@ export default function SongEditor({ song, onClose: closeNow, onSave }) {
                         <SlidePreview
                           text={activePart.text}
                           runs={activePart.runs}
-                          style={style}
+                          style={style} song={songText}
                           backgroundPath={effectiveBgPath}
                           copyright={copyright || undefined}
                           onTextBoxChange={(box) => setStyle((s) => ({ ...s, textBox: box }))}
@@ -3250,7 +3250,7 @@ export default function SongEditor({ song, onClose: closeNow, onSave }) {
                           {previewTemplate === 'lowerthird' ? (
                             <LowerThirdPreview text={part.text} runs={part.runs} style={style} />
                           ) : (
-                            <SlidePreview still text={part.text} runs={part.runs} style={style} backgroundPath={effectiveBgPath} />
+                            <SlidePreview still text={part.text} runs={part.runs} style={style} song={songText} backgroundPath={effectiveBgPath} />
                           )}
                           <span className="absolute top-0.5 left-0.5 text-[11px] font-mono bg-black/60 text-white rounded px-1 tabular-nums leading-tight">
                             {i + 1}

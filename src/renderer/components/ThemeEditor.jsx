@@ -3,7 +3,6 @@ import { PopupWindow, Icon, Fold } from '../ui/kit';
 import { FormattingToolbar, SlidePreview, LowerThirdPreview, DEFAULT_STYLE } from './SongEditor';
 import { TextPosition, BackgroundLook, GlassPanel, LowerThirdThemeEditor, SAMPLE_TEXT } from './ThemeControls';
 import { isMotion } from './Picture';
-import { useTextFit } from './FittedText';
 import { useToast } from './Toast';
 import BackgroundPicker from './BackgroundPicker';
 import MotionStudio from './MotionStudio';
@@ -13,15 +12,15 @@ import { themeContrast } from '../utils/contrast';
 import { useFonts } from '../utils/fonts';
 import { mediaUrl } from '../utils/mediaUrl';
 import { normalizeLookStyle } from '../utils/presentationThemes';
-import { themesChanged, putInRundown, withBackground } from '../utils/themeActions';
+import { themesChanged, withBackground } from '../utils/themeActions';
 import { withLayout } from '../../shared/text-layouts.js';
 
 // Make or change a theme: its words, its background, its lower third. `theme` with no id is a new one (themeActions.themeDraft).
 const TABS = [['text', 'Words'], ['background', 'Background'], ['lowerthird', 'Lower third']];
 const VIDEO = /\.(mp4|webm|mov|m4v|avi|mkv)$/i;
 
-export default function ThemeEditor({ theme, activeServiceId, onClose, onSaved, onChanged }) {
-  const toast = useToast(), fonts = useFonts(), textFit = useTextFit();
+export default function ThemeEditor({ theme, onClose, onSaved, onChanged }) {
+  const toast = useToast(), fonts = useFonts();
   const [name, setName] = useState(theme.name || '');
   const [style, setStyle] = useState(() => ({ ...DEFAULT_STYLE, ...(normalizeLookStyle(safeParse(theme.style_json, {})) || {}) }));
   const [file, setFile] = useState(theme.background_id ? { id: theme.background_id, path: theme.background_path, filename: theme.background_filename } : null);
@@ -38,7 +37,7 @@ export default function ThemeEditor({ theme, activeServiceId, onClose, onSaved, 
     setStyle(JSON.parse(next.style_json)); setFile(from.asset || null); setPop(null); if (!name.trim()) setName(from.name || from.asset?.filename || '');
   }
   async function changeMotion() { setPop({ settings: file ? await window.CueMotion.load(mediaUrl(file.path)) : style.bgMotion, name: file?.filename || name }); }
-  async function save(use) {
+  async function save() {
     setBusy(true);
     try {
       const data = { name: name.trim(), style_json: JSON.stringify(style), background_id: file?.id ?? null, category: theme.category && theme.category !== 'presentation' ? theme.category : 'song' };
@@ -46,12 +45,12 @@ export default function ThemeEditor({ theme, activeServiceId, onClose, onSaved, 
       if (theme.id) await window.cue.themes.update(id, data);
       const made = await window.cue.themes.get(id);
       themesChanged();
-      if (use) await putInRundown(activeServiceId, made, toast, onChanged); else { onChanged?.(); toast.success(`Saved “${made.name}” in Themes`); }
-      onSaved?.(made, use); onClose();
+      onChanged?.(); toast.success(`Saved “${made.name}” in Themes`);
+      onSaved?.(made); onClose();
     } catch { toast.error('Couldn’t save the theme'); setBusy(false); }
   }
 
-  const bar = (part) => <FormattingToolbar part={part} style={style} onChange={setStyle} fonts={fonts} hasSelection={() => false} execCmd={() => {}} previewTemplate="fullscreen" autoSize={textFit === 'auto'} ownScale />;
+  const bar = (part) => <FormattingToolbar part={part} style={style} onChange={setStyle} fonts={fonts} hasSelection={() => false} execCmd={() => {}} previewTemplate="fullscreen" autoSize ownScale />;
   const slide = { style, backgroundPath: file?.path ?? null };
   return <>
     <PopupWindow full title={theme.id ? `Edit ${theme.name}` : 'New theme'} onClose={close}
@@ -60,8 +59,7 @@ export default function ThemeEditor({ theme, activeServiceId, onClose, onSaved, 
           <input value={name} maxLength={80} data-theme-name onChange={(e) => setName(e.target.value)} placeholder="Sunday worship" className="h-8 w-[260px] min-w-0 px-sm rounded-md bg-surface-container-lowest border border-outline-variant/40 text-[13px] text-on-surface outline-none focus:border-primary" />
         </label>
         <button className="btn btn-ghost" onClick={close}>Cancel</button>
-        <button className={`btn ${activeServiceId ? 'btn-secondary' : 'btn-primary'}`} data-theme-save disabled={busy || !name.trim()} onClick={() => save(false)}>Save theme</button>
-        {activeServiceId && <button className="btn btn-primary" data-theme-save-use disabled={busy || !name.trim()} onClick={() => save(true)}>Save and use in this rundown</button>}
+        <button className="btn btn-primary" data-theme-save disabled={busy || !name.trim()} onClick={save}>Save theme</button>
       </>}>
       {discardPrompt}
       <div className="h-full min-h-0 flex">

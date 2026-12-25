@@ -4,8 +4,9 @@ import { app } from 'electron';
 import { getDb } from './schema.js';
 import { get as getSetting, set as setSetting } from './settings.js';
 import { download as downloadBackground } from './background-library.js';
-import { saveMotion } from './media.js';
+import { saveMotion, usageFor, del as deleteMedia } from './media.js';
 import { layoutOf, withLayout } from '../../shared/text-layouts.js';
+import { mixStyle, mixName } from '../../shared/theme-mix.js';
 
 // Media themes (Phase 1b Layer 2) carry a `bgRef` (background-library item id) in
 // style_json instead of a bundled background_id — Option A means the media isn't
@@ -20,8 +21,64 @@ export async function resolveThemeBackground(themeId) {
   try { style = theme.style_json ? JSON.parse(theme.style_json) : {}; } catch { style = {}; }
   if (!style.bgRef && !style.bgMotion) return;
   // bgMotion: the settings of a motion background (output/motion-bg.js), saved to the media library on first use.
-  const asset = style.bgMotion ? saveMotion({ name: theme.name, settings: style.bgMotion }) : await downloadBackground(style.bgRef);
+  const asset = style.bgMotion ? (sameMotion(db, style.bgMotion) || saveMotion({ name: style.mix?.background?.name || theme.name, settings: style.bgMotion })) : await downloadBackground(style.bgRef);
   db.prepare("UPDATE themes SET background_id=?, updated_at=datetime('now') WHERE id=?").run(asset.id, themeId);
+}
+
+// Another theme already has this motion background saved: use that file, so trying a few doesn't fill Media with copies.
+function sameMotion(db, settings) {
+  const want = JSON.stringify(settings);
+  const t = db.prepare("SELECT background_id AS id, style_json FROM themes WHERE background_id IS NOT NULL AND style_json LIKE '%\"bgMotion\"%'").all().find((x) => JSON.stringify(read(x.style_json).bgMotion) === want);
+  return t ? { id: t.id } : null;
+}
+
+// ─── Mixes ───────────────────────────────────────────────────────────────────
+// A theme with its text or background changed from the rundown and not saved (shared/theme-mix.js) is a row with
+// category 'mix'. The rundown or item points at it like any theme, so nothing that shows themes needs to know. A
+// change always makes a new row: Undo is pointing back at the old one, and a copied rundown is never changed by its
+// original. list() leaves them out. The ones nothing points at go at the next start.
+export function clearUnusedMixes() {
+  const db = getDb();
+  const gone = db.prepare(`SELECT id, background_id, style_json FROM themes WHERE category='mix'
+    AND id NOT IN (SELECT theme_id FROM services WHERE theme_id IS NOT NULL) AND id NOT IN (SELECT theme_override_id FROM service_items WHERE theme_override_id IS NOT NULL)`).all();
+  for (const t of gone) {
+    db.prepare('DELETE FROM themes WHERE id=?').run(t.id);
+    // The file made for its moving background goes too, unless something else shows it.
+    if (t.background_id && read(t.style_json).bgMotion && !usageFor([t.background_id]).inUse) deleteMedia(t.background_id);
+  }
+}
+
+// A theme was changed: rundowns showing it with another text or background change with it.
+function rebuildMixes(id) {
+  const db = getDb(), base = get(id), style = read(base?.style_json);
+  if (!base || style.kind === 'pres-theme') return;
+  for (const m of db.prepare("SELECT id, background_id, style_json FROM themes WHERE category='mix'").all()) {
+    const mix = read(m.style_json).mix; if (mix?.base !== id) continue;
+    db.prepare("UPDATE themes SET name=?, style_json=?, background_id=?, updated_at=datetime('now') WHERE id=?")
+      .run(mixName(base.name, mix), JSON.stringify({ ...mixStyle(style, mix), mix: { ...mix, baseName: base.name } }), mix.background ? m.background_id : base.background_id, m.id);
+  }
+}
+
+// Backgrounds of your own, newest first: the ones added from the rundown's theme window (settings `own_backgrounds`,
+// [{ id } or { css, name }]), then the files behind your own themes and behind single items. Cue's moving ones aren't here.
+const ownList = () => { const l = getSetting('own_backgrounds'); return Array.isArray(l) ? l : []; };
+export function ownBackgrounds() {
+  const db = getDb(), added = ownList(), ids = added.map((x) => x.id);
+  for (const t of db.prepare("SELECT background_id, style_json FROM themes WHERE builtin=0 AND background_id IS NOT NULL AND category NOT IN ('graphic','mix') ORDER BY id DESC").all()) if (!read(t.style_json).bgMotion) ids.push(t.background_id);
+  for (const r of db.prepare('SELECT DISTINCT background_override_id AS id FROM service_items WHERE background_override_id IS NOT NULL').all()) ids.push(r.id);
+  const asset = db.prepare("SELECT * FROM media_assets WHERE id=? AND type!='audio'"), seen = new Set(), files = new Map();
+  for (const id of ids) if (id && !files.has(id)) files.set(id, asset.get(id));
+  const out = [];
+  for (const x of [...added, ...[...files.keys()].map((id) => ({ id }))]) {
+    const key = x.id || x.css; if (!key || seen.has(key)) continue;
+    seen.add(key);
+    if (x.css) out.push({ css: x.css, name: x.name || 'Plain colour' }); else if (files.get(x.id)) out.push({ asset: files.get(x.id), name: files.get(x.id).filename.replace(/\.[a-z0-9]{2,5}$/i, '') });
+  }
+  return out;
+}
+export function addOwnBackground({ id, css, name } = {}) {
+  const x = Number(id) ? { id: Number(id) } : css ? { css: String(css).slice(0, 500), name: String(name || '').slice(0, 80) } : null;
+  if (x) setSetting('own_backgrounds', [x, ...ownList().filter((o) => (x.id ? o.id !== x.id : o.css !== x.css))].slice(0, 200));
 }
 
 // Where the words go is set per theme. A built-in one is rewritten from its file at every start, so its choice is kept
@@ -36,6 +93,7 @@ export function setLayout(id, layout) {
   if (!t) return null;
   if (!t.builtin) db.prepare("UPDATE themes SET style_json=?, updated_at=datetime('now') WHERE id=?").run(JSON.stringify(withLayout(read(t.style_json), layout)), id);
   else { const all = layouts(); if (layout === layoutOf(read(t.style_json))) delete all[id]; else all[id] = layout; setSetting('theme_layouts', JSON.stringify(all)); }
+  rebuildMixes(id);
   return get(id);
 }
 
@@ -47,6 +105,7 @@ export function list() {
     SELECT t.*, ma.path AS background_path, ma.filename AS background_filename, ma.type AS background_type
     FROM themes t
     LEFT JOIN media_assets ma ON ma.id = t.background_id
+    WHERE t.category != 'mix'
     ORDER BY t.builtin DESC, t.sort_order ASC, t.name COLLATE NOCASE
   `).all().map((t) => placed(t, chosen));
 }
@@ -82,6 +141,7 @@ export function update(id, data) {
       `UPDATE themes SET name=?, style_json=?, background_id=?, category=?, updated_at=datetime('now') WHERE id=?`
     ).run(name, style_json ?? null, background_id ?? null, category, id);
   }
+  rebuildMixes(id);
 }
 
 export function del(id) {
@@ -176,7 +236,7 @@ function retireThemes(db) {
     const used = defaults.includes(t.id) || db.prepare('SELECT 1 FROM services WHERE theme_id=? UNION SELECT 1 FROM service_items WHERE theme_override_id=?').get(t.id, t.id);
     if (!used) { db.prepare('DELETE FROM themes WHERE id=?').run(t.id); continue; }
     const style = JSON.parse(t.style_json || '{}');
-    if (style.collection) { delete style.collection; db.prepare('UPDATE themes SET style_json=? WHERE id=?').run(JSON.stringify(style), t.id); }
+    if (!style.retired) { delete style.collection; style.retired = true; db.prepare('UPDATE themes SET style_json=? WHERE id=?').run(JSON.stringify(style), t.id); }
   }
 }
 
@@ -248,69 +308,6 @@ export function applyToSong(themeId, songId, setBg = true) {
     }
   })();
   return sections.length;
-}
-
-// Apply theme to all songs referenced by song items in a rundown.
-export function applyToRundown(themeId, serviceId, setBg = true) {
-  const db = getDb();
-  const theme = get(themeId);
-  if (!theme) return 0;
-  const themeStyle = theme.style_json ? JSON.parse(theme.style_json) : {};
-  const bgTarget = themeStyle.bgCss ? null : theme.background_id;
-  const touchesBg = setBg && (theme.background_id || themeStyle.bgCss);
-  const songIds = db.prepare(
-    `SELECT DISTINCT ref_id FROM service_items WHERE service_id=? AND item_type='song' AND ref_id IS NOT NULL`
-  ).all(serviceId).map((r) => r.ref_id);
-  if (!songIds.length) return 0;
-  db.transaction(() => {
-    for (const songId of songIds) {
-      const sections = db.prepare('SELECT id, style_json FROM song_sections WHERE song_id = ?').all(songId);
-      for (const sec of sections) {
-        db.prepare('UPDATE song_sections SET style_json = ? WHERE id = ?')
-          .run(mergeIntoSection(sec.style_json, themeStyle), sec.id);
-      }
-      if (touchesBg) {
-        db.prepare(`UPDATE songs SET default_background_id=?, updated_at=datetime('now') WHERE id=?`)
-          .run(bgTarget, songId);
-      }
-    }
-    // Clear per-slot overrides on this rundown's song items so the theme bg wins.
-    if (touchesBg) {
-      db.prepare(`UPDATE service_items SET background_override_id=NULL WHERE service_id=? AND item_type='song'`)
-        .run(serviceId);
-    }
-  })();
-  return songIds.length;
-}
-
-// Apply theme to every song in the library.
-export function applyToAllSongs(themeId, setBg = true) {
-  const db = getDb();
-  const theme = get(themeId);
-  if (!theme) return 0;
-  const themeStyle = theme.style_json ? JSON.parse(theme.style_json) : {};
-  const bgTarget = themeStyle.bgCss ? null : theme.background_id;
-  const touchesBg = setBg && (theme.background_id || themeStyle.bgCss);
-  const songIds = db.prepare('SELECT id FROM songs').all().map((r) => r.id);
-  if (!songIds.length) return 0;
-  db.transaction(() => {
-    for (const songId of songIds) {
-      const sections = db.prepare('SELECT id, style_json FROM song_sections WHERE song_id = ?').all(songId);
-      for (const sec of sections) {
-        db.prepare('UPDATE song_sections SET style_json = ? WHERE id = ?')
-          .run(mergeIntoSection(sec.style_json, themeStyle), sec.id);
-      }
-      if (touchesBg) {
-        db.prepare(`UPDATE songs SET default_background_id=?, updated_at=datetime('now') WHERE id=?`)
-          .run(bgTarget, songId);
-      }
-    }
-    // Clear every song slot's per-slot override so the theme bg wins everywhere.
-    if (touchesBg) {
-      db.prepare(`UPDATE service_items SET background_override_id=NULL WHERE item_type='song'`).run();
-    }
-  })();
-  return songIds.length;
 }
 
 // ─── Reset to theme (adopt the live cascade) ─────────────────────────────────

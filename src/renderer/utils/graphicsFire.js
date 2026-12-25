@@ -119,7 +119,7 @@ export async function loadThemeBrand(activeServiceId, normalizeLookStyle) {
     if (activeServiceId) themeId = (await window.cue.services.get(activeServiceId))?.theme_id || null;
     if (!themeId) themeId = Number(await window.cue.settings.get('default_theme_id')) || null;
     if (!themeId) return null;
-    const t = (await window.cue.themes.list()).find((x) => x.id === themeId);
+    const t = await window.cue.themes.get(themeId);
     const norm = t?.style_json ? (normalizeLookStyle(JSON.parse(t.style_json)) || {}) : {};
     return { accent: norm.accent?.color || null, font: norm.fontFamily || null };
   } catch { return null; }

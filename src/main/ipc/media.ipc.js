@@ -10,6 +10,8 @@ export function registerMediaIpc() {
   ipcMain.handle('media:import', h((_e, filePaths) => media.importFiles(filePaths)));
   ipcMain.handle('media:saveMotion', h((_e, m) => media.saveMotion(m)));
   ipcMain.handle('media:sawVideo', h((_e, p, width, height) => { if (media.has(p)) wantCopy(p, width, height); }));
+  ipcMain.handle('media:motionStills', h((_e, code) => media.motionStills(code)));
+  ipcMain.handle('media:saveMotionStill', h((_e, file, bytes) => media.saveMotionStill(file, bytes)));
   ipcMain.handle('media:get', h((_e, id) => media.getById(id)));
   ipcMain.handle('media:list', h((_e, folderId) => media.list(folderId)));
   ipcMain.handle('media:listAll', h(() => media.listAll()));

@@ -1,31 +1,11 @@
-import React, { useState, useEffect } from 'react';
-import ContextMenu from './ContextMenu';
-import MediaPickerModal from './MediaPickerModal';
+import React, { useState } from 'react';
 import { AutoAdvanceModal } from '../panels/RundownPanel';
-import { useToast } from './Toast';
-import { ensureThemeBg } from '../utils/ensureThemeBg';
-import { isCuratedTheme } from '../utils/themeSort';
-import {
-  itemSettingsFor, backgroundSummary, themeSummary, advanceSummary, setItemBackgroundOverride,
-} from '../utils/itemSettings';
+import { itemSettingsFor, advanceSummary } from '../utils/itemSettings';
 
-// Item settings row under the preview monitor (audit H1): background override, per-item
-// theme, auto-advance and loop for the item in PREVIEW, which used to be right-click
-// only. Each chip shows the current state and opens the same picker / modal the rundown
-// context menu uses, writing through the same services calls. Nothing here airs: a
-// change reaches the screen the way it always has (the live theme re-send / next GO).
+// Under the preview monitor: auto-advance and loop for the item in Preview, with the same window the rundown's
+// right-click uses. Its look isn't here: the rundown has one Theme button (RundownTheme.jsx).
 export default function ItemSettingsRow({ item, onRefresh }) {
-  const toast = useToast();
-  const [themes, setThemes] = useState([]);
-  const [menu, setMenu] = useState(null);   // { x, y } theme menu anchor
-  const [bgPicker, setBgPicker] = useState(false);
   const [advance, setAdvance] = useState(false);
-  useEffect(() => {
-    window.cue.themes.list()
-      .then((list) => setThemes((list || []).filter((t) => (t.category || 'song') !== 'graphic')))
-      .catch(() => {});
-  }, [item?.id]);
-
   const has = itemSettingsFor(item);
   if (!item || !Object.values(has).some(Boolean)) return null;
   const chip = 'btn btn-xs btn-toggle btn-toggle-outline text-on-surface shrink-0 max-w-[220px]';
@@ -34,25 +14,6 @@ export default function ItemSettingsRow({ item, onRefresh }) {
 
   return (
     <div data-testid="item-settings" className="item-settings flex items-center gap-xs h-7 w-full min-w-0 overflow-x-auto custom-scrollbar flex-shrink-0">
-      {has.background && (
-        <button
-          className={chip}
-          disabled={!!item.song?.background_locked}
-          title={item.song?.background_locked ? 'Background locked' : 'Background for this item'}
-          onClick={() => setBgPicker(true)}
-        >
-          <span className={val}><span className={name}>Background</span><span className={item.background_override || item.song?.background_locked ? '' : 'setting-default'}> {backgroundSummary(item)}</span></span>
-        </button>
-      )}
-      {has.theme && (
-        <button
-          className={chip}
-          title="Theme for this item"
-          onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom + 4 }); }}
-        >
-          <span className={val}><span className={name}>Theme</span><span className={item.theme_override_id ? '' : 'setting-default'}> {themeSummary(item, themes)}</span></span>
-        </button>
-      )}
       {has.advance && (
         <button
           className={`${chip} ${item.advance_seconds > 0 ? 'is-on' : ''}`}
@@ -74,35 +35,6 @@ export default function ItemSettingsRow({ item, onRefresh }) {
         </button>
       )}
 
-      {menu && (
-        <ContextMenu
-          x={menu.x}
-          y={menu.y}
-          onClose={() => setMenu(null)}
-          items={[
-            ...themes.filter((t) => isCuratedTheme(t) || t.id === item.theme_override_id).map((t) => ({
-              label: t.id === item.theme_override_id ? `✓ ${t.name}` : t.name,
-              onClick: async () => {
-                setMenu(null);
-                await ensureThemeBg(t, toast);
-                await window.cue.services.setItemTheme(item.id, t.id);
-                onRefresh?.();
-              },
-            })),
-            ...(item.theme_override_id ? [{ separator: true }, {
-              label: 'Reset to rundown theme',
-              onClick: async () => { setMenu(null); await window.cue.services.setItemTheme(item.id, null); onRefresh?.(); },
-            }] : []),
-          ]}
-        />
-      )}
-      {bgPicker && (
-        <MediaPickerModal
-          initialId={item.background_override?.id ?? null}
-          onSelect={async (asset) => { await setItemBackgroundOverride(item, asset?.id ?? null); setBgPicker(false); onRefresh?.(); }}
-          onClose={() => setBgPicker(false)}
-        />
-      )}
       {advance && (
         <AutoAdvanceModal
           item={item}

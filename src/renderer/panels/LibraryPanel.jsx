@@ -21,7 +21,7 @@ import ThemeBrowser from '../components/ThemeBrowser';
 import ThemeEditor from '../components/ThemeEditor';
 import { themeDraft } from '../utils/themeActions';
 import ScenesAndOutputsPanel from './ScenesAndOutputsPanel';
-import MediaThumb from '../components/MediaThumb';
+import MediaThumb, { VideoMark } from '../components/MediaThumb';
 import { StaticSlide } from '../components/SlideElements';
 import PresentationEditor from '../components/PresentationEditor';
 import PptxImportModal from '../components/PptxImportModal';
@@ -174,7 +174,7 @@ function MediaCard({ asset, isOpen, onOpen, onAdd, onContextMenu }) {
         {asset.type === 'audio'
           ? <span className="absolute inset-0 flex items-center justify-center text-on-surface-variant"><span className="material-symbols-outlined text-[28px]">graphic_eq</span></span>
           : <MediaThumb path={asset.path} alt={asset.filename} className="w-full h-full object-cover" />}
-        {(asset.type === 'video' || time) && <span className="absolute bottom-1 right-1 px-[5px] rounded bg-black/75 text-[11px] leading-[17px] text-white tabular-nums">{time || 'Video'}</span>}
+        {asset.type === 'video' ? <VideoMark time={time} /> : time && <span className="absolute bottom-1 right-1 px-[5px] rounded bg-black/75 text-[11px] leading-[17px] text-white tabular-nums">{time}</span>}
       </div>
       <p className="text-[12px] text-on-surface-variant group-hover:text-on-surface truncate">{asset.filename}</p>
     </div>
@@ -915,7 +915,7 @@ export default function LibraryPanel({ folded = false, onFold, activeServiceId, 
             </div>
           )}
           {tab === 'media' && (
-            <button onClick={() => setMotion({})} title="Make a moving background" className="btn btn-sm btn-secondary">
+            <button onClick={() => setMotion({})} title="Make a motion background" className="btn btn-sm btn-secondary">
               <span className="material-symbols-outlined text-[14px]">animation</span>
               Motion
             </button>
@@ -1062,7 +1062,7 @@ export default function LibraryPanel({ folded = false, onFold, activeServiceId, 
             if (!toTheme) toast.show({ message: `Saved “${made.filename}” to Media`, kind: 'success', duration: 8000, action: { label: 'Make a theme', onClick: () => makeTheme(made) } });
           }} />
       )}
-      {newTheme && <ThemeEditor theme={newTheme} activeServiceId={activeServiceId} onChanged={onThemesChanged} onClose={() => { setNewTheme(null); loadMedia(); }} />}
+      {newTheme && <ThemeEditor theme={newTheme} onChanged={onThemesChanged} onClose={() => { setNewTheme(null); loadMedia(); }} />}
       {/* Media tab */}
       {tab === 'media' && (
         <div className="flex flex-col flex-1 min-h-0">

@@ -30,7 +30,7 @@ import { autoSnapshot } from './db/backup.js';
 import * as remoteServer from './remote/server.js';
 import { seedBundledBibles } from './db/bible.js';
 import { seedGhsHymnal } from './db/songs.js';
-import { seedBundledThemes, preloadPresentationThemeBgs, ensureDefaultTheme } from './db/themes.js';
+import { seedBundledThemes, preloadPresentationThemeBgs, ensureDefaultTheme, clearUnusedMixes } from './db/themes.js';
 import * as outputManager from './output/manager.js';
 import * as graphicsDb from './db/graphics.js';
 import { isAvailable as ndiAvailable } from './output/ndi.js';
@@ -559,6 +559,8 @@ async function boot() {
   seedBundledBibles();
   seedGhsHymnal();
   seedBundledThemes();
+  try { outputManager.tidyTextFit(); } catch (e) { console.warn('[text size]', e.message); }
+  try { clearUnusedMixes(); } catch (e) { console.warn('[themes] mixes', e.message); }
   ensureDefaultTheme(); // never a black first run — pick an offline Collection as the app default
   setImmediate(() => preloadPresentationThemeBgs().catch(() => {}));
 

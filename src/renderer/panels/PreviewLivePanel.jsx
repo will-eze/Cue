@@ -8,7 +8,7 @@ const MOD_GO = combo('mod', 'G');
 const MOD_CLEAR = combo('mod', '.');
 import { renderWithRuns, renderTextContent, copyrightCss, buildDecorationCss, buildBoxFillCss, resolveLtStyle, accentRuleStyle, BgVideo } from '../components/SongEditor';
 import StageFrame from '../components/StageFrame';
-import FittedText, { TEXT_FITS, AUTO_MAX } from '../components/FittedText';
+import FittedText, { TEXT_FITS, AUTO_MAX, MAX } from '../components/FittedText';
 import AnchoredMenu from '../components/AnchoredMenu';
 import { Icon } from '../ui/kit';
 import TreatmentOverlays, { glassBoxStyle } from '../components/TreatmentOverlays';
@@ -322,7 +322,7 @@ function PresentationCanvas({ elements, backgroundPath, hideText, contentScale =
             <div key={el.id || i} style={{ ...box, display: 'flex', flexDirection: 'column',
               justifyContent: s.verticalAlign === 'top' ? 'flex-start' : s.verticalAlign === 'bottom' ? 'flex-end' : 'center',
               ...buildBoxFillCss(s.boxFill) }}>
-              <FittedText fit={contentScale > 1 ? 'shrink' : 'fixed'} basePx={Number(s.fontSize) || 48} scale={contentScale} minPx={Number(s.fontSize) || 48} style={{ width: '100%', whiteSpace: 'pre-wrap', wordBreak: 'break-word',
+              <FittedText fit={contentScale > 1 ? 'box' : 'fixed'} basePx={Number(s.fontSize) || 48} scale={contentScale} minPx={Number(s.fontSize) || 48} style={{ width: '100%', whiteSpace: 'pre-wrap', wordBreak: 'break-word',
                 fontFamily: s.fontFamily || 'Inter',
                 textAlign: s.align || 'center',
                 fontWeight: s.bold ? 700 : 400,
@@ -679,12 +679,12 @@ function MonitorFrame({ item, slideIdx, getSlides, buildPayload, emptyLabel, isL
                       ...(glassBoxStyle(style, 1) || buildBoxFillCss(style?.boxFill)),
                     }}>
                       {slide.splitVerses ? (
-                        <SplitVerses verses={slide.splitVerses} baseStyle={textStyle} maxFontPx={textFit === 'auto' ? AUTO_MAX : Math.round(baseFontPx * contentScale)} maxHeightPx={Math.round((tb.h / 100) * NATIVE_H)} runs={style?.runs} emBase={baseFontPx} scale={1} attrColor={copyrightStyle?.color} />
+                        <SplitVerses verses={slide.splitVerses} baseStyle={textStyle} maxFontPx={textFit === 'max' ? MAX : Math.round(AUTO_MAX * contentScale)} maxHeightPx={Math.round((tb.h / 100) * NATIVE_H)} runs={style?.runs} emBase={baseFontPx} scale={1} attrColor={copyrightStyle?.color} />
                       ) : (
                         <FittedText
                           html={renderTextContent(slide.content, style?.runs, style, 1, baseFontPx)}
                           style={{ ...textStyle, fontSize: undefined }}
-                          basePx={baseFontPx} scale={contentScale} fit={textFit} autoScale={style?.autoScale}
+                          basePx={baseFontPx} scale={contentScale} fit={textFit} autoScale={style?.autoScale} song={item?.item_type === 'song' ? getSlides(item).map((x) => x.content || '') : null}
                           footerRef={copyrightStyle?.pos ? null : footerRef} verticalAlign={style?.verticalAlign}
                         />
                       )}
@@ -754,7 +754,7 @@ function TextFitButton({ fit, disabled }) {
       <AnchoredMenu open={open} anchorRef={ref} onClose={() => setOpen(false)} align="right"
         className="w-44 py-xs rounded-lg bg-surface-container-high border border-outline-variant/40">
         {TEXT_FITS.map((f) => (
-          <button key={f.id} role="menuitemradio" aria-checked={f.id === now.id}
+          <button key={f.id} title={f.about} role="menuitemradio" aria-checked={f.id === now.id}
             onClick={() => { setOpen(false); window.cue.output.setTextFit(f.id); }}
             className={`w-full h-8 px-md flex items-center gap-sm text-[13px] text-left cursor-pointer hover:bg-surface-variant ${f.id === now.id ? 'text-on-surface font-semibold' : 'text-on-surface-variant'}`}>
             <Icon name={f.icon} size={16} />{f.label}
@@ -850,7 +850,7 @@ export default function PreviewLivePanel({
   const selectedTemplate = selectedChannel?.template ?? channelTemplate;
   const multiChannel = allChannels.length > 1;
   // The monitors show the words at the size the viewed screen shows them.
-  const contentScale = textFit === 'fixed' ? (selectedChannel?.content_font_scale ?? 100) / 100 : 1;
+  const contentScale = textFit === 'max' ? 1 : (selectedChannel?.content_font_scale ?? 100) / 100;
 
   // Foreground media transport — shown when a video/audio clip is live. A YouTube
   // cue becomes an ordinary local video once downloaded, so it shares these controls.

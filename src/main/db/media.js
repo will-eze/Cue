@@ -4,7 +4,7 @@ import { app } from 'electron';
 import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
-import { spawn } from 'child_process';
+import { spawn, execFile } from 'child_process';
 import { ffmpegPath } from '../youtube/bin.js';
 import { wantCopy } from '../video-fit.js';
 
@@ -23,6 +23,22 @@ export function getThumbnailDir() {
 export function thumbCachePath(srcPath) {
   const hash = crypto.createHash('sha1').update(path.normalize(srcPath)).digest('hex'); // Windows: a path from a URL has / where the library has \
   return path.join(getThumbnailDir(), hash + '.jpg');
+}
+
+// Stills of motion backgrounds, drawn by the operator window (renderer/utils/motionStills.js) and kept with the thumbnails.
+// Those drawn by older code go, and the least recently made beyond 500.
+const STILL = /^motion-([0-9a-f]{10})-[0-9a-z]{1,16}\.jpg$/;
+export async function motionStills(code) {
+  const dir = getThumbnailDir(); await fs.promises.mkdir(dir, { recursive: true });
+  const all = (await fs.promises.readdir(dir)).filter((f) => STILL.test(f)), now = all.filter((f) => STILL.exec(f)[1] === code);
+  const aged = now.length > 500 ? (await Promise.all(now.map(async (f) => [f, (await fs.promises.stat(path.join(dir, f))).mtimeMs]))).sort((a, b) => b[1] - a[1]).map(([f]) => f) : now, files = aged.slice(0, 500);
+  const keep = new Set(files); await Promise.all(all.filter((f) => !keep.has(f)).map((f) => fs.promises.rm(path.join(dir, f), { force: true })));
+  return { dir, files };
+}
+export async function saveMotionStill(file, bytes) {
+  if (!STILL.test(String(file)) || !(bytes instanceof Uint8Array) || bytes.length > 2e6) throw new Error('Not a still');
+  const to = path.join(getThumbnailDir(), file); await fs.promises.mkdir(getThumbnailDir(), { recursive: true });
+  await fs.promises.writeFile(`${to}.part`, bytes); await fs.promises.rename(`${to}.part`, to); // never half a picture
 }
 
 // A screen-sized copy of a big photo (media-fit.js). Same folder as the thumbnails: made again when missing.
@@ -83,10 +99,11 @@ export async function importFiles(filePaths) {
   // inside the transaction.
   const prepared = [];
   for (const src of filePaths) {
-    const ext = path.extname(src);
+    const heic = /\.hei[cf]$/i.test(src), ext = heic ? '.jpg' : path.extname(src); // iPhone photos: no window here can draw them, so macOS makes a JPEG
     const destName = crypto.randomUUID() + ext;
     const destPath = path.join(mediaDir, destName);
-    await fs.promises.copyFile(src, destPath);
+    if (heic) await new Promise((ok, bad) => { execFile('/usr/bin/sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', '90', src, '--out', destPath], (e) => (e ? bad(new Error('Couldn’t open this HEIC photo')) : ok())); });
+    else await fs.promises.copyFile(src, destPath);
     const type = detectType(ext);
     const filename = path.basename(src);
     const clip = (type === 'video' || type === 'audio') ? await probeClip(destPath) : null;
@@ -223,6 +240,9 @@ function collectReferences() {
       if (st) for (const v of Object.values(st)) if (v != null) refs.push({ id: Number(v), kind: 'outputPreset' });
     } catch {}
   }
+  // Backgrounds the user added to their own (themes.js ownBackgrounds).
+  const own = db.prepare("SELECT value FROM settings WHERE key='own_backgrounds'").get();
+  if (own) { try { for (const v of JSON.parse(own.value)) if (v?.id) refs.push({ id: Number(v.id), kind: 'ownBackground' }); } catch {} }
   // Background-library downloads (settings JSON map { manifestId: mediaAssetId },
   // see db/background-library.js) are intentional library additions — keep them
   // out of "unused" even before they're applied to a song/global background.
@@ -256,6 +276,7 @@ const USAGE_LABELS = {
   globalLogo:   () => 'the global logo',
   globalBg:     (n) => (n === 1 ? 'a global background' : `${n} global backgrounds`),
   outputPreset: () => 'saved in an output preset',
+  ownBackground: () => 'one of your backgrounds',
   library:      () => 'a background-library download',
 };
 

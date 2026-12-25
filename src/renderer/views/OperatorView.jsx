@@ -7,7 +7,8 @@ import { useScriptureCapture } from '../audio/useScriptureCapture';
 import { useScriptureAsr } from '../audio/useScriptureAsr';
 import { sectionLabelAt, expandSongSections } from '../utils/sectionLabels';
 import { normalizeLookStyle } from '../utils/presentationThemes';
-import { mergeSlideStyle } from '../utils/themeStyle';
+import { mergeSlideStyle, contentOnly } from '../utils/themeStyle';
+import { hasOwnLook, stem } from '../utils/itemSettings';
 import { resolveLtPages, ltDefaults as normLtDefaults } from '../../shared/presentation-lt-text';
 import { useToast } from '../components/Toast';
 import { ensureThemeBg } from '../utils/ensureThemeBg';
@@ -206,7 +207,7 @@ export default function OperatorView({
   // Bumped when a theme default / rundown assignment changes from the Library Themes
   // tab, so the live cascade (serviceData + defaults) re-reads and output updates.
   const [themeTick, setThemeTick] = useState(0);
-  const [themeMap, setThemeMap] = useState({}); // theme id -> { style, bgPath }
+  const [themeMap, setThemeMap] = useState({}); // theme id -> { name, style, bgPath }
 
   // Lower-third size (percent → fraction, mirrors output/lowerthird.js).
   async function loadTextSizing() {
@@ -295,15 +296,15 @@ export default function OperatorView({
       const itemIds = (serviceData?.items || []).map((i) => i.theme_override_id).filter(Boolean);
       const ids = [...new Set([defId, songDef, scrDef, slideDef, svcId, ...itemIds].filter(Boolean))];
       if (!ids.length) { if (alive) setThemeMap({}); return; }
-      const all = await window.cue.themes.list();
       const map = {};
       for (const id of ids) {
-        const t = all.find((x) => x.id === id);
+        const t = await window.cue.themes.get(id);
         if (!t) { map[id] = null; continue; } // looked for and gone, not still loading
         let style = null;
         // Normalise to the text-style shape so ANY theme — including a presentation
         // token theme — renders correctly as a song/scripture look (one look, any surface).
         { const parsed = safeParse(t.style_json, null); try { style = parsed ? normalizeLookStyle(parsed) : null; } catch { style = null; } }
+        if (style?.mix) { const { mix, ...rest } = style; style = rest; } // where a changed theme came from: not part of the look
         let bgPath = t.background_path || null;
         if (!bgPath && style?.bgMotion) bgPath = (await window.cue.themes.resolveBackground(id).catch(() => null))?.background_path || null;
         // A media theme may carry an unresolved library ref — resolve it to a path.
@@ -314,7 +315,7 @@ export default function OperatorView({
             toast.show({ message: `Couldn't download the background for ${t.name || 'a theme'}. Showing it without one.`, duration: 7000 });
           }
         }
-        map[id] = { style, bgPath };
+        map[id] = { name: t.name, style, bgPath };
       }
       if (alive) setThemeMap(map);
     })();
@@ -343,6 +344,23 @@ export default function OperatorView({
     if (!(id in themeMap)) return lastThemeRef.current.get(item?.id) || null;
     lastThemeRef.current.set(item?.id, themeMap[id]);
     return themeMap[id];
+  }
+
+  // A verse follows the rundown's theme like a song does. The verse style from Settings is for a rundown without one.
+  // The reference keeps its place and size, in the theme's font and colour.
+  const followsTheme = (item) => !!(item?.theme_override_id || serviceData?.theme_id);
+  function verseLook(item) {
+    if (!followsTheme(item)) return { style: scriptureStyle, ref: scriptureRefStyle };
+    const t = effectiveTheme(item)?.style, { color, ...ref } = scriptureRefStyle || {};
+    return { style: null, ref: { ...ref, fontFamily: t?.fontFamily, ...(t?.refStyle || {}) } };
+  }
+
+  // What a rundown row says about an item that doesn't look like the rest: { name, path, css }, or null.
+  function itemLook(item) {
+    if (!hasOwnLook(item)) return null;
+    const t = effectiveTheme(item), file = item.background_override, path = resolveBackground(item);
+    const name = file ? stem(file.filename) : item.theme_override_id ? t?.name : null;
+    return { name: name || 'Its own look', path, css: path ? null : t?.style?.bgCss || null };
   }
 
   // The app-default theme alone (no item/service context) — used by non-rundown
@@ -630,9 +648,9 @@ export default function OperatorView({
     const ch = channels[liveChannelIdx] ?? channels[0];
     if (!ch || ch.template === 'stage') return;
     const lt = ch.template === 'lowerthird';
-    if (!lt && textFit !== 'fixed') { // Cue sets the size, so there is nothing to change
+    if (!lt && textFit === 'max') { // always as big as it goes, so there is nothing to change
       toast.dismiss(sizeNoticeRef.current);
-      sizeNoticeRef.current = toast.show({ message: 'Choose Fixed size to change the text size', duration: 2500 });
+      sizeNoticeRef.current = toast.show({ message: 'Max fit is already as big as it goes', duration: 2500 });
       return;
     }
     const pct = lt ? stepTextSize(Math.round(ltFontScale * 100), dir, 10, 150) : stepTextSize(ch.content_font_scale ?? 100, dir, 50, 200);
@@ -910,20 +928,25 @@ export default function OperatorView({
     // Songs expand each section into its display parts (variable-size splits on
     // the ⁂ break marker); a section with no marker is one part — unchanged.
     // An arrangement (played section order with repeats) reorders the expansion.
-    if (item.item_type === 'song') return expandSongSections(item.sections || [], item.song?.arrangement_json, {
-      songMaxLines: item.song?.max_lines || 0,
-      globalMaxLines: songMaxLines,
-    });
+    if (item.item_type === 'song') {
+      const slides = expandSongSections(item.sections || [], item.song?.arrangement_json, {
+        songMaxLines: item.song?.max_lines || 0,
+        globalMaxLines: songMaxLines,
+      });
+      // A theme set on this item beats a look saved in the song.
+      return item.theme_override_id ? slides.map((s) => (s.style_json ? { ...s, style_json: JSON.stringify(contentOnly(safeParse(s.style_json, null))) } : s)) : slides;
+    }
     if (item.item_type === 'scripture') {
       const slides = item.scriptureSlides || [];
       // Inject the global scripture verse style + reference style so the monitors
       // render scripture exactly as the audience output does.
-      if (!scriptureStyle && !scriptureRefStyle) return slides;
-      const styleStr = scriptureStyle ? JSON.stringify(scriptureStyle) : null;
+      const look = verseLook(item);
+      if (!look.style && !look.ref) return slides;
+      const styleStr = look.style ? JSON.stringify(look.style) : null;
       return slides.map((s) => ({
         ...s,
         style_json: s.style_json ?? styleStr,
-        _refStyle: scriptureRefStyle,
+        _refStyle: look.ref,
       }));
     }
     if (item.item_type === 'media') return [{ id: item.id, type: 'media', content: '', asset: item.asset }];
@@ -1072,12 +1095,13 @@ export default function OperatorView({
     return {
       ...base,
       text: slide.content || '',
+      songText: item.item_type === 'song' ? slides.map((s) => s.content || '') : null, // one size for the whole song
       // Scripture slides carry their own attribution (reference (version));
       // songs use the song's copyright line.
       copyright: slide.copyright ?? item.song?.copyright ?? null,
       // Scripture attribution sits bottom-right; song copyright stays centred.
       copyrightAlign: item.item_type === 'scripture' ? 'right' : undefined,
-      copyrightStyle: item.item_type === 'scripture' ? scriptureRefStyle : undefined,
+      copyrightStyle: item.item_type === 'scripture' ? verseLook(item).ref : undefined,
       // Split (compare) view baked into a rundown scripture item — output templates
       // render the two stacked translations; null for everything else.
       scriptureVerses: slide.splitVerses || null,
@@ -1129,8 +1153,8 @@ export default function OperatorView({
       if (et?.bgPath) return et.bgPath;
       return slideBgPath || null;
     }
-    // Song: own default → effective theme (item→service→app) → live global → black.
-    if (item.song?.default_background?.path) return item.song.default_background.path;
+    // Song: a theme set on this item → own default → rundown or default theme → live global → black.
+    if (item.song?.default_background?.path && !(item.theme_override_id && effectiveTheme(item)?.style)) return item.song.default_background.path;
     if (item.item_type === 'song') {
       const et = effectiveTheme(item);
       if (et?.bgPath) return et.bgPath;                           // media theme
@@ -1150,6 +1174,8 @@ export default function OperatorView({
   // song on every rundown edit; (2) never re-send while the program is on Logo /
   // Clear / idle — `output.go` switches main back to 'content', which knocked the
   // logo off air whenever a song was added to the rundown.
+  // The background as well: one dropped on the live item shows at once. Not the theme's name: saving it changes nothing on screen.
+  const lookSig = (item) => { const t = effectiveTheme(item); return JSON.stringify([t?.style || null, resolveBackground(item)]); };
   const liveLookRef = useRef(null); // { key, sig } of the look last on air
   const displayModeRef = useRef(displayMode);
   displayModeRef.current = displayMode;
@@ -1158,7 +1184,7 @@ export default function OperatorView({
   useEffect(() => {
     if (!liveItem || (liveItem.item_type !== 'song' && liveItem.item_type !== 'scripture')) { liveLookRef.current = null; return; }
     const key = liveItem.item_type === 'scripture' ? liveItem : liveItem.id;
-    liveLookRef.current = { key, sig: JSON.stringify(effectiveTheme(liveItem) || null) };
+    liveLookRef.current = { key, sig: lookSig(liveItem) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [liveItemId, liveScripture]);
   useEffect(() => {
@@ -1167,7 +1193,7 @@ export default function OperatorView({
       return;
     }
     const key = liveItem.item_type === 'scripture' ? liveItem : liveItem.id;
-    const sig = JSON.stringify(effectiveTheme(liveItem) || null);
+    const sig = lookSig(liveItem);
     const prev = liveLookRef.current;
     if (!prev || prev.key !== key) { liveLookRef.current = { key, sig }; return; } // just aired with this look
     if (prev.sig === sig) return;                                                   // reload, same look
@@ -1424,10 +1450,10 @@ export default function OperatorView({
     }
     const ref = `${v.bookName} ${v.chapter}:${v.verse}`;
     const splitVerses = await resolveSplitVerses(v);
-    // A verse fired straight from the Scriptures tab is a non-rundown source, so it
-    // has no item/service theme — fall back to the app-default theme for its look and
-    // background when the Scriptures tab hasn't set an explicit style/background.
-    const at = appTheme('scripture');
+    // A verse fired straight from the Scriptures tab isn't in the rundown but follows its
+    // theme. With no rundown theme: the Scriptures tab's own style, then the default theme.
+    const loose = { item_type: 'scripture' }, inTheme = followsTheme(loose), look = verseLook(loose);
+    const at = inTheme ? effectiveTheme(loose) : appTheme('scripture');
     const payload = {
       type: 'content',
       sectionLabel: ref,
@@ -1437,9 +1463,9 @@ export default function OperatorView({
       text: v.text,
       copyright: `${ref} (${v.versionAbbrev})`,
       copyrightAlign: 'right',
-      copyrightStyle: scriptureRefStyle,
-      backgroundPath: scriptureBgPath || at?.bgPath || null,
-      styleJson: scriptureStyle || at?.style || null,
+      copyrightStyle: look.ref,
+      backgroundPath: inTheme ? resolveBackground(loose) : scriptureBgPath || at?.bgPath || null,
+      styleJson: look.style || at?.style || null,
       // Two-translation compare view; output templates render stacked blocks when
       // present, else fall back to `text`/`copyright`. Live monitor mirrors via the item.
       scriptureVerses: splitVerses,
@@ -1861,17 +1887,21 @@ export default function OperatorView({
   // Double-clicking a theme applies it as a per-ITEM override to the selected rundown
   // item(s) — the theme equivalent of double-clicking a media item to set a background.
   // Bulk when items are multi-selected, else the preview item. Undoable.
+  const themeChoice = useRef(new Map()); // item id -> the theme chosen for it last
   async function handleApplyThemeToItem(theme) {
     if (!theme) return;
     const bulk = selectedIds.size > 0;
     const targets = (serviceData?.items || []).filter((i) => (bulk ? selectedIds.has(i.id) : i.id === previewItemId));
-    const applicable = targets.filter((i) => ['song', 'scripture', 'presentation', 'slide'].includes(i.item_type));
+    let applicable = targets.filter((i) => ['song', 'scripture', 'presentation', 'slide'].includes(i.item_type));
     if (!applicable.length) {
       toast.show({ message: 'Select a song, verse or slide first', duration: 3000 });
       return;
     }
+    const mine = {}; for (const i of applicable) themeChoice.current.set(i.id, mine);
     await ensureThemeBg(theme, null); // download the photo/video bg if needed
-    const prev = applicable.map((i) => ({ id: i.id, themeId: i.theme_override_id ?? null }));
+    applicable = applicable.filter((i) => themeChoice.current.get(i.id) === mine); // another theme was chosen while it downloaded
+    if (!applicable.length) return;
+    const prev = applicable.map((i) => ({ id: i.id, themeId: i.theme_override_id ?? null, fileId: i.background_override?.id ?? null }));
     for (const it of applicable) await window.cue.services.setItemTheme(it.id, theme.id);
     refreshService();
     const label = applicable.length === 1
@@ -1883,7 +1913,7 @@ export default function OperatorView({
       action: {
         label: 'Undo',
         onClick: async () => {
-          for (const p of prev) await window.cue.services.setItemTheme(p.id, p.themeId);
+          for (const p of prev) await window.cue.services.setItemTheme(p.id, p.themeId, p.fileId);
           refreshService();
         },
       },
@@ -2233,6 +2263,7 @@ export default function OperatorView({
             onSongEdited={() => setSongEditTick((t) => t + 1)}
             onSetItemBackground={handleSetRundownItemBackground}
             resolveItemBg={resolveBackground}
+            itemLook={itemLook}
             liveSlideIdx={liveSlideIdx}
             liveSlideCount={getSlides(liveItem).length}
             autoAdvanceStartAt={autoAdvanceStartAt}

@@ -78,10 +78,11 @@ export function MediaPreview({ asset, onClose, onAdd, onUseAsBackground, onMakeT
 }
 
 const SAMPLE = 'Amazing grace, how sweet the sound\nThat saved a wretch like me';
+// One default for everything. The others only show where one was set before, so it can be taken off.
 const DEFAULT_FOR = [['all', 'Everything'], ['song', 'Songs'], ['scripture', 'Scripture'], ['slide', 'Slides']];
 
 // use: { label, run } what the main button does. defaults: { all, song, scripture, slide } theme ids, or null to leave them out.
-export function ThemePreview({ theme, use, inUse, defaults, onDefault, onLayout, onEdit, actions = [], onApplyToItem, onClose, ...nav }) {
+export function ThemePreview({ theme, use, defaults, onDefault, onLayout, onEdit, actions = [], onClose, ...nav }) {
   const [resolved, setResolved] = useState(theme);
   const [state, setState] = useState('ready'); // ready | loading | failed
   const style = useMemo(() => {
@@ -107,14 +108,13 @@ export function ThemePreview({ theme, use, inUse, defaults, onDefault, onLayout,
         <button className="btn btn-secondary" data-theme-edit onClick={onEdit}><Icon name="edit" size={16} />Edit</button>
         <MoreActions items={actions} />
         <span className="flex-1" />
-        {onApplyToItem && <button className="btn btn-secondary" onClick={() => { onApplyToItem(theme); onClose(); }} title="Only the item you have selected in the rundown">Use for selected item</button>}
-        {use && <button className="btn btn-primary" data-theme-use disabled={inUse} onClick={() => { use.run(theme); onClose(); }}>{inUse ? 'Used in this rundown' : use.label}</button>}
+        {use && <button className="btn btn-primary" data-theme-use onClick={() => { use.run(theme); onClose(); }}>{use.label}</button>}
       </>}>
       <div className="kit-stage" style={{ aspectRatio: 'auto' }}><div className="w-full" style={{ maxWidth: 'calc((100vh - 390px) * 1.7778)' }}><SlidePreview text={SAMPLE} runs={[]} style={style} backgroundPath={resolved.background_path ?? null} /></div></div>
       <div className="flex flex-wrap items-start gap-x-xl gap-y-md px-lg py-md">
         <section className="w-[480px] max-w-full"><h3 className="text-[13px] font-semibold text-on-surface pb-sm">Text position</h3><TextPosition style={style} onPick={onLayout} /></section>
         {defaults && <section><h3 className="text-[13px] font-semibold text-on-surface pb-sm">Default for</h3>
-          <div className="flex flex-wrap gap-xs">{DEFAULT_FOR.map(([scope, label]) => { const on = defaults[scope] === theme.id; return (
+          <div className="flex flex-wrap gap-xs">{DEFAULT_FOR.filter(([scope]) => scope === 'all' || defaults[scope]).map(([scope, label]) => { const on = defaults[scope] === theme.id; return (
             <button key={scope} data-theme-default={scope} aria-pressed={on} className={`btn btn-sm btn-toggle btn-toggle-outline ${on ? 'is-on' : ''}`} onClick={() => onDefault(theme, scope)}>{on && <Icon name="check" size={15} />}{label}</button>); })}</div>
         </section>}
       </div>

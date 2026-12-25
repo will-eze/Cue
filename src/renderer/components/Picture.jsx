@@ -1,7 +1,8 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import '../../output/motion-layers.js';
 import '../../output/motion-bg.js';
-import { mediaUrl, pictureUrl } from '../utils/mediaUrl';
+import { mediaUrl, pictureUrl, thumbUrl } from '../utils/mediaUrl';
+import { snap as still, lost } from '../utils/motionStills';
 
 const VIDEO = /\.(mp4|webm|mov|m4v|avi|mkv)$/i;
 const stills = new Map(); // clip -> its picture, a small JPEG
@@ -22,14 +23,14 @@ export function Motion({ settings, still = false, width, fps = 30, style, classN
 
 // The same for grids: a small image, not a canvas. moves: plays while the pointer or keyboard is on it.
 export function MotionPicture({ settings, width = 320, moves = false, style, className }) {
-  const key = JSON.stringify(settings), [on, setOn] = useState(false);
-  const snap = useMemo(() => window.CueMotion.snap(settings, width), [key, width]); // eslint-disable-line react-hooks/exhaustive-deps
+  const key = JSON.stringify(settings), [on, setOn] = useState(false), [again, setAgain] = useState(0);
+  const snap = useMemo(() => still(settings, width), [key, width, again]); // eslint-disable-line react-hooks/exhaustive-deps
   const [url, setUrl] = useState(snap.url);
   useEffect(() => { let here = true; setUrl(snap.url); snap.ready.then((u) => { if (here) setUrl(u); }); return () => { here = false; }; }, [snap]);
   return (
     <div className={className} onMouseEnter={moves ? () => setOn(true) : undefined} onMouseLeave={moves ? () => setOn(false) : undefined}
       style={{ position: /\babsolute\b/.test(className) ? undefined : 'relative', overflow: 'hidden', background: window.CueMotion.still(settings), ...style }}>
-      {url && <img src={url} alt="" className="absolute inset-0 w-full h-full object-cover" />}
+      {url && <img src={url} alt="" onError={() => { if (again < 2) { lost(snap.file); setAgain(again + 1); } }} className="absolute inset-0 w-full h-full object-cover" />}
       {on && <Motion settings={settings} width={width} className="absolute inset-0" />}
     </div>
   );
@@ -78,9 +79,18 @@ function VideoStill({ path, style, className, alt }) {
   return src ? <img src={src} style={style} className={className} alt={alt} /> : <div style={style} className={className} />;
 }
 
+// A photo or clip in a grid: its small saved thumbnail. Without one, the picture itself.
+function Small({ path, ...rest }) {
+  const [none, setNone] = useState(false);
+  useEffect(() => setNone(false), [path]);
+  if (!none) return <img src={thumbUrl(path)} decoding="async" onError={() => setNone(true)} {...rest} />;
+  return VIDEO.test(path) ? <VideoStill path={path} {...rest} /> : <img src={pictureUrl(path)} {...rest} />;
+}
+
 // Any still-picture file on a monitor or preview: a photo, a motion background, or one frame of a video.
 export default function Picture({ path, style, className, alt = '', still = false, width, fps = 30, onError }) {
   const settings = useMotionFile(path);
+  if (still && width && !isMotion(path)) return <Small path={path} style={style} className={className} alt={alt} />;
   if (VIDEO.test(path)) return <VideoStill path={path} style={style} className={className} alt={alt} />;
   if (!isMotion(path)) return <img src={pictureUrl(path)} style={style} className={className} alt={alt} onError={onError} />;
   if (settings && still && width) return <MotionPicture settings={settings} width={width} style={style} className={className} />;

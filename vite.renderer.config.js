@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { execSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 // Build number ≈ total git commit count, resolved at config eval (dev serve + make).
@@ -32,10 +33,14 @@ function schemaVersion() {
 
 const APP_VERSION = `${schemaVersion()}.${VERSION_MINOR}.${VERSION_PATCH}`;
 
+// Changes when the code that draws motion backgrounds does: their saved pictures are made again (utils/motionStills.js).
+const MOTION_CODE = createHash('sha1').update(['src/output/motion-layers.js', 'src/output/motion-bg.js', 'src/renderer/utils/motionStills.worker.js'].map((f) => readFileSync(fileURLToPath(new URL(f, import.meta.url)), 'utf8').replace(/\r/g, '')).join('')).digest('hex').slice(0, 10);
+
 export default defineConfig({
   plugins: [react()],
   define: {
     __APP_VERSION__: JSON.stringify(APP_VERSION),
+    __MOTION_CODE__: JSON.stringify(MOTION_CODE),
     __BUILD_NUMBER__: JSON.stringify(gitCommitCount()),
   },
   // WebGPU ASR (renderer worker, whisper-worker.web.js): keep transformers.js out of

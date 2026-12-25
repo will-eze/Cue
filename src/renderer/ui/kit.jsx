@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Dialog } from '@base-ui/react/dialog';
 
 // Cue's own controls. Behaviour (focus, placement, keyboard, ARIA) comes from Base UI
@@ -56,6 +56,12 @@ export function PopupWindow({ title, subtitle, onClose, onPrev, onNext, footer, 
       </Dialog.Portal>
     </Dialog.Root>
   );
+}
+
+// Long grids show 12, and 12 more each time. key: what is being shown, so a new search starts from the top.
+export function useMore(items, key = '') {
+  const [at, setAt] = useState({ key, n: 12 }), n = at.key === key ? at.n : 12;
+  return [items.slice(0, n), items.length > n ? <button className="btn btn-secondary self-center shrink-0" data-load-more onClick={() => setAt({ key, n: n + 12 })}>Load more</button> : null];
 }
 
 // Click opens a preview, double-click adds. The preview waits for the double-click
