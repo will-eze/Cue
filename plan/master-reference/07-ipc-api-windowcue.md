@@ -276,6 +276,7 @@ Pure CRUD — there is **no `apply()`**. Recall is renderer-orchestrated: `Outpu
 | `list()` | `[theme rows]` | Each row joins `background_path`/`background_filename`/`background_type`. Ordered by `builtin DESC, sort_order, name` (built-ins first within a category). Filter by `category` in the picker. |
 | `get(id)` | `theme row` | — |
 | `create(data)` | `id` | `data` = `{ name, style_json, background_id, category }` (category defaults `'song'`; preserved on duplicate). |
+| `setLayout(id, layout)` | — | Where a theme puts the words (§8). In `style_json` for the user's own, in the `theme_layouts` setting for a built-in one. |
 | `update(id, data)` | void | `{ name, style_json, background_id }`. |
 | `delete(id)` | void | — |
 | `applyToSong(themeId, songId, setBg)` | `sectionCount` | LEGACY bake path (now the editor's "Advanced" apply, §9). Merges style into the song's sections. With `setBg`: `await`s `resolveThemeBackground` then writes the song default bg / clears per-slot overrides; a `bgCss` theme clears the media bg to NULL. The v34 default is to ASSIGN a theme (`services.setServiceTheme`/`setItemTheme`), not bake. |

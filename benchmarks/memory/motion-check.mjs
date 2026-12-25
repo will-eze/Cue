@@ -22,6 +22,7 @@ try {
   const looks = await cue.do(`return [window.CueMotion.LOOKS.length, document.querySelectorAll('[data-motion-look]').length];`); ok('every background in the chooser', looks[0] === looks[1], looks[1]); await shot('motion-gallery');
   ok('by kind', await cue.do(`document.querySelector('[data-motion-group="Church"]').click(); await wait(200); const n = document.querySelectorAll('[data-motion-look]').length; document.querySelector('[data-motion-group="All"]').click(); await wait(100); return n > 0 && n < ${looks[0]};`));
   await cue.do(`document.querySelector('[data-motion-look="neon-cross"]').click(); await wait(1200);`); await shot('motion-editor');
+  await cue.do(`document.querySelectorAll('details[data-fold]:not([open]) > summary').forEach((s) => s.click()); await wait(300);`); ok('folds open, and stay open', await cue.do(`return [...document.querySelectorAll('details[data-fold]')].every((d) => d.open);`)); await shot('motion-editor-open');
   // The numbers: type one, drag across it, step it with the arrows, cancel, reset.
   await cue.do(`document.querySelector('button[data-motion-number="scale"]').focus(); key(document.activeElement, 'Enter'); await wait(80); setIt(document.querySelector('input[data-motion-number="scale"]'), '142,5'); await wait(50); key(document.querySelector('input[data-motion-number="scale"]'), 'Enter'); await wait(150);`);
   ok('type a number', await number('scale') === '142.5%', await number('scale'));

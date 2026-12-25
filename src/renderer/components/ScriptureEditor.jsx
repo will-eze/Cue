@@ -228,8 +228,7 @@ export default function ScriptureEditor({ onClose: closeNow, onSave }) {
         )}
 
         {showThemePicker && (
-          <ThemePickerModal
-            category="scripture"
+          <ThemePickerModal pickLabel="Use for scripture"
             onPick={(t) => { setShowThemePicker(false); handleLoadTheme(t); }}
             onClose={() => setShowThemePicker(false)}
           />

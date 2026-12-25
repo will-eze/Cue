@@ -11,13 +11,6 @@
     "fontSize": 62,
     "autoScale": 72,
     "lineSpacing": 1.3,
-    "verticalAlign": "bottom",
-    "textBox": {
-      "x": 10,
-      "y": 40,
-      "w": 80,
-      "h": 50
-    },
     "textShadow": {
       "enabled": false
     },

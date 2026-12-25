@@ -15,6 +15,7 @@ import { SongPreview } from '../components/LibraryPreview';
 import SongEditor from '../components/SongEditor';
 import ThemePickerModal from '../components/ThemePickerModal';
 import { ensureThemeBg } from '../utils/ensureThemeBg';
+import { onThemes } from '../utils/themeActions';
 import { isCuratedTheme } from '../utils/themeSort';
 
 // Does a song rundown item carry legacy BAKED styling that "Clear baked styling" would
@@ -440,10 +441,11 @@ export function AutoAdvanceModal({ item, onApply, onClose }) {
 // service, else the app default), and lets the operator set/clear the service look.
 // Setting it re-resolves every song in the rundown live via OperatorView's themeMap.
 function ServiceLookChip({ serviceData, onChanged }) {
-  const toast = useToast();
   const [appDefaultId, setAppDefaultId] = useState(null);
   const [names, setNames] = useState({});
   const [picking, setPicking] = useState(false);
+  const [tick, setTick] = useState(0);
+  useEffect(() => onThemes(() => setTick((n) => n + 1)), []);
   useEffect(() => {
     window.cue.settings.get('default_theme_id').then((v) => setAppDefaultId(Number(v) || null));
     window.cue.themes.list().then((l) => {
@@ -455,14 +457,13 @@ function ServiceLookChip({ serviceData, onChanged }) {
       }
       setNames(m);
     }).catch(() => {});
-  }, [serviceData?.id, picking]);
+  }, [serviceData?.id, tick]);
 
   const svcId = serviceData?.theme_id || null;
   const effId = svcId || appDefaultId || null;
   const eff = effId ? names[effId] : null;
   const source = svcId ? null : (appDefaultId ? 'Default' : null);
 
-  async function pick(theme) { await ensureThemeBg(theme, toast); await window.cue.services.setServiceTheme(serviceData.id, theme.id); setPicking(false); onChanged?.(); }
   async function reset()  { await window.cue.services.setServiceTheme(serviceData.id, null); onChanged?.(); }
 
   return (
@@ -479,7 +480,7 @@ function ServiceLookChip({ serviceData, onChanged }) {
           <span className="material-symbols-outlined text-[13px]">close</span>
         </button>
       )}
-      {picking && <ThemePickerModal category="song" currentId={svcId || appDefaultId} onPick={(t) => pick(t)} onClose={() => setPicking(false)} />}
+      {picking && <ThemePickerModal title="This rundown’s theme" activeServiceId={serviceData.id} onChanged={onChanged} onUsed={() => setPicking(false)} onClose={() => setPicking(false)} />}
     </div>
   );
 }

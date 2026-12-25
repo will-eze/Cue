@@ -8,6 +8,8 @@ import { StaticSlide } from './SlideElements';
 import { normalizeLookStyle } from '../utils/presentationThemes';
 import { useLyricsCopy, sectionChipClass } from '../utils/lyricsClipboard';
 import { useToast } from './Toast';
+import AnchoredMenu from './AnchoredMenu';
+import { TextPosition } from './ThemeControls';
 
 // What a click in the library opens: one pop-up for songs, media, themes and
 // presentations, always the real thing at full size. Looking never airs anything.
@@ -52,7 +54,7 @@ export function SongPreview({ song, onClose, onEdit, onAdd, ...nav }) {
   );
 }
 
-export function MediaPreview({ asset, onClose, onAdd, onUseAsBackground, onChangeMotion, detail, ...nav }) {
+export function MediaPreview({ asset, onClose, onAdd, onUseAsBackground, onMakeTheme, onChangeMotion, detail, ...nav }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [asset.id]);
   const src = mediaUrl(asset.path);
@@ -60,6 +62,7 @@ export function MediaPreview({ asset, onClose, onAdd, onUseAsBackground, onChang
     <PopupWindow wide title={asset.filename} subtitle={detail} onClose={onClose} {...nav}
       footer={<>
         {onChangeMotion && isMotion(asset.path) && <button className="btn btn-secondary mr-auto" onClick={() => { onChangeMotion(asset); onClose(); }}><Icon name="tune" size={16} />Change</button>}
+        {asset.type !== 'audio' && onMakeTheme && <button className="btn btn-secondary" data-make-theme onClick={() => { onClose(); onMakeTheme(asset); }}><Icon name="style" size={16} />Make a theme</button>}
         {asset.type !== 'audio' && onUseAsBackground && <button className="btn btn-secondary" onClick={() => { onUseAsBackground(asset.id); onClose(); }}>Use as background</button>}
         <button className="btn btn-primary" onClick={() => { onAdd(asset.id); onClose(); }}>Add to rundown</button>
       </>}>
@@ -77,7 +80,8 @@ export function MediaPreview({ asset, onClose, onAdd, onUseAsBackground, onChang
 const SAMPLE = 'Amazing grace, how sweet the sound\nThat saved a wretch like me';
 const DEFAULT_FOR = [['all', 'Everything'], ['song', 'Songs'], ['scripture', 'Scripture'], ['slide', 'Slides']];
 
-export function ThemePreview({ theme, isRundown, defaults, onRundown, onDefault, onApplyToItem, onClose, ...nav }) {
+// use: { label, run } what the main button does. defaults: { all, song, scripture, slide } theme ids, or null to leave them out.
+export function ThemePreview({ theme, use, inUse, defaults, onDefault, onLayout, onEdit, actions = [], onApplyToItem, onClose, ...nav }) {
   const [resolved, setResolved] = useState(theme);
   const [state, setState] = useState('ready'); // ready | loading | failed
   const style = useMemo(() => {
@@ -100,20 +104,34 @@ export function ThemePreview({ theme, isRundown, defaults, onRundown, onDefault,
     <PopupWindow wide title={theme.name} onClose={onClose} {...nav}
       subtitle={state === 'loading' ? 'Downloading the background…' : state === 'failed' ? 'The background couldn’t be downloaded. Check the internet connection and open this again.' : undefined}
       footer={<>
-        <button className="btn btn-secondary" onClick={() => { onApplyToItem?.(theme); onClose(); }} title="Only the item you have selected in the rundown">Use for selected item</button>
-        <button className="btn btn-primary" disabled={isRundown} onClick={() => { onRundown(theme); onClose(); }}>{isRundown ? 'Used in this rundown' : 'Use for this rundown'}</button>
+        <button className="btn btn-secondary" data-theme-edit onClick={onEdit}><Icon name="edit" size={16} />Edit</button>
+        <MoreActions items={actions} />
+        <span className="flex-1" />
+        {onApplyToItem && <button className="btn btn-secondary" onClick={() => { onApplyToItem(theme); onClose(); }} title="Only the item you have selected in the rundown">Use for selected item</button>}
+        {use && <button className="btn btn-primary" data-theme-use disabled={inUse} onClick={() => { use.run(theme); onClose(); }}>{inUse ? 'Used in this rundown' : use.label}</button>}
       </>}>
-      <div className="kit-stage"><div className="w-full"><SlidePreview text={SAMPLE} runs={[]} style={style} backgroundPath={resolved.background_path ?? null} /></div></div>
-      <div className="flex items-center gap-sm px-lg py-sm">
-        <span className="text-[13px] text-on-surface-variant mr-auto">Make this the default for</span>
-        {DEFAULT_FOR.map(([scope, label]) => (
-          <button key={scope} aria-pressed={!!defaults[scope]} className={`btn btn-sm btn-toggle btn-toggle-outline ${defaults[scope] ? 'is-on' : ''}`} onClick={() => onDefault(theme, scope)}>
-            {defaults[scope] && <Icon name="check" size={15} />}{label}
-          </button>
-        ))}
+      <div className="kit-stage" style={{ aspectRatio: 'auto' }}><div className="w-full" style={{ maxWidth: 'calc((100vh - 390px) * 1.7778)' }}><SlidePreview text={SAMPLE} runs={[]} style={style} backgroundPath={resolved.background_path ?? null} /></div></div>
+      <div className="flex flex-wrap items-start gap-x-xl gap-y-md px-lg py-md">
+        <section className="w-[480px] max-w-full"><h3 className="text-[13px] font-semibold text-on-surface pb-sm">Text position</h3><TextPosition style={style} onPick={onLayout} /></section>
+        {defaults && <section><h3 className="text-[13px] font-semibold text-on-surface pb-sm">Default for</h3>
+          <div className="flex flex-wrap gap-xs">{DEFAULT_FOR.map(([scope, label]) => { const on = defaults[scope] === theme.id; return (
+            <button key={scope} data-theme-default={scope} aria-pressed={on} className={`btn btn-sm btn-toggle btn-toggle-outline ${on ? 'is-on' : ''}`} onClick={() => onDefault(theme, scope)}>{on && <Icon name="check" size={15} />}{label}</button>); })}</div>
+        </section>}
       </div>
     </PopupWindow>
   );
+}
+
+// confirm: asks once more, in the menu, before it does it.
+function MoreActions({ items }) {
+  const [open, setOpen] = useState(false), [sure, setSure] = useState(null), at = useRef(null), close = () => { setOpen(false); setSure(null); };
+  return <>
+    <button ref={at} className="btn-icon btn-icon-outline" title="More" aria-label="More" data-theme-more onClick={() => (open ? close() : setOpen(true))}><Icon name="more_horiz" /></button>
+    <AnchoredMenu open={open} anchorRef={at} onClose={close} className="w-60 py-xs bg-surface-container-high border border-outline-variant/40 rounded-lg">
+      {items.map((x) => <button key={x.label} role="menuitem" className={`block w-full px-md py-sm text-left text-[13px] cursor-pointer hover:bg-surface-variant/40 ${x.danger ? 'text-danger' : 'text-on-surface'}`}
+        onClick={() => { if (x.confirm && sure !== x.label) { setSure(x.label); return; } close(); x.onClick(); }}>{sure === x.label ? x.confirm : x.label}</button>)}
+    </AnchoredMenu>
+  </>;
 }
 
 export function PresentationPreview({ pres, onClose, onEdit, onAdd, ...nav }) {

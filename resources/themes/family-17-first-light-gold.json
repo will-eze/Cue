@@ -10,14 +10,6 @@
     "color": "#fffaf2",
     "fontSize": 92,
     "lineSpacing": 1.1,
-    "align": "left",
-    "verticalAlign": "top",
-    "textBox": {
-      "x": 6,
-      "y": 8,
-      "w": 80,
-      "h": 66
-    },
     "textShadow": {
       "enabled": true,
       "x": 0,

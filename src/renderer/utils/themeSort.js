@@ -1,7 +1,6 @@
-// Shared theme grouping/ordering: curated flagship COLLECTIONS lead (kind -1), then
-// built-in MEDIA themes, built-in gradient/text themes, then the user's CUSTOM themes.
+// The order of every list of themes: your own first, then the current built-in ones, then the older ones.
 export function themeKind(theme) {
-  if (!theme.builtin) return 2;
+  if (!theme.builtin) return -2;
   let style = {};
   try { style = theme.style_json ? JSON.parse(theme.style_json) : {}; } catch {}
   if (style.collection) return -1; // flagship Collections (art-directed) lead the gallery

@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import '../../output/motion-layers.js';
 import '../../output/motion-bg.js';
 import { mediaUrl, pictureUrl } from '../utils/mediaUrl';
@@ -18,6 +18,21 @@ export function Motion({ settings, still = false, width, fps = 30, style, classN
   const key = JSON.stringify(settings);
   useEffect(() => { motion.current.update(settings); }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   return <div ref={host} className={className} style={{ position: /\babsolute\b/.test(className) ? undefined : 'relative', overflow: 'hidden', ...style }} />;
+}
+
+// The same for grids: a small image, not a canvas. moves: plays while the pointer or keyboard is on it.
+export function MotionPicture({ settings, width = 320, moves = false, style, className }) {
+  const key = JSON.stringify(settings), [on, setOn] = useState(false);
+  const snap = useMemo(() => window.CueMotion.snap(settings, width), [key, width]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [url, setUrl] = useState(snap.url);
+  useEffect(() => { let here = true; setUrl(snap.url); snap.ready.then((u) => { if (here) setUrl(u); }); return () => { here = false; }; }, [snap]);
+  return (
+    <div className={className} onMouseEnter={moves ? () => setOn(true) : undefined} onMouseLeave={moves ? () => setOn(false) : undefined}
+      style={{ position: /\babsolute\b/.test(className) ? undefined : 'relative', overflow: 'hidden', background: window.CueMotion.still(settings), ...style }}>
+      {url && <img src={url} alt="" className="absolute inset-0 w-full h-full object-cover" />}
+      {on && <Motion settings={settings} width={width} className="absolute inset-0" />}
+    </div>
+  );
 }
 
 // Settings of a saved one, or null while they load.
@@ -68,5 +83,6 @@ export default function Picture({ path, style, className, alt = '', still = fals
   const settings = useMotionFile(path);
   if (VIDEO.test(path)) return <VideoStill path={path} style={style} className={className} alt={alt} />;
   if (!isMotion(path)) return <img src={pictureUrl(path)} style={style} className={className} alt={alt} onError={onError} />;
+  if (settings && still && width) return <MotionPicture settings={settings} width={width} style={style} className={className} />;
   return settings ? <Motion settings={settings} still={still} width={width} fps={fps} style={style} className={className} /> : <div style={style} className={className} />;
 }

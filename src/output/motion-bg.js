@@ -125,17 +125,17 @@ precision highp float; uniform sampler2D u_tex; uniform vec2 u_resolution; out v
     return true;
   }
   function program(key) {
-    if (programs.has(key)) return programs.get(key);
+    const have = programs.get(key); if (have) { have.used = Date.now(); return have; }
     const shader = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`${key}: ${gl.getShaderInfoLog(s)}`); return s; };
     const p = gl.createProgram();
     gl.attachShader(p, shader(gl.VERTEX_SHADER, '#version 300 es\nin vec4 a_position; void main() { gl_Position = a_position; }'));
     gl.attachShader(p, shader(gl.FRAGMENT_SHADER, key === 'finish' ? FINISH : key === 'paste' ? PASTE : key.endsWith(' first') ? HEAD.replace('\n', '\n#define FIRST\n') + (LAYERS[key.slice(0, -6)].both || '') + LAYERS[key.slice(0, -6)].first : HEAD + (LAYERS[key].both || '') + LAYERS[key].glsl));
     gl.bindAttribLocation(p, 0, 'a_position');
-    gl.linkProgram(p);
+    gl.linkProgram(p); for (const s of gl.getAttachedShaders(p)) { gl.detachShader(p, s); gl.deleteShader(s); }
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     const at = {};
     for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const u = gl.getActiveUniform(p, i); at[u.name.replace('[0]', '')] = { loc: gl.getUniformLocation(p, u.name), type: u.type }; }
-    const made = { p, at }; programs.set(key, made); return made;
+    const made = { p, at, used: Date.now() }; programs.set(key, made); return made;
   }
   function set(at, values) {
     for (const [k, v] of Object.entries(values)) {
@@ -151,14 +151,27 @@ precision highp float; uniform sampler2D u_tex; uniform vec2 u_resolution; out v
   // Somewhere to draw: kept by name, the oldest goes when there are more than `most`.
   function target(kept, key, w, h, levels, most) {
     const have = kept.get(key);
-    if (have) { kept.delete(key); kept.set(key, have); return have; }
+    if (have) { have.used = Date.now(); kept.delete(key); kept.set(key, have); return have; }
     for (const [k, old] of kept) { if (kept.size < most) break; gl.deleteTexture(old.tex); gl.deleteFramebuffer(old.to); kept.delete(k); }
     const tex = gl.createTexture(), to = gl.createFramebuffer();
     gl.bindTexture(gl.TEXTURE_2D, tex); gl.texStorage2D(gl.TEXTURE_2D, levels, deep ? gl.RGBA16F : gl.RGBA8, w, h);
     for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.MIRRORED_REPEAT);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, levels > 1 ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.bindFramebuffer(gl.FRAMEBUFFER, to); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-    const made = { tex, to }; kept.set(key, made); return made;
+    const made = { tex, to, used: Date.now() }; kept.set(key, made); return made;
+  }
+  // Gives graphics memory back: whatever wasn't drawn into for a few seconds goes, and the hidden canvas shrinks to the
+  // biggest picture still being drawn. Everything is made again when it is next needed.
+  let sweeper = null, big = [0, 0];
+  function sweep() {
+    sweeper = null; if (!gl || gl.isContextLost()) return;
+    for (const kept of [scenes, halves]) for (const [k, t] of kept) if (Date.now() - t.used > 3000) { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.to); kept.delete(k); }
+    // The dozen last used stay, so going back to a background is instant. A list of pictures needs fifty, once.
+    for (const [k, m] of [...programs].sort((a, c) => c[1].used - a[1].used).slice(12)) if (Date.now() - m.used > 3000) { gl.deleteProgram(m.p); programs.delete(k); }
+    if (!big[0]) for (const [k, t] of pictures) { gl.deleteTexture(t); pictures.delete(k); }
+    if (sheet.width > Math.max(big[0], 1) || sheet.height > Math.max(big[1], 1)) { sheet.width = Math.max(big[0], 1); sheet.height = Math.max(big[1], 1); }
+    if (big[0]) sweeper = setTimeout(sweep, 4000);
+    big = [0, 0];
   }
   // The picture the layers are added up in, one for each size in use.
   const scene = (w, h) => target(scenes, `${w}x${h}`, w, h, Math.floor(Math.log2(Math.max(w, h))) + 1, 4);
@@ -178,7 +191,7 @@ precision highp float; uniform sampler2D u_tex; uniform vec2 u_resolution; out v
         pen.save(); pen.beginPath(); pen.rect(0, row * 256, 4096, 256); pen.clip(); pen.translate(0, row * 256 + 231); pen.scale(4096 / wide, 1); for (const [word, x] of run) pen.fillText(word, x + 60, 0); pen.restore();
       }
     } else {
-      c.width = c.height = 1024; pen.fillStyle = '#000'; pen.fillRect(0, 0, 1024, 1024); pen.fillStyle = '#fff'; pen.translate(102, 102); pen.scale(8.2, 8.2); pen.fill(new Path2D(SYMBOLS[l.symbol].path), SYMBOLS[l.symbol].hole ? 'evenodd' : 'nonzero');
+      c.width = c.height = 1024; pen.fillStyle = '#000'; pen.fillRect(0, 0, 1024, 1024); pen.fillStyle = '#fff'; pen.translate(102, 102); pen.scale(8.2, 8.2); pen.fill(new Path2D(SYMBOLS[l.symbol].path), SYMBOLS[l.symbol].hole ? 'evenodd' : 'nonzero'); if (SYMBOLS[l.symbol].dot) { pen.fillStyle = '#000'; pen.beginPath(); pen.arc(50, 50, SYMBOLS[l.symbol].dot, 0, 7); pen.fill(); }
     }
     const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D);
@@ -190,7 +203,8 @@ precision highp float; uniform sampler2D u_tex; uniform vec2 u_resolution; out v
   const own = (list, l) => list.map(([k, , , , , unit]) => (unit == null ? l[k] / 100 : l[k]));
   // One frame of settings `s` at `seconds`, w x h, onto the hidden canvas.
   function frame(s, seconds, w, h) {
-    if (sheet.width < w || sheet.height < h) { sheet.width = Math.max(sheet.width, w); sheet.height = Math.max(sheet.height, h); } // only grows: resizing it for every place is slow
+    big = [Math.max(big[0], w), Math.max(big[1], h)]; sweeper ??= setTimeout(sweep, 4000);
+    if (sheet.width < w || sheet.height < h) { sheet.width = Math.max(sheet.width, w); sheet.height = Math.max(sheet.height, h); } // only sweep() makes it smaller: resizing it for every place is slow
     const c = s.colors.map(rgb), time = (seconds * s.speed) / 100, colors = c.concat(Array(6).fill(c[0])).slice(0, 6).flat();
     const draw = (l, { p, at }, tex, W, H) => {
       gl.useProgram(p); if (tex) gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -247,6 +261,24 @@ precision highp float; uniform sampler2D u_tex; uniform vec2 u_resolution; out v
     }
     return peak;
   }
+  // A small still picture for a grid: an image, made once and kept, so a wall of backgrounds costs the graphics chip nothing.
+  // They are drawn one at a time with a breath between, or opening a grid would freeze the window.
+  const snaps = new Map(); let queue = Promise.resolve();
+  function snap(settings, width) {
+    const s = normalize(settings), key = `${width} ${JSON.stringify(s)}`;
+    if (snaps.has(key)) return snaps.get(key);
+    const made = { url: null };
+    made.ready = queue = queue.then(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+      await Promise.all(s.layers.filter((l) => l.words).map((l) => document.fonts.load(`${FONTS[l.font][1]} 100px "${FONTS[l.font][2]}"`).catch(() => {})));
+      const c = document.createElement('canvas'); c.width = width; c.height = Math.round(width * 9 / 16);
+      try { if (paint(c.getContext('2d', { alpha: false }), s, c.width, c.height, 60000)) { const b = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.9)); if (b) made.url = URL.createObjectURL(b); } } catch (e) { console.error('[cue-motion]', e.message); }
+      if (!made.url) snaps.delete(key); // no graphics chip just now: the grid shows still() and asks again next time
+      return made.url;
+    });
+    for (const [k, old] of snaps) { if (snaps.size < 300) break; if (old.url) URL.revokeObjectURL(old.url); snaps.delete(k); }
+    snaps.set(key, made); return made;
+  }
   const READABLE = 0.27; // a little under, for the moments it did not look at
   // The darkness that makes white words readable over something this bright.
   const darkenFor = (s, peak) => (peak <= READABLE ? s.darkness : Math.min(90, Math.ceil((1 - (1 - s.darkness / 100) * (0.22 / peak) ** (1 / 2.2)) * 100)));
@@ -271,8 +303,9 @@ precision highp float; uniform sampler2D u_tex; uniform vec2 u_resolution; out v
   // Fills `host` with the background. still: one frame, redrawn only when its settings change. width: a fixed size,
   // for grids. Otherwise it is as sharp as the place it shows.
   function mount(host, settings, { still: frozen = false, width: fixed = 0, fps = FPS } = {}) {
-    const c = document.createElement('canvas'); let width, height, seen = true;
-    const full = () => { const real = Math.max(host.clientWidth, host.clientHeight * 16 / 9) * devicePixelRatio; return fixed || Math.min(MOST, Math.ceil((real || 1920) / 160) * 160); };
+    const c = document.createElement('canvas'); let width, height, seen = true, sized = Date.now();
+    // The size it has on the glass: a monitor is a 1920 wide slide scaled down, and drawing that in full is 4K on a Retina screen.
+    const full = () => { const box = host.getBoundingClientRect(), real = Math.max(box.width, box.height * 16 / 9) * devicePixelRatio; return fixed || Math.min(MOST, Math.ceil((real || 1920) / 160) * 160); };
     const size = () => {
       const w = fixed || full() * detail;
       const was = width; width = Math.round(w); height = Math.round(w * 9 / 16); return was !== width;
@@ -290,6 +323,7 @@ precision highp float; uniform sampler2D u_tex; uniform vec2 u_resolution; out v
         if (!c.isConnected) { if (last) m.destroy(); return; } // its page part was cleared
         if (now - last < 1000 / fps - 8) return;
         last = now;
+        if (!fixed && now - sized > 1000) { sized = now; if (size()) { c.width = width; c.height = height; } } // scaling a monitor doesn't tell the ResizeObserver
         if (!c.width) { c.width = width; c.height = height; } // the chip may be back
         try { if (paint(pen, s, width, height, now)) { broken = false; return; } } catch (e) { if (!broken) console.error('[cue-motion]', e.message); }
         broken = true; c.style.background = still(s); c.width = 0;
@@ -322,6 +356,6 @@ precision highp float; uniform sampler2D u_tex; uniform vec2 u_resolution; out v
   window.CueMotion = {
     LAYERS: list(LAYERS, (type, d) => ({ group: d.group, words: !!d.words, symbols: d.symbol || null, own: d.own, blend: d.blend || 'normal', every: fields(type).slice(d.own.length, d.own.length + EVERY.length).filter(([id]) => id !== 'soft' || uses(d, 'u_soft')), place: fields(type).slice(-PLACE.length) })),
     FILTERS: list(FILTERS, (_, d) => ({ own: d.own })), SYMBOLS: list(SYMBOLS), BLENDS: Object.entries(BLENDS).map(([id, name]) => ({ id, name })), FONTS: Object.entries(FONTS).map(([id, [name]]) => ({ id, name })),
-    COLOURS, WHOLE, TONE, MAX_LAYERS, MAX_FILTERS, LOOKS: LOOKS.map((l) => ({ id: l.id, name: l.name, group: l.group, colors: l.colors, settings: normalize({ look: l.id }) })), layer, filter, known,
-    brightest, darkenFor, READABLE, normalize, still, mount, paint, load, loaded: (url) => files.get(url), isMotion };
+    COLOURS, WHOLE, TONE, MAX_LAYERS, MAX_FILTERS, LOOKS: LOOKS.map((l) => ({ id: l.id, name: l.name, group: l.group, also: l.also, colors: l.colors, settings: normalize({ look: l.id }) })), layer, filter, known,
+    brightest, darkenFor, READABLE, normalize, still, snap, mount, paint, load, loaded: (url) => files.get(url), isMotion };
 })();

@@ -9,13 +9,6 @@
     "fontFamily": "Playfair Display",
     "fontSize": 84,
     "lineSpacing": 1.16,
-    "align": "left",
-    "textBox": {
-      "x": 8,
-      "y": 10,
-      "w": 80,
-      "h": 80
-    },
     "textShadow": {
       "enabled": false
     },

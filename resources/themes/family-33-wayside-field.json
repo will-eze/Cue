@@ -10,13 +10,6 @@
     "color": "#ffffff",
     "fontSize": 80,
     "lineSpacing": 1.18,
-    "align": "left",
-    "textBox": {
-      "x": 6,
-      "y": 10,
-      "w": 54,
-      "h": 80
-    },
     "textShadow": {
       "enabled": true,
       "x": 0,
@@ -25,8 +18,8 @@
       "color": "rgba(0,0,0,0.5)"
     },
     "treatment": {
-      "scrim": "left",
-      "scrimStrength": 0.86
+      "scrim": "flat",
+      "scrimStrength": 0.55
     },
     "bgRef": "library/unsplash-i5vYEZq5pXk.jpg",
     "accent": {

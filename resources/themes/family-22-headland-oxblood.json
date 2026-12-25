@@ -11,17 +11,10 @@
     "color": "#ffffff",
     "fontSize": 92,
     "lineSpacing": 1.06,
-    "align": "left",
-    "textBox": {
-      "x": 6,
-      "y": 8,
-      "w": 76,
-      "h": 84
-    },
     "textShadow": {
       "enabled": false
     },
-    "bgCss": "linear-gradient(90deg, #2a0d12 0%, #451820 86%, #f0d3b0 86%, #f0d3b0 100%)",
+    "bgCss": "linear-gradient(90deg, #2a0d12 0%, #451820 95.5%, #f0d3b0 95.5%, #f0d3b0 100%)",
     "accent": {
       "enabled": true,
       "color": "#f0d3b0"

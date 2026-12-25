@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import Picture, { Motion } from './Picture';
+import Picture, { MotionPicture } from './Picture';
 import { mediaUrl } from '../utils/mediaUrl';
 import { renderTextContent, buildDecorationCss, buildBoxFillCss } from './SongEditor';
 
@@ -75,7 +75,7 @@ export function StaticSlide({ elements, backgroundPath = null, backgroundRaw = n
   }, []);
   return (
     <div ref={ref} className="relative w-full bg-black overflow-hidden rounded" style={{ aspectRatio: '16 / 9' }}>
-      {backgroundMotion ? <Motion settings={backgroundMotion} still width={320} className="absolute inset-0" />
+      {backgroundMotion ? <MotionPicture settings={backgroundMotion} className="absolute inset-0" />
         : backgroundRaw ? <img src={backgroundRaw} className="absolute inset-0 w-full h-full object-cover" alt="" />
           : backgroundPath && <Picture path={backgroundPath} still width={640} className="absolute inset-0 w-full h-full object-cover" />}
       <div className="absolute inset-0" style={{ transform: `scale(${scale})`, transformOrigin: 'top left', width: NATIVE_W, height: NATIVE_H }}>

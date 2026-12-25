@@ -1,6 +1,6 @@
 # Next features: plan, 23 December 2026
 
-**Where it stands (24 December 2026, v37.9.0):** every part is built, the motion background maker last. Work from the
+**Where it stands (25 December 2026, v37.11.0):** every part is built. Part 7 at the end is Will's feedback on 37.10.0 and what was done. Work from the
 `component-refresh` branch (local only).
 Nothing goes to GitHub until Will says so.
 
@@ -428,3 +428,18 @@ artist, 32 gave a song of that name (mostly the worship one: titles like Oceans 
 3. After each part, `npm test`, then a packaged build opened once. Output scripts can work in `npm start`
    and fail in the installed app.
 4. Update `CLAUDE.md`: the stage, text-fit and "mirrored copies" rules change in parts 1 and 2.
+
+## 7. After Will tried 37.10.0 (25 December 2026, v37.11.0)
+
+He called the motion section fantastic. What he asked for, and what was done:
+
+- **Laggy.** Grids drew every moving background live. They are small pictures now and move only under the mouse. The live monitor
+  drew at 4K on a Retina screen and doesn't any more. Unused graphics memory is given back. Figures in `benchmarks/memory/RESULTS.md`.
+- **Background or theme?** "Make a theme" on every media item and in the motion editor. It opens the theme editor, which can save and use it in the rundown in one step.
+- **Theme windows that didn't match.** One list everywhere, with All, In use, Favourites and Yours. Collections and "Show legacy" are gone; a search still finds the older themes.
+- **Centred words.** Every theme is centred, and has six text positions to pick from.
+- **Busy editors.** The rarer settings are folded away in the theme editor and the motion editor.
+- **Backgrounds for the big occasions.** 24 more, 67 in all: Christmas, New Year, Easter, and other Sundays (Pentecost, harvest, remembrance, baptism, communion).
+
+Also removed: the three "Set as Global Background" entries in Media's right-click menu. They sat below any theme, so they usually did nothing.
+Still open: Windows, a real 4K screen, and Will's own hardware checks.

@@ -10,16 +10,19 @@ export function Icon({ name, size = 18, fill }) {
 
 // Esc closes the popup and must go no further: on the operator screen Esc also clears
 // the live words. Capture on window runs before the document-level transport handler.
+// Only the newest pop-up answers: one opened from another must not close the one behind it.
+const popups = [];
 function useEscape(open, close) {
   const ref = useRef(close); ref.current = close;
   useEffect(() => {
     if (!open) return undefined;
+    const me = {}; popups.push(me);
     const onKey = (e) => {
-      if (e.key !== 'Escape' || e.target.dataset?.ownEsc) return; // a box being typed in: Esc only leaves the box
+      if (e.key !== 'Escape' || e.target.dataset?.ownEsc || popups.at(-1) !== me) return; // a box being typed in: Esc only leaves the box
       e.preventDefault(); e.stopImmediatePropagation(); ref.current();
     };
     window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
+    return () => { popups.splice(popups.indexOf(me), 1); window.removeEventListener('keydown', onKey, true); };
   }, [open]);
 }
 
@@ -64,4 +67,15 @@ export function useClickOrDouble(onClick, onDouble) {
     if (timer.current) { clearTimeout(timer.current); timer.current = null; onDouble?.(); return; }
     timer.current = setTimeout(() => { timer.current = null; onClick?.(); }, 220);
   };
+}
+
+// Settings most people don't need, folded away. It remembers whether it was left open.
+export function Fold({ title, id, children }) {
+  const key = `cue_fold_${id}`;
+  return (
+    <details open={localStorage.getItem(key) === '1'} onToggle={(e) => localStorage.setItem(key, e.currentTarget.open ? '1' : '0')} data-fold={id} className="kit-fold">
+      <summary className="flex items-center gap-xs h-8 -mx-xs px-xs rounded-md text-[13px] font-semibold text-on-surface cursor-pointer hover:bg-surface-container-high"><Icon name="chevron_right" size={18} />{title}</summary>
+      <div className="flex flex-col gap-xs pt-xs">{children}</div>
+    </details>
+  );
 }

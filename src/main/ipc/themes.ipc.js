@@ -48,6 +48,7 @@ export function registerThemesIpc() {
   ipcMain.handle('themes:get',            (_e, id)    => themes.get(id));
   ipcMain.handle('themes:create',         (_e, data)  => themes.create(data));
   ipcMain.handle('themes:update',         (_e, id, d) => themes.update(id, d));
+  ipcMain.handle('themes:setLayout',      (_e, id, l) => themes.setLayout(id, String(l)));
   ipcMain.handle('themes:delete',         (_e, id)    => themes.del(id));
   // resolveThemeBackground first downloads a media theme's bgRef into the library
   // (no-op for gradient/text/local-media themes) so applyTo* sees a background_id.

@@ -280,6 +280,9 @@ button:focus:not(:focus-visible),
 .kit-window-body { min-height: 0; overflow-y: auto; }
 .kit-window-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 16px; background: #28292c; flex-shrink: 0; }
 .kit-stage { aspect-ratio: 16 / 9; display: flex; align-items: center; justify-content: center; overflow: hidden; background: #000; }
+.kit-fold > summary { list-style: none; }
+.kit-fold > summary::-webkit-details-marker { display: none; }
+.kit-fold[open] > summary > span { transform: rotate(90deg); }
 @keyframes kit-in { from { opacity: 0; transform: translateY(6px); } }
 
 /* Reduced motion: operator chrome only. This stylesheet is loaded solely by the operator

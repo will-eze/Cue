@@ -49,10 +49,10 @@ export default function ThemeCascadeBar({
 
   return (
     <div className="relative shrink-0">
-      <button onClick={() => setOpen((v) => !v)} title="How themes resolve (priority order)"
+      <button onClick={() => setOpen((v) => !v)} title="Which theme each kind of item uses, and why"
         className={`btn btn-xs btn-ghost ${conflicts.length ? 'text-error' : ''}`}>
         <span className="material-symbols-outlined text-[14px]">account_tree</span>
-        Priority
+        Which theme shows
         {conflicts.length > 0 && <span className="w-1.5 h-1.5 rounded-full bg-error" />}
         <span className="material-symbols-outlined text-[14px]">{open ? 'expand_less' : 'expand_more'}</span>
       </button>

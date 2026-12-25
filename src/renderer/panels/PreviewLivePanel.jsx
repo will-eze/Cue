@@ -298,7 +298,7 @@ function PresentationCanvas({ elements, backgroundPath, hideText, contentScale =
         <div style={{ position: 'absolute', inset: 0 }}>
           {!still && /\.(mp4|webm|mov|m4v|avi|mkv)$/i.test(backgroundPath)
             ? <video src={videoUrl(backgroundPath)} style={{ width: '100%', height: '100%', objectFit: 'cover' }} autoPlay loop muted />
-            : <Picture path={backgroundPath} still={still} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
+            : <Picture path={backgroundPath} still={still} width={still ? 960 : undefined} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
         </div>
       )}
       {!hideText && sorted.map((el, i) => {
@@ -345,7 +345,7 @@ function PresentationCanvas({ elements, backgroundPath, hideText, contentScale =
             <div key={el.id || i} style={box}>
               {isVideo && !still
                 ? <video src={videoUrl(el.path)} style={{ width: '100%', height: '100%', objectFit: fit }} autoPlay loop muted />
-                : <Picture path={el.path} still={still} style={{ width: '100%', height: '100%', objectFit: fit }} />}
+                : <Picture path={el.path} still={still} width={still ? 960 : undefined} style={{ width: '100%', height: '100%', objectFit: fit }} />}
             </div>
           );
         }
@@ -619,7 +619,7 @@ function MonitorFrame({ item, slideIdx, getSlides, buildPayload, emptyLabel, isL
                       ? <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                           <span className="material-symbols-outlined" style={{ fontSize: 220, color: '#4ae176' }}>volume_up</span>
                         </div>
-                      : <Picture path={backgroundPath} still={!isLive} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
+                      : <Picture path={backgroundPath} still={!isLive} width={isLive ? undefined : 960} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
                   </div>
                 ) : style?.bgCss ? (
                   // Theme CSS gradient/solid background (no media asset) — matches fullscreen.js setBackground

@@ -17,7 +17,9 @@ import AnchoredMenu from '../components/AnchoredMenu';
 import ResponsiveToolbar from '../components/ResponsiveToolbar';
 import ScripturePanel from './ScripturePanel';
 import GraphicsPanel from './GraphicsPanel';
-import LibraryThemesTab from './LibraryThemesTab';
+import ThemeBrowser from '../components/ThemeBrowser';
+import ThemeEditor from '../components/ThemeEditor';
+import { themeDraft } from '../utils/themeActions';
 import ScenesAndOutputsPanel from './ScenesAndOutputsPanel';
 import MediaThumb from '../components/MediaThumb';
 import { StaticSlide } from '../components/SlideElements';
@@ -112,7 +114,7 @@ function SongRow({ index, style, data }) {
   );
 }
 
-function MediaGrid({ assets, onChangeMotion, onDelete, onSetBackground, onAddToRundown, onApplyBackground, onSetPreviewBackground, previewSongLabel }) {
+function MediaGrid({ assets, onChangeMotion, onMakeTheme, onDelete, onAddToRundown, onApplyBackground, onSetPreviewBackground, previewSongLabel }) {
   const [contextMenu, setContextMenu] = useState(null);
   const [openId, setOpenId] = useState(null);
   const at = openId == null ? -1 : assets.findIndex((a) => a.id === openId);
@@ -134,7 +136,7 @@ function MediaGrid({ assets, onChangeMotion, onDelete, onSetBackground, onAddToR
         </div>
       )}
       {open && (
-        <MediaPreview asset={open} onClose={() => setOpenId(null)} onAdd={onAddToRundown} onUseAsBackground={onApplyBackground} onChangeMotion={onChangeMotion}
+        <MediaPreview asset={open} onClose={() => setOpenId(null)} onAdd={onAddToRundown} onUseAsBackground={onApplyBackground} onMakeTheme={onMakeTheme} onChangeMotion={onChangeMotion}
           detail={[open.type === 'video' ? 'Video' : open.type === 'audio' ? 'Audio' : isMotion(open.path) ? 'Motion background' : 'Picture', open.duration_ms ? formatDuration(open.duration_ms) : null, open.size_bytes ? formatBytes(open.size_bytes) : null].filter(Boolean).join(', ')}
           onPrev={at > 0 ? () => setOpenId(assets[at - 1].id) : null}
           onNext={at < assets.length - 1 ? () => setOpenId(assets[at + 1].id) : null} />
@@ -151,10 +153,7 @@ function MediaGrid({ assets, onChangeMotion, onDelete, onSetBackground, onAddToR
             previewSongLabel
               ? { label: `Set Background for "${previewSongLabel}"`, onClick: () => { onSetPreviewBackground?.(contextMenu.asset.id); setContextMenu(null); } }
               : { label: 'Set Background for Preview Item', disabled: true, onClick: null },
-            { separator: true },
-            { label: 'Set as Global Song Background', onClick: () => { onSetBackground('song', contextMenu.asset); setContextMenu(null); } },
-            { label: 'Set as Global Slide Background', onClick: () => { onSetBackground('slide', contextMenu.asset); setContextMenu(null); } },
-            { label: 'Set as Global Scripture Background', onClick: () => { onSetBackground('scripture', contextMenu.asset); setContextMenu(null); } },
+            ...(contextMenu.asset.type !== 'audio' ? [{ label: 'Make a Theme', onClick: () => { onMakeTheme(contextMenu.asset); setContextMenu(null); } }] : []),
             { separator: true },
             { label: 'Delete', danger: true, onClick: () => { onDelete(contextMenu.asset); setContextMenu(null); } },
           ]}
@@ -457,6 +456,8 @@ export default function LibraryPanel({ folded = false, onFold, activeServiceId, 
   const [folderTree, setFolderTree] = useState([]);
   const [activeFolderId, setActiveFolderId] = useState(null);
   const [importing, setImporting] = useState(false);
+  const [newTheme, setNewTheme] = useState(null); // a theme being made from something in Media
+  const makeTheme = (asset) => setNewTheme(themeDraft({ asset }));
   const [motion, setMotion] = useState(null); // the motion background chooser: {} new, an asset to change
   const [mediaDeleteAsk, setMediaDeleteAsk] = useState(null); // { asset, usage } awaiting confirm
   const [importPreview, setImportPreview] = useState(null); // parsed song files awaiting confirm
@@ -724,13 +725,6 @@ export default function LibraryPanel({ folded = false, onFold, activeServiceId, 
         },
       },
     });
-  }
-
-  async function handleSetBackground(type, asset) {
-    await window.cue.settings.setGlobalBackground(type, asset.id);
-    // Songs/scripture/slides read the global default live — tell OperatorView to
-    // re-read it so the change shows on the rundown and output without a reload.
-    onBackgroundDefaultChanged?.();
   }
 
   return (
@@ -1062,9 +1056,13 @@ export default function LibraryPanel({ folded = false, onFold, activeServiceId, 
       )}
 
       {motion && (
-        <MotionStudio asset={motion.id ? motion : null} onClose={() => setMotion(null)}
-          onSaved={(_a, changed) => { loadMedia(); if (changed) { onSongSave?.(); onBackgroundDefaultChanged?.(); onThemesChanged?.(); } }} />
+        <MotionStudio asset={motion.id ? motion : null} onClose={() => setMotion(null)} onTheme={makeTheme}
+          onSaved={(made, changed, toTheme) => {
+            loadMedia(); if (changed) { onSongSave?.(); onBackgroundDefaultChanged?.(); onThemesChanged?.(); }
+            if (!toTheme) toast.show({ message: `Saved “${made.filename}” to Media`, kind: 'success', duration: 8000, action: { label: 'Make a theme', onClick: () => makeTheme(made) } });
+          }} />
       )}
+      {newTheme && <ThemeEditor theme={newTheme} activeServiceId={activeServiceId} onChanged={onThemesChanged} onClose={() => { setNewTheme(null); loadMedia(); }} />}
       {/* Media tab */}
       {tab === 'media' && (
         <div className="flex flex-col flex-1 min-h-0">
@@ -1107,10 +1105,9 @@ export default function LibraryPanel({ folded = false, onFold, activeServiceId, 
                 />
               </div>
             </div>
-            <MediaGrid onChangeMotion={setMotion}
+            <MediaGrid onChangeMotion={setMotion} onMakeTheme={makeTheme}
               assets={mediaSearch.trim() ? mediaAssets.filter((a) => a.filename.toLowerCase().includes(mediaSearch.trim().toLowerCase())) : mediaAssets}
               onDelete={handleDeleteMedia}
-              onSetBackground={handleSetBackground}
               onAddToRundown={onAddMedia}
               onApplyBackground={onApplyMediaBackground}
               onSetPreviewBackground={onSetPreviewBackground}
@@ -1172,7 +1169,7 @@ export default function LibraryPanel({ folded = false, onFold, activeServiceId, 
         <PresentationPreview pres={openPres} onClose={() => setOpenPres(null)} onEdit={() => setEditPresentation({ id: openPres.id })} onAdd={() => onAddPresentation?.(openPres.id)} />
       )}
 
-      {tab === 'themes' && <LibraryThemesTab activeServiceId={activeServiceId} onThemesChanged={onThemesChanged} onApplyToItem={onApplyThemeToItem} />}
+      {tab === 'themes' && <ThemeBrowser activeServiceId={activeServiceId} onChanged={onThemesChanged} onApplyToItem={onApplyThemeToItem} />}
 
       {editPresentation !== null && (
         <PresentationEditor

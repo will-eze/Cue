@@ -66,6 +66,20 @@ The copy scores 0.994 of 1 against the original scaled to full HD (SSIM). Previe
 
 The two windows alone, without Cue: 19 MB more than an empty page for a moving gradient, 203 for a video.
 
+## The operator window on a sharp screen (v37.11, `lag-check.mjs --dsf 2`)
+
+With a motion background live, MB. The steps follow on from each other, so later rows include what earlier ones left. Runs differ by about 40.
+
+| | v37.10 | v37.11 |
+|---|---|---|
+| Song live | 696 | 300 to 363 |
+| Themes scrolled through | 952 | 645 |
+| Motion chooser open | 1,098 | 743 |
+| Motion editor open | 987 | 747 |
+| Settings, Themes | 878 | 763, and it now shows the whole list, not four themes |
+| Opening the motion chooser, longest freeze | 300 ms | 19 ms |
+| Opening the Themes tab the first time, longest freeze | 533 ms | 50 to 84 ms |
+
 ## Not fixed
 
 | What | How much | Why | Options |

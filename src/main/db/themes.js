@@ -5,6 +5,7 @@ import { getDb } from './schema.js';
 import { get as getSetting, set as setSetting } from './settings.js';
 import { download as downloadBackground } from './background-library.js';
 import { saveMotion } from './media.js';
+import { layoutOf, withLayout } from '../../shared/text-layouts.js';
 
 // Media themes (Phase 1b Layer 2) carry a `bgRef` (background-library item id) in
 // style_json instead of a bundled background_id — Option A means the media isn't
@@ -23,24 +24,40 @@ export async function resolveThemeBackground(themeId) {
   db.prepare("UPDATE themes SET background_id=?, updated_at=datetime('now') WHERE id=?").run(asset.id, themeId);
 }
 
+// Where the words go is set per theme. A built-in one is rewritten from its file at every start, so its choice is kept
+// apart, in settings `theme_layouts` { theme id: layout }, and put on as the theme is read.
+const layouts = () => { try { return JSON.parse(getSetting('theme_layouts')) || {}; } catch { return {}; } };
+const read = (s) => { try { return JSON.parse(s || '{}') || {}; } catch { return {}; } };
+function placed(t, chosen = layouts()) {
+  return t?.builtin && chosen[t.id] ? { ...t, style_json: JSON.stringify(withLayout(read(t.style_json), chosen[t.id])) } : t;
+}
+export function setLayout(id, layout) {
+  const db = getDb(), t = db.prepare('SELECT id, builtin, style_json FROM themes WHERE id=?').get(id);
+  if (!t) return null;
+  if (!t.builtin) db.prepare("UPDATE themes SET style_json=?, updated_at=datetime('now') WHERE id=?").run(JSON.stringify(withLayout(read(t.style_json), layout)), id);
+  else { const all = layouts(); if (layout === layoutOf(read(t.style_json))) delete all[id]; else all[id] = layout; setSetting('theme_layouts', JSON.stringify(all)); }
+  return get(id);
+}
+
 export function list() {
   // Built-ins first within each category, ordered by sort_order; user themes
   // (sort_order 0) fall back to name. The pickers filter by `category`.
+  const chosen = layouts();
   return getDb().prepare(`
     SELECT t.*, ma.path AS background_path, ma.filename AS background_filename, ma.type AS background_type
     FROM themes t
     LEFT JOIN media_assets ma ON ma.id = t.background_id
     ORDER BY t.builtin DESC, t.sort_order ASC, t.name COLLATE NOCASE
-  `).all();
+  `).all().map((t) => placed(t, chosen));
 }
 
 export function get(id) {
-  return getDb().prepare(`
+  return placed(getDb().prepare(`
     SELECT t.*, ma.path AS background_path, ma.filename AS background_filename, ma.type AS background_type
     FROM themes t
     LEFT JOIN media_assets ma ON ma.id = t.background_id
     WHERE t.id = ?
-  `).get(id);
+  `).get(id));
 }
 
 export function create(data) {

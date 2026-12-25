@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { PopupWindow, Icon } from '../ui/kit';
-import { Motion, useMotionFile } from './Picture';
+import { PopupWindow, Icon, Fold } from '../ui/kit';
+import { Motion, MotionPicture, useMotionFile } from './Picture';
 import AnchoredMenu from './AnchoredMenu';
 import NumberSlider from './NumberSlider';
 import { useToast } from './Toast';
@@ -10,7 +10,8 @@ import { readMotion, coloursOf } from '../utils/motionFile';
 import useDiscardGuard from '../utils/useDiscardGuard';
 import useEditHistory from '../utils/useEditHistory';
 
-// Choose a motion background, then change any part of it: layers, filters, colour, finish. `asset` = change a saved one.
+// Choose a motion background, then change any part of it: layers, filters, colour, finish. `asset` = change a saved one, `from` = start from
+// { settings, name } and save a new one. onTheme: offer to go straight on to a theme.
 const { LAYERS, FILTERS, SYMBOLS, BLENDS, FONTS, LOOKS, COLOURS, WHOLE, TONE, MAX_LAYERS, MAX_FILTERS, READABLE, normalize, brightest, darkenFor, filter: newFilter } = window.CueMotion;
 const SETS = COLOURS.map((c) => c.colors), MIX = { sets: SETS, layers: LAYERS, filters: FILTERS, most: MAX_LAYERS };
 const layerOf = (type) => LAYERS.find((l) => l.id === type), filterOf = (type) => FILTERS.find((f) => f.id === type);
@@ -19,6 +20,7 @@ const groupsOf = (list) => [...new Set(list.map((x) => x.group))];
 const mainLayer = (s) => Math.max(0, s.layers.findIndex((l) => ['Faith', 'Church', 'Words'].includes(layerOf(l.type).group)));
 // Dark enough for white words. Holding back the brightest parts keeps the colour, so that comes before darkening it all.
 const HELD = 48;
+const EASY = ['opacity', 'level', 'speed']; // the settings every layer has that people reach for; the rest are under More
 async function readable(s, alive) {
   let v = s, p = await brightest(v, alive);
   if (p > READABLE && v.bright > HELD) { v = { ...v, bright: HELD }; p = await brightest(v, alive); }
@@ -52,7 +54,7 @@ function LayerPicker({ colors, onPick }) {
       <div className="grid grid-cols-4 gap-md content-start h-[300px] overflow-y-auto p-[3px]">
         {LAYERS.filter((l) => l.group === group).map((l) => (
           <button key={l.id} data-motion-add={l.id} className="group text-left cursor-pointer" onClick={() => onPick(l.id)}>
-            <Motion settings={{ colors, layers: [{ type: l.id }], glow: 20 }} width={320} fps={15} className="thumb w-full aspect-video" />
+            <MotionPicture moves settings={{ colors, layers: [{ type: l.id }], glow: 20 }} className="thumb w-full aspect-video" />
             <span className="block pt-xs text-[13px] leading-[16px] text-on-surface">{l.name}</span>
           </button>
         ))}
@@ -65,7 +67,7 @@ function FilterPicker({ settings, onPick }) {
     <div className="grid grid-cols-3 gap-md p-md">
       {FILTERS.map((f) => (
         <button key={f.id} data-motion-add={f.id} className="group text-left cursor-pointer" onClick={() => onPick(f.id)}>
-          <Motion still settings={{ ...settings, filters: [{ type: f.id }] }} width={320} className="thumb w-full aspect-video" />
+          <MotionPicture moves settings={{ ...settings, filters: [{ type: f.id }] }} className="thumb w-full aspect-video" />
           <span className="block pt-xs text-[13px] leading-[16px] text-on-surface">{f.name}</span>
         </button>
       ))}
@@ -100,7 +102,7 @@ function Section({ title, children }) {
   );
 }
 
-export default function MotionStudio({ asset = null, onClose, onSaved }) {
+export default function MotionStudio({ asset = null, from = null, saveLabel, onClose, onSaved, onTheme }) {
   const saved = useMotionFile(asset?.path);
   const doc = useEditHistory(null, { max: 80 }), s = doc.state;
   const [at, setAt] = useState({ part: 'layers', i: 0 }); // what the panel on the right is showing
@@ -117,7 +119,7 @@ export default function MotionStudio({ asset = null, onClose, onSaved }) {
   const toast = useToast();
   const sorry = (message) => toast.show({ message, kind: 'error', duration: 5000 });
   const open = (settings, title) => { const next = normalize(settings); opened.current = JSON.stringify(next); doc.reset(next); setAt({ part: 'layers', i: mainLayer(next) }); if (title) setName(title); };
-  useEffect(() => { if (saved) open(saved); }, [saved]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (saved) open(saved); else if (from) open(from.settings, from.name); }, [saved]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { let on = true; themeColours().then((c) => { if (on) setTheme(c); }).catch(() => {}); return () => { on = false; }; }, []);
   useEffect(() => () => { round.current = -1; }, []);
   // Once it has stopped changing: can white words be read at its brightest?
@@ -169,16 +171,16 @@ export default function MotionStudio({ asset = null, onClose, onSaved }) {
     const colors = await coloursOf(file, 5).catch(() => null);
     if (colors) set({ colors }); else sorry('Couldn’t read colours from that picture');
   }
-  async function save() {
+  async function save(then = onSaved) {
     setBusy(true);
     try {
-      onSaved?.(await window.cue.media.saveMotion({ id: asset?.id, name: name.trim() || 'Motion background', settings: s }), !!asset);
-      onClose();
+      const made = await window.cue.media.saveMotion({ id: asset?.id, name: name.trim() || 'Motion background', settings: s });
+      onClose(); then?.(made, !!asset);
     } catch { sorry('Couldn’t save the background'); setBusy(false); }
   }
 
   if (!s) {
-    if (asset) return <PopupWindow full title={asset.filename} onClose={onClose} />;
+    if (asset || from) return <PopupWindow full title={asset?.filename || from.name} onClose={onClose} />;
     const groups = ['All', ...groupsOf(LOOKS)];
     return (
       <PopupWindow full title="Motion backgrounds" onClose={onClose}
@@ -193,9 +195,9 @@ export default function MotionStudio({ asset = null, onClose, onSaved }) {
             <section key={g}>
               {group === 'All' && <h3 className="text-[14px] font-semibold text-on-surface mb-sm">{g}</h3>}
               <div className="grid gap-md" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))' }}>
-                {LOOKS.filter((l) => l.group === g).map((l) => (
+                {LOOKS.filter((l) => l.group === g || (group === g && l.also === g)).map((l) => (
                   <button key={l.id} data-motion-look={l.id} className="group text-left cursor-pointer" onClick={() => open(l.settings, l.name)}>
-                    <Motion settings={l.settings} width={480} fps={15} className="thumb w-full aspect-video" />
+                    <MotionPicture moves settings={l.settings} width={480} className="thumb w-full aspect-video" />
                     <span className="block pt-xs text-[13px] text-on-surface">{l.name}</span>
                   </button>
                 ))}
@@ -214,11 +216,12 @@ export default function MotionStudio({ asset = null, onClose, onSaved }) {
   return (
     <PopupWindow full title={asset ? `Change ${asset.filename}` : 'Motion background'} onClose={() => leave(onClose)}
       footer={<>
-        {!asset && <button className="btn btn-ghost mr-auto" onClick={() => leave(() => { round.current++; setNine(null); doc.reset(null); })}><Icon name="arrow_back" size={16} />All backgrounds</button>}
+        {!asset && !from && <button className="btn btn-ghost mr-auto" onClick={() => leave(() => { round.current++; setNine(null); doc.reset(null); })}><Icon name="arrow_back" size={16} />All backgrounds</button>}
         <label className="flex items-center gap-sm text-[13px] text-on-surface-variant min-w-0">Name
           <input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} className={`${FIELD} w-[260px] min-w-0`} />
         </label>
-        <button className="btn btn-primary" disabled={busy} onClick={save}>{asset ? 'Save changes' : 'Save to Media'}</button>
+        {onTheme && <button className="btn btn-secondary" data-motion-theme disabled={busy} onClick={() => save((made, changed) => { onSaved?.(made, changed, true); onTheme(made); })}>Make a theme</button>}
+        <button className="btn btn-primary" disabled={busy} onClick={() => save()}>{saveLabel || (asset ? 'Save changes' : 'Save to Media')}</button>
       </>}>
       <div className="h-full min-h-0 flex">
         <div className="flex-1 min-w-0 flex flex-col gap-sm p-md">
@@ -309,15 +312,18 @@ export default function MotionStudio({ asset = null, onClose, onSaved }) {
             )}
             <Section>{rows(def.own, item, mine)}</Section>
             {at.part === 'layers' && <>
-              <Section title="Look">
+              <Section>
                 <div className="flex items-center gap-sm h-8 text-[13px]"><span className="w-[112px] shrink-0 text-on-surface">Colour</span>
                   <button className={`btn btn-xs btn-toggle btn-toggle-outline ${item.tint < 0 ? 'is-on' : ''}`} aria-pressed={item.tint < 0} onClick={() => mine({ tint: -1 })}>All</button>
                   {s.colors.map((c, i) => <button key={i} data-motion-tint={i} title={i ? `Only colour ${i + 1}` : 'Only the base colour'} aria-label={`Only colour ${i + 1}`} aria-pressed={item.tint === i} onClick={() => mine({ tint: i })} className={`w-6 h-6 rounded-sm border-2 cursor-pointer ${item.tint === i ? 'border-primary' : 'border-outline-variant hover:border-on-surface-variant'}`} style={{ background: c }} />)}
                 </div>
-                <Choice label="Blend" value={item.blend} options={BLENDS} onChange={(blend) => mine({ blend })} />
-                {rows(def.every, item, mine)}
+                {rows(def.every.filter(([id]) => EASY.includes(id)), item, mine)}
               </Section>
-              <Section title="Place">{rows(def.place, item, mine)}</Section>
+              <Fold title="Size and place" id="motion-place">{rows(def.place, item, mine)}</Fold>
+              <Fold title="More" id="motion-more">
+                <Choice label="Blend" value={item.blend} options={BLENDS} onChange={(blend) => mine({ blend })} />
+                {rows(def.every.filter(([id]) => !EASY.includes(id)), item, mine)}
+              </Fold>
             </>}
           </>}
           {at.part === 'colour' && <>

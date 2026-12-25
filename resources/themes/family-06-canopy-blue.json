@@ -11,13 +11,6 @@
     "color": "#ffffff",
     "fontSize": 84,
     "lineSpacing": 1.14,
-    "align": "left",
-    "textBox": {
-      "x": 6,
-      "y": 8,
-      "w": 64,
-      "h": 84
-    },
     "textShadow": {
       "enabled": true,
       "x": 0,

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
-import Picture, { Motion } from './Picture';
+import Picture, { Motion, MotionPicture } from './Picture';
 import { createPortal } from 'react-dom';
 import MediaPickerModal from './MediaPickerModal';
 import { useEditorGuard } from '../utils/modalGuard';
@@ -486,7 +486,7 @@ export function BgVideo({ src, speed = 1, style, className }) {
     : <video ref={ref} src={src} style={style} className={className} autoPlay loop muted playsInline />;
 }
 
-export function SlidePreview({ text, runs, style, backgroundPath, copyright, copyrightAlign, copyrightStyle, onTextBoxChange, onRefPosChange, onCanvasTextChange }) {
+export function SlidePreview({ text, runs, style, backgroundPath, copyright, copyrightAlign, copyrightStyle, still = false, onTextBoxChange, onRefPosChange, onCanvasTextChange }) {
   const wrapRef  = useRef(null);
   const [scale, setScale] = useState(0.5);
   const scaleRef = useRef(scale);
@@ -624,12 +624,13 @@ export function SlidePreview({ text, runs, style, backgroundPath, copyright, cop
               (bgThumb, preview-only); else a theme's CSS gradient/solid (bgCss). */}
           {backgroundPath ? (
             <div style={{ position: 'absolute', inset: 0, zIndex: 0 }}>
-              {/\.(mp4|webm|mov)$/i.test(backgroundPath)
+              {!still && /\.(mp4|webm|mov)$/i.test(backgroundPath)
                 ? <BgVideo src={videoUrl(backgroundPath)} speed={style?.bgSpeed} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                : <Picture path={backgroundPath} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
+                : <Picture path={backgroundPath} still={still} width={still ? 480 : undefined} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
             </div>
           ) : style?.bgMotion ? (
-            <Motion settings={style.bgMotion} still width={640} style={{ position: 'absolute', inset: 0, zIndex: 0 }} />
+            still ? <MotionPicture settings={style.bgMotion} width={480} style={{ position: 'absolute', inset: 0, zIndex: 0 }} />
+              : <Motion settings={style.bgMotion} style={{ position: 'absolute', inset: 0, zIndex: 0 }} />
           ) : style?.bgThumb ? (
             <div style={{ position: 'absolute', inset: 0, zIndex: 0 }}>
               <img src={style.bgThumb} style={{ width: '100%', height: '100%', objectFit: 'cover' }} alt="" />
@@ -969,7 +970,9 @@ const SHADOW_PRESETS = [
 
 const SIZE_INPUT = 'bg-surface-container-high text-on-surface text-[13px] tabular-nums rounded-md px-1 h-7 border border-outline-variant/50 w-[68px] outline-none focus:border-primary flex-shrink-0 text-center disabled:opacity-60 disabled:cursor-not-allowed';
 
-export function FormattingToolbar({ style, onChange, fonts, hasSelection, execCmd, previewTemplate, simple = false, allowBoxFill = true, autoSize = false, ownScale = false }) {
+export function FormattingToolbar({ style, onChange, fonts, hasSelection, execCmd, previewTemplate, simple = false, allowBoxFill = true, autoSize = false, ownScale = false, part = null }) {
+  const easy = part !== 'more', rest = part !== 'easy'; // the theme editor shows the bar in two parts
+
   const set = (prop, val) => onChange({ ...style, [prop]: val });
 
   const shadow = style.textShadow;
@@ -1024,9 +1027,10 @@ export function FormattingToolbar({ style, onChange, fonts, hasSelection, execCm
   const groupLabel = 'text-[12px] text-on-surface-variant/70 mr-xs shrink-0';
 
   return (
-    <div className="border-b border-outline-variant/30 bg-surface-container">
+    <div className={part ? '' : 'border-b border-outline-variant/30 bg-surface-container'}>
       {/* Row 1: Font + basic style + alignment */}
       <div className={row}>
+        {easy && <>
         {/* Font family */}
         <select
           value={style.fontFamily || ''}
@@ -1111,6 +1115,8 @@ export function FormattingToolbar({ style, onChange, fonts, hasSelection, execCm
           else set('italic', !style.italic);
         }} className="italic">I</ToolBtn>
 
+        </>}
+        {rest && <>
         {/* Underline */}
         <ToolBtn active={style.underline} title="Underline" onMouseDown={() => {
           if (hasSelection()) execCmd('underline');
@@ -1123,12 +1129,15 @@ export function FormattingToolbar({ style, onChange, fonts, hasSelection, execCm
           else set('strikethrough', !style.strikethrough);
         }} className="line-through">S</ToolBtn>
 
+        </>}
         {/* Uppercase */}
+        {easy &&
         <ToolBtn active={style.uppercase} title="All caps" onMouseDown={() => set('uppercase', !style.uppercase)}>
           <span className="material-symbols-outlined text-[18px]">match_case</span>
-        </ToolBtn>
+        </ToolBtn>}
 
-        <Divider />
+        {rest && <>
+        {easy && <Divider />}
 
         {/* H-Align */}
         {[
@@ -1163,12 +1172,13 @@ export function FormattingToolbar({ style, onChange, fonts, hasSelection, execCm
             </ToolBtn>
           </>
         )}
+        </>}
       </div>
 
       {/* Row 2: organised submenus — advanced styling grouped ProPresenter-style so
           the frequent controls above stay one click away. Each trigger lights up
           when its group holds non-default styling, so nothing hides silently. */}
-      <div className={`${row} border-t border-outline-variant/20`}>
+      {rest && <div className={`${row} border-t border-outline-variant/20`}>
 
         {/* Most-used settings sit directly on the bar; the menus after hold the detail. */}
         <span className={groupLabel}>Line height</span>
@@ -1392,7 +1402,7 @@ export function FormattingToolbar({ style, onChange, fonts, hasSelection, execCm
             )}
           </ToolMenu>
         )}
-      </div>
+      </div>}
     </div>
   );
 }
@@ -3010,7 +3020,7 @@ export default function SongEditor({ song, onClose: closeNow, onSave }) {
         )}
 
         {showThemePicker && (
-          <ThemePickerModal
+          <ThemePickerModal pickLabel="Use for this song"
             onPick={(t) => { setShowThemePicker(false); handleLoadTheme(t.id); }}
             onClose={() => setShowThemePicker(false)}
           />
@@ -3240,7 +3250,7 @@ export default function SongEditor({ song, onClose: closeNow, onSave }) {
                           {previewTemplate === 'lowerthird' ? (
                             <LowerThirdPreview text={part.text} runs={part.runs} style={style} />
                           ) : (
-                            <SlidePreview text={part.text} runs={part.runs} style={style} backgroundPath={effectiveBgPath} />
+                            <SlidePreview still text={part.text} runs={part.runs} style={style} backgroundPath={effectiveBgPath} />
                           )}
                           <span className="absolute top-0.5 left-0.5 text-[11px] font-mono bg-black/60 text-white rounded px-1 tabular-nums leading-tight">
                             {i + 1}

@@ -239,6 +239,7 @@ contextBridge.exposeInMainWorld('cue', {
     get:            (id)                     => ipcRenderer.invoke('themes:get', id),
     create:         (data)                   => ipcRenderer.invoke('themes:create', data),
     update:         (id, data)               => ipcRenderer.invoke('themes:update', id, data),
+    setLayout:      (id, layout)             => ipcRenderer.invoke('themes:setLayout', id, layout),
     delete:         (id)                     => ipcRenderer.invoke('themes:delete', id),
     applyToSong:       (themeId, songId, setBg) => ipcRenderer.invoke('themes:applyToSong', themeId, songId, setBg),
     applyToRundown:    (themeId, svcId, setBg)  => ipcRenderer.invoke('themes:applyToRundown', themeId, svcId, setBg),

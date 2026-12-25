@@ -10,13 +10,6 @@
     "color": "#ffffff",
     "fontSize": 88,
     "lineSpacing": 1.14,
-    "verticalAlign": "bottom",
-    "textBox": {
-      "x": 6,
-      "y": 44,
-      "w": 88,
-      "h": 48
-    },
     "textShadow": {
       "enabled": true,
       "x": 0,
@@ -25,7 +18,7 @@
       "color": "rgba(0,0,0,0.6)"
     },
     "treatment": {
-      "scrim": "bottom",
+      "scrim": "radial",
       "scrimStrength": 0.88
     },
     "bgMotion": {

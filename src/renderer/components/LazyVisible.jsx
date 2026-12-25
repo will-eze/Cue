@@ -1,22 +1,14 @@
 import React, { useState, useRef, useEffect } from 'react';
 
-// Render heavy children (a live SlidePreview with treatment overlays, backdrop-filter,
-// etc.) only once the element scrolls near the viewport — so a 50-card theme gallery
-// doesn't mount 50 previews at once. Once shown it stays mounted (no flicker on scroll-
-// back). A same-size placeholder holds the layout so nothing jumps.
-export default function LazyVisible({ children, placeholder = null, className = '', rootMargin = '400px' }) {
+// Renders heavy children (a live SlidePreview with its overlays) only while they are near the viewport. They go again when
+// scrolled well away: a gallery that kept them all held about 250 MB. The placeholder is the same size, so nothing jumps.
+export default function LazyVisible({ children, placeholder = null, className = '', rootMargin = '150px' }) {
   const ref = useRef(null);
   const [shown, setShown] = useState(false);
-
   useEffect(() => {
-    if (shown || !ref.current) return;
-    if (typeof IntersectionObserver === 'undefined') { setShown(true); return; }
-    const io = new IntersectionObserver((entries) => {
-      if (entries.some((e) => e.isIntersecting)) { setShown(true); io.disconnect(); }
-    }, { rootMargin });
+    const io = new IntersectionObserver((entries) => setShown(entries.at(-1).isIntersecting), { root: ref.current.closest('.overflow-y-auto'), rootMargin }); // the margin only counts from the box that scrolls
     io.observe(ref.current);
     return () => io.disconnect();
-  }, [shown, rootMargin]);
-
+  }, [rootMargin]);
   return <div ref={ref} className={className}>{shown ? children : placeholder}</div>;
 }
