@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { PopupWindow, Icon, Fold } from '../ui/kit';
 import { Motion, MotionPicture, useMotionFile } from './Picture';
 import AnchoredMenu from './AnchoredMenu';
+import ContextMenu from './ContextMenu';
 import NumberSlider from './NumberSlider';
 import { useToast } from './Toast';
 import { safeParse } from '../utils/safeParse';
@@ -106,6 +107,7 @@ export default function MotionStudio({ asset = null, from = null, saveLabel, onC
   const saved = useMotionFile(asset?.path);
   const doc = useEditHistory(null, { max: 80 }), s = doc.state;
   const [at, setAt] = useState({ part: 'layers', i: 0 }); // what the panel on the right is showing
+  const [menu, setMenu] = useState(null); // where the right-click menu is
   const [group, setGroup] = useState('All');
   const [name, setName] = useState(asset?.filename || '');
   const [words, setWords] = useState(true);
@@ -213,6 +215,16 @@ export default function MotionStudio({ asset = null, from = null, saveLabel, onC
   const rows = (fields, from, onChange) => fields.map((f) => <NumberSlider key={f[0]} field={f} value={from[f[0]]} onChange={(v) => onChange({ [f[0]]: v }, f[0])} />);
   const mine = (patch, tag) => change(at.part, at.i, patch, tag), whole = (patch, tag) => set(patch, tag);
   const same = (c) => c.join() === s.colors.join();
+  const move = (to) => { set({ [at.part]: swap(list, at.i, to) }); setAt({ ...at, i: to }); }, layer = at.part === 'layers';
+  // The same five on the right and on a right-click of the picture in the strip.
+  const actions = item ? [
+    { label: item.on ? 'Hide' : 'Show', icon: item.on ? 'visibility' : 'visibility_off', mark: { 'data-motion-eye': true }, onClick: () => mine({ on: !item.on }) },
+    { label: layer ? 'Move back' : 'Move earlier', icon: 'arrow_back', disabled: !at.i, onClick: () => move(at.i - 1) },
+    { label: layer ? 'Bring forward' : 'Move later', icon: 'arrow_forward', disabled: at.i === list.length - 1, onClick: () => move(at.i + 1) },
+    { label: 'Duplicate', icon: 'content_copy', disabled: list.length >= most, onClick: () => insert(at.part, { ...item }) },
+    { label: 'Remove', icon: 'delete', danger: true, mark: { 'data-motion-remove': true }, disabled: layer && list.length === 1, onClick: () => drop(at.part, at.i) },
+  ] : [];
+  const pick = (part, i) => ({ onClick: () => setAt({ part, i }), onContextMenu: (e) => { e.preventDefault(); setAt({ part, i }); setMenu({ x: e.clientX, y: e.clientY }); } });
   return (
     <PopupWindow full title={asset ? `Change ${asset.filename}` : 'Motion background'} onClose={() => leave(onClose)}
       footer={<>
@@ -258,7 +270,7 @@ export default function MotionStudio({ asset = null, from = null, saveLabel, onC
           <div className="shrink-0 flex items-start gap-lg overflow-x-auto pt-md pb-xs px-[3px] border-t border-outline-variant/30">
             <Part name="Layers">
               {s.layers.map((l, i) => (
-                <Tile key={i} data-motion-layer={l.type} on={at.part === 'layers' && at.i === i} off={!l.on} name={layerOf(l.type).name} onClick={() => setAt({ part: 'layers', i })}>
+                <Tile key={i} data-motion-layer={l.type} on={at.part === 'layers' && at.i === i} off={!l.on} name={layerOf(l.type).name} {...pick('layers', i)}>
                   <Motion still width={160} settings={{ colors: s.colors, layers: [{ ...l, on: true, opacity: 100 }] }} className="absolute inset-0" />
                 </Tile>
               ))}
@@ -266,7 +278,7 @@ export default function MotionStudio({ asset = null, from = null, saveLabel, onC
             </Part>
             <Part name="Filters">
               {s.filters.map((f, i) => (
-                <Tile key={i} data-motion-filter={f.type} on={at.part === 'filters' && at.i === i} off={!f.on} name={filterOf(f.type).name} onClick={() => setAt({ part: 'filters', i })}>
+                <Tile key={i} data-motion-filter={f.type} on={at.part === 'filters' && at.i === i} off={!f.on} name={filterOf(f.type).name} {...pick('filters', i)}>
                   <Motion still width={160} settings={{ ...s, filters: [{ ...f, on: true }] }} className="absolute inset-0" />
                 </Tile>
               ))}
@@ -287,11 +299,7 @@ export default function MotionStudio({ asset = null, from = null, saveLabel, onC
           {item && <>
             <div className="flex items-center gap-xs">
               <h2 className="flex-1 min-w-0 truncate text-[15px] font-semibold text-on-surface">{def.name}</h2>
-              <button className="btn-icon" title={item.on ? 'Hide' : 'Show'} aria-label={item.on ? 'Hide' : 'Show'} data-motion-eye onClick={() => mine({ on: !item.on })}><Icon name={item.on ? 'visibility' : 'visibility_off'} size={18} /></button>
-              <button className="btn-icon" title={at.part === 'layers' ? 'Move back' : 'Earlier'} aria-label="Move back" disabled={!at.i} onClick={() => { set({ [at.part]: swap(list, at.i, at.i - 1) }); setAt({ ...at, i: at.i - 1 }); }}><Icon name="arrow_back" size={18} /></button>
-              <button className="btn-icon" title={at.part === 'layers' ? 'Bring forward' : 'Later'} aria-label="Bring forward" disabled={at.i === list.length - 1} onClick={() => { set({ [at.part]: swap(list, at.i, at.i + 1) }); setAt({ ...at, i: at.i + 1 }); }}><Icon name="arrow_forward" size={18} /></button>
-              <button className="btn-icon" title="Duplicate" aria-label="Duplicate" disabled={list.length >= most} onClick={() => insert(at.part, { ...item })}><Icon name="content_copy" size={17} /></button>
-              <button className="btn-icon btn-icon-danger" title="Remove" aria-label="Remove" data-motion-remove disabled={at.part === 'layers' && list.length === 1} onClick={() => drop(at.part, at.i)}><Icon name="delete" size={18} /></button>
+              {actions.map((a) => <button key={a.icon} className={`btn-icon ${a.danger ? 'btn-icon-danger' : ''}`} title={a.label} aria-label={a.label} disabled={a.disabled} onClick={a.onClick} {...a.mark}><Icon name={a.icon} size={18} /></button>)}
             </div>
             {def.words && (
               <Section>
@@ -353,6 +361,8 @@ export default function MotionStudio({ asset = null, from = null, saveLabel, onC
           {at.part === 'finish' && <Section title="Speed and light">{rows(WHOLE, s, whole)}</Section>}
         </aside>
       </div>
+      {menu && item && <ContextMenu key={`${menu.x} ${menu.y}`} {...menu} onClose={() => setMenu(null)}
+        items={[...actions.slice(0, 4), { separator: true }, actions[4]].map((a) => (a.separator ? a : { ...a, onClick: () => { setMenu(null); a.onClick(); } }))} />}
       {discardPrompt}
     </PopupWindow>
   );

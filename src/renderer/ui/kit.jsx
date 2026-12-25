@@ -18,7 +18,7 @@ function useEscape(open, close) {
     if (!open) return undefined;
     const me = {}; popups.push(me);
     const onKey = (e) => {
-      if (e.key !== 'Escape' || e.target.dataset?.ownEsc || popups.at(-1) !== me) return; // a box being typed in: Esc only leaves the box
+      if (e.key !== 'Escape' || e.target.dataset?.ownEsc || popups.at(-1) !== me || document.querySelector('[role="menu"]')) return; // Esc leaves a box being typed in, or shuts an open menu, first
       e.preventDefault(); e.stopImmediatePropagation(); ref.current();
     };
     window.addEventListener('keydown', onKey, true);
@@ -32,7 +32,7 @@ export function PopupWindow({ title, subtitle, onClose, onPrev, onNext, footer, 
   useEscape(true, onClose);
   const popupRef = useRef(null);
   return (
-    <Dialog.Root open modal={false} disablePointerDismissal onOpenChange={(o) => { if (!o) onClose(); }}>
+    <Dialog.Root open modal={false} disablePointerDismissal onOpenChange={(o, why) => { if (!o && why.reason !== 'escape-key') onClose(); }}>
       <Dialog.Portal>
         <div className="kit-scrim" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
           <Dialog.Popup ref={popupRef} initialFocus={popupRef} className={`kit-window ${full ? 'kit-window-full' : xwide ? 'kit-window-xwide' : wide ? 'kit-window-wide' : ''}`}>

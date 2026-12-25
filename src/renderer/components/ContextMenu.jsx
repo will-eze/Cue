@@ -66,11 +66,11 @@ export default function ContextMenu({ x, y, items, onClose }) {
     const id = setTimeout(() => {
       document.addEventListener('mousedown', handleMouseDown);
     }, 0);
-    document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('keydown', handleKeyDown, true); // before a pop-up underneath, which swallows Esc
     return () => {
       clearTimeout(id);
       document.removeEventListener('mousedown', handleMouseDown);
-      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('keydown', handleKeyDown, true);
     };
   }, []);
 
