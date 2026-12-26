@@ -205,10 +205,13 @@ const KB_CLASS = { zoom: 'kb kb-zoom', 'pan-lr': 'kb kb-panlr', 'pan-tb': 'kb kb
 let _kenBurns = 'none';
 function setKenBurns(mode) { _kenBurns = mode || 'none'; }
 
-// Scale authored 1920×1080 px values to the current viewport size.
+// Scale authored 1920×1080 px values to the size of the stage.
 // Uses min(x,y) so the design fits without stretching on any aspect ratio.
+// The stage, not the window: the stream and the Remote Output page zoom a 1920×1080 stage to fit, and going by the
+// window there sized the words twice.
 function viewportScale() {
-  return Math.min(window.innerWidth / 1920, window.innerHeight / 1080) || 1; // 0-size window → 1, never 0px fonts
+  const { width, height } = getComputedStyle(document.getElementById('stage'));
+  return Math.min(parseFloat(width) / 1920, parseFloat(height) / 1080) || 1; // 0-size window → 1, never 0px fonts
 }
 
 // Last-rendered lyric/scripture style — stored so the resize handler can re-apply
