@@ -9,6 +9,7 @@ import { ensureBinaries } from '../youtube/bin.js';
 import { resolveAnchors, pruneExpired, nextPruneDelay } from '../../shared/stage-schedule.js';
 import { normBox, normalizeStageLayout } from '../../shared/stage-layout.js';
 import { nextClearMode } from '../../shared/program-mode.js';
+import { displayFor } from '../../shared/screen-match.js';
 
 // windows keyed by monitor.id (integer) for screen monitors,
 // or 'ndi-{channelId}' (string) for NDI channels.
@@ -378,20 +379,17 @@ function rebuildScreenWindow(monitorId) {
   outputsChanged();
 }
 
-// display_bounds JSON → the connected Display with EXACTLY those bounds (never
-// display_index). Null when absent/unparseable.
+// The connected Display this monitor record belongs on: by display_bounds (never display_index), and following a
+// display the computer has moved (shared/screen-match.js). Null when it isn't connected.
+const lastDisplay = new Map(); // monitor.id → the display it was last on since Cue started
 function findDisplayForMonitor(monitor) {
-  if (!monitor || !monitor.display_bounds) return null;
-  let bounds;
-  try { bounds = JSON.parse(monitor.display_bounds); } catch { return null; }
-  if (!bounds) return null;
-  return screen.getAllDisplays().find(
-    (d) =>
-      d.bounds.x === bounds.x &&
-      d.bounds.y === bounds.y &&
-      d.bounds.width === bounds.width &&
-      d.bounds.height === bounds.height,
-  ) || null;
+  const outputs = getDb().prepare('SELECT id, display_bounds FROM channel_monitors WHERE active = 1').all().map((m) => {
+    let bounds = null;
+    try { bounds = JSON.parse(m.display_bounds); } catch {}
+    return { id: m.id, bounds, displayId: lastDisplay.get(m.id) };
+  });
+  const own = outputs.find((o) => o.id === monitor?.id);
+  return own ? displayFor(own, outputs, screen.getAllDisplays()) : null;
 }
 
 function createMonitorWindow(channel, monitor) {
@@ -418,7 +416,8 @@ function createMonitorWindow(channel, monitor) {
   // Program audio comes from a single primary source. Only the primary screen
   // output is unmuted; stage/confidence monitors never carry audio. Layered with
   // the live program mute inside the template (el.muted = baseMuted || transport.muted).
-  const baseMuted = channel.template === 'stage' || !isPrimaryAudioMonitor(channel.id, monitor.id);
+  // It moves to another screen if this one is unplugged (updateAudioTapState).
+  const baseMuted = audibleMonitor()?.id !== monitor.id;
   // In-room program audio can be routed to a chosen output device (setSinkId in
   // the template). The descriptor {deviceId,label,groupId} rides in as a query
   // param; runtime changes arrive via the 'audio:output-device' broadcast.
@@ -442,7 +441,9 @@ function createMonitorWindow(channel, monitor) {
     // Retry-based (enforceFullScreen) so a rapid close→open on the same display (e.g. an
     // output-preset recall) can't leave the new window as a floating panel.
     enforceFullScreen(win);
+    win._cueLoaded = true;
     sendStateToWindow(win, channel);
+    updateAudioTapState();
     if (channel.template === 'stage') sendStageState(win, channel);
     else sendGraphicToWindow(win, 'screen'); // fullscreen + lower-third carry the overlay
   });
@@ -459,6 +460,7 @@ function createMonitorWindow(channel, monitor) {
     win.setFullScreen(true);
   });
   win._cueDisplayId = display.id;
+  lastDisplay.set(monitor.id, display.id);
   attachRecovery(win, {
     key: monitor.id, kind: 'screen', channelId: channel.id, channelName: channel.name || '',
     // Identity check: a superseded window's late crash must not replace its successor.
@@ -484,22 +486,14 @@ function outputsChanged() {
   updateAudioTapState();
 }
 
-// The primary audio monitor = first active monitor of the first active non-NDI,
-// non-stage channel. Exactly one window emits program audio, avoiding doubled /
-// phased audio when several outputs run on the same machine.
-function isPrimaryAudioMonitor(channelId, monitorId) {
-  const db = getDb();
-  const channels = db
-    .prepare("SELECT * FROM output_channels WHERE active = 1 AND type != 'ndi' ORDER BY id")
-    .all()
-    .filter((c) => c.template !== 'stage');
-  if (channels.length === 0) return false;
-  const primaryChannel = channels[0];
-  if (primaryChannel.id !== channelId) return false;
-  const monitor = db
-    .prepare('SELECT * FROM channel_monitors WHERE channel_id = ? AND active = 1 ORDER BY id LIMIT 1')
-    .get(channelId);
-  return !!monitor && monitor.id === monitorId;
+// The one screen that plays the program's sound, so nothing is heard twice: the first full-screen output that is
+// really there (only that template plays sound). A loaded window comes before one still opening, so a screen that
+// is plugged back in takes the sound back once it can play it.
+function audibleMonitor() {
+  const monitors = getDb().prepare(`SELECT m.* FROM channel_monitors m JOIN output_channels c ON c.id = m.channel_id
+    WHERE c.active = 1 AND m.active = 1 AND c.type != 'ndi' AND c.template = 'fullscreen' ORDER BY c.id, m.id`).all();
+  return monitors.find((m) => { const w = windows.get(m.id); return w && !w.isDestroyed() && !w._cueCrashed && w._cueLoaded; })
+    || monitors.find(findDisplayForMonitor) || null;
 }
 
 // Windows trims a new window to the desktop less the taskbar, hidden ones too: NDI went out at 1920x1008 on a
@@ -683,7 +677,6 @@ function registerDisplayHandlers() {
 function reconcileDisplays() {
   if (!outputsEnabled) return; // outputs off: reopen nothing
   const db = getDb();
-  const displays = screen.getAllDisplays();
   const channels = db.prepare("SELECT * FROM output_channels WHERE active = 1 AND type != 'ndi'").all();
   const gone = [];
   let changed = false;
@@ -697,12 +690,6 @@ function reconcileDisplays() {
       const display = findDisplayForMonitor(monitor);
 
       if (!display) {
-        if (live && live._cueDisplayId != null) {
-          // Same display id still connected but its bounds changed (resolution / arrangement
-          // change): keep the window and re-fit it to the display's new bounds.
-          const same = displays.find((d) => d.id === live._cueDisplayId);
-          if (same) { refitWindow(live, same); continue; }
-        }
         if (live) {
           // Its display is gone: close it so it cannot squat on another display.
           windows.delete(monitor.id);
@@ -720,6 +707,7 @@ function reconcileDisplays() {
         if (nw) { windows.set(monitor.id, nw); changed = true; }
         continue;
       }
+      lastDisplay.set(monitor.id, display.id);
       refitWindow(live, display); // only acts when the window no longer covers it
     }
   }
@@ -999,18 +987,8 @@ function syncLiveInput() {
 // itself in stream-feed.js — the window is locally muted either way).
 function getLiveAudioTargets() {
   const wins = [];
-  const db = getDb();
-  const channels = db
-    .prepare("SELECT * FROM output_channels WHERE active = 1 AND type != 'ndi' ORDER BY id")
-    .all()
-    .filter((c) => c.template !== 'stage');
-  if (channels.length) {
-    const monitor = db
-      .prepare('SELECT * FROM channel_monitors WHERE channel_id = ? AND active = 1 ORDER BY id LIMIT 1')
-      .get(channels[0].id);
-    const win = monitor && windows.get(monitor.id);
-    if (win && !win.isDestroyed()) wins.push(win);
-  }
+  const win = windows.get(audibleMonitor()?.id);
+  if (win && !win.isDestroyed()) wins.push(win);
   if (streamWin && !streamWin.isDestroyed()) wins.push(streamWin);
   return wins;
 }
@@ -1379,6 +1357,8 @@ function updateAudioTapState() {
   // it is the EXTERNAL feed (+ optional Cue media), tapped inside the stream window
   // itself (stream-feed.js → ingestStreamAudioPcm), never this in-room program tap.
   const needed = audioEnabledNdi.size > 0;
+  const audible = audibleMonitor()?.id;
+  for (const [key, win] of windows) if (typeof key === 'number') safeSend(win, 'audio:audible', key === audible);
   // Broadcast to every output window; only the audible (primary) one taps.
   for (const [, win] of windows) {
     try { if (!win.isDestroyed()) safeSend(win, 'audio:tap', needed); } catch {}

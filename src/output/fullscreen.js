@@ -13,7 +13,7 @@ const logoWrap = document.getElementById('logo-wrap');
 const copyright = document.getElementById('copyright');
 
 const IS_NDI    = new URLSearchParams(location.search).get('alpha') === '1';
-const MUTE_AUDIO = new URLSearchParams(location.search).get('mute')  === '1';
+let MUTE_AUDIO = new URLSearchParams(location.search).get('mute')  === '1';
 if (IS_NDI) {
   document.documentElement.style.background = 'transparent';
   document.body.style.background = 'transparent';
@@ -679,6 +679,7 @@ function destroyLiveAudio() {
   delete window.__cueLiveAudioDebug;
 }
 
+window.cueOutput.onAudible?.((on) => { MUTE_AUDIO = !on; if (MUTE_AUDIO) destroyLiveAudio(); }); // another screen plays the sound now
 if (window.cueOutput.onLiveAudio) {
   window.cueOutput.onLiveAudio((f) => {
     if (!f || f.sourceName !== liveInputSource || !f.samples) return;

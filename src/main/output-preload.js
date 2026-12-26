@@ -44,6 +44,8 @@ contextBridge.exposeInMainWorld('cueOutput', {
     ipcRenderer.on('audio:output-device', wrapper);
     return () => ipcRenderer.removeListener('audio:output-device', wrapper);
   },
+  // Is this the one screen that plays the program's sound? Main says so again when a screen is unplugged or comes back.
+  onAudible: (cb) => ipcRenderer.on('audio:audible', (_e, on) => cb(on)),
   // Program-audio tap (NDI audio / streaming). Main toggles it on/off; only the
   // audible window actually runs it. sendAudioPcm ships batched planar Float32 PCM.
   onAudioTap: (cb) => {

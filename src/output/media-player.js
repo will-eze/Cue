@@ -38,6 +38,8 @@
     });
   }
 
+  window.cueOutput?.onAudible?.((on) => activePlayer?._setMuted(!on)); // the sound moved to or from this screen
+
   // ── In-room program-audio output device (setSinkId) ────────────────────────
   // Route audible program audio to a chosen physical device. The descriptor
   // arrives as a query param at load and via the onAudioOutputDevice runtime
@@ -103,7 +105,7 @@
     if (activePlayer) activePlayer.destroy();
     opts = opts || {};
     let loop        = !!opts.loop; // reactive: follows transport.loop so a live loop toggle applies without re-GO
-    const baseMuted = !!opts.baseMuted;
+    let baseMuted   = !!opts.baseMuted;
 
     el.loop = loop;
     try { el.preservesPitch = true; } catch {}
@@ -186,6 +188,13 @@
         if (t && typeof t.loop === 'boolean' && t.loop !== loop) { loop = t.loop; el.loop = loop; }
         tick();
       },   // react immediately to control events
+      _setMuted(m) {
+        if (m === baseMuted || failed) return;
+        baseMuted = m;
+        applyMuted();
+        if (!m) applySink(el);
+        try { window.CueAudioTap?.setElement(el, m); } catch {}
+      },
       get transport() { return transport; },
       get element() { return el; },
       get baseMuted() { return baseMuted; },

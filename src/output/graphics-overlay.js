@@ -392,8 +392,8 @@
   // exists (fullscreen template only), and it's NOT the Remote Output browser mirror
   // (CUE_MEDIA_BASE is set there) — audio is in-room only. Registered via attachAuxAudio
   // so it follows the in-room output-device picker exactly like program media.
-  const AUDIO_ENABLED = new URLSearchParams(location.search).get('mute') !== '1'
-    && !!(window.CueMediaPlayer && window.CueMediaPlayer.attachAuxAudio)
+  let audible = new URLSearchParams(location.search).get('mute') !== '1';
+  const PLAYS_AUDIO = !!(window.CueMediaPlayer && window.CueMediaPlayer.attachAuxAudio)
     && !window.CUE_MEDIA_BASE;
   let auxAudioEl = null;
   let auxAudioPath = null;
@@ -426,8 +426,8 @@
   // Drive the aux audio from the live countdown slot. A missing mode (cleared, or the
   // onEnd→media transition) or absent path stops it.
   function setCountdownAudio(c) {
-    if (!AUDIO_ENABLED) return;
-    const desired = (c && c.mode && c.audioPath) ? c.audioPath : null;
+    if (!PLAYS_AUDIO) return;
+    const desired = (audible && c && c.mode && c.audioPath) ? c.audioPath : null;
     if (!desired) { stopAuxAudio(); return; }
     const el = ensureAuxAudio();
     el.loop = !!c.audioLoop;
@@ -478,6 +478,9 @@
     lastOverlay = o;
     apply(showGfx ? o : null);
   });
+
+  // The sound moved to or from this screen (main, when one is unplugged).
+  window.cueOutput.onAudible?.((on) => { audible = on; if (showGfx) setCountdownAudio(lastOverlay && lastOverlay.countdown); });
 
   // Live content-mode toggle — show/hide the overlay without a window reload.
   if (window.cueOutput.onContentMode) {
