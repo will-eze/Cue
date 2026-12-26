@@ -19,12 +19,14 @@ const OVER = ['dust', 'haze', 'bokeh', 'embers', 'stars', 'rays', 'beams', 'leak
 // layers and filters: CueMotion.LAYERS and FILTERS. most: how many layers there may be.
 export function moreLike(s, { sets, layers, filters, most }, random = Math.random) {
   const others = sets.filter((c) => c.join() !== s.colors.join()), grey = s.colors.every((c) => hsl(c)[1] < 0.12), own = (list, type) => list.find((x) => x.id === type).own;
+  // No seed twice, or two of the nine can come out the same.
+  const used = new Set(s.layers.map((l) => l.seed)), fresh = () => { let n = Math.floor(random() * 101); while (used.has(n)) n = (n + 1) % 101; used.add(n); return n; };
   const wheel = between(0, 360, random), tint = (by) => s.colors.map((c) => hex((wheel + by * 3.5 + 720) % 360, 0.35, hsl(c)[2])); // turning grey round the wheel gives the same grey
   const colour = (from, to) => ({ colors: grey ? tint(between(from, to, random)) : turnColours(s.colors, between(from, to, random)) });
-  const shape = (by, more = {}) => ({ layers: s.layers.map((l) => ({ ...nudge(l, own(layers, l.type), by, random), seed: Math.floor(random() * 101), ...more })) });
-  const extra = () => { const type = pick(OVER.filter((t) => !s.layers.some((l) => l.type === t)), random); return s.layers.length < most ? { layers: [...s.layers, { type, opacity: Math.round(between(35, 70, random)), seed: Math.floor(random() * 101) }] } : { layers: s.layers.slice(0, -1) }; };
+  const shape = (by, more = {}) => ({ layers: s.layers.map((l) => ({ ...nudge(l, own(layers, l.type), by, random), seed: fresh(), ...more })) });
+  const extra = () => { const type = pick(OVER.filter((t) => !s.layers.some((l) => l.type === t)), random); return s.layers.length < most ? { layers: [...s.layers, { type, opacity: Math.round(between(35, 70, random)), seed: fresh() }] } : { layers: s.layers.slice(0, -1) }; };
   const seen = () => (s.filters.length ? { ...shape(0.12), filters: s.filters.map((f) => nudge(f, own(filters, f.type), 0.4, random)) } : { filters: [{ type: pick(['ribbed', 'ripple', 'blur', 'mirror', 'tiles', 'prism'], random) }] });
-  const place = () => ({ layers: s.layers.map((l) => { const k = between(0.7, 1.5, random), by = pick([-1, 1], random) * between(8, 25, random); return { ...l, scale: Math.min(400, Math.round(l.scale * k)), turn: UPRIGHT.includes(layers.find((x) => x.id === l.type).group) ? l.turn : Math.round(((l.turn + by + 540) % 360) - 180), seed: Math.floor(random() * 101) }; }) });
+  const place = () => ({ layers: s.layers.map((l) => { const k = between(0.7, 1.5, random), by = pick([-1, 1], random) * between(8, 25, random); return { ...l, scale: Math.min(400, Math.round(l.scale * k)), turn: UPRIGHT.includes(layers.find((x) => x.id === l.type).group) ? l.turn : Math.round(((l.turn + by + 540) % 360) - 180), seed: fresh() }; }) });
   return [colour(20, 45), colour(-45, -20), { colors: pick(others, random) }, shape(0.2), shape(0.45), extra(), seen(), place(), { ...shape(0.35), colors: pick(others, random) }].map((v) => ({ ...s, ...v }));
 }
 
