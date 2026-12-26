@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useContext } from 'react';
 import Picture, { Motion, MotionPicture } from './Picture';
 import { createPortal } from 'react-dom';
 import MediaPickerModal from './MediaPickerModal';
@@ -17,6 +17,10 @@ import { sectionChipClass } from '../utils/lyricsClipboard';
 import { normalizeLookStyle } from '../utils/presentationThemes';
 import TreatmentOverlays, { glassBoxStyle } from './TreatmentOverlays';
 import { useFonts } from '../utils/fonts';
+import { safeParse } from '../utils/safeParse';
+import { DEFAULT_STYLE, shownStyle, changeStyle, resetStyle, ownStyle, storedStyle } from '../utils/themeStyle';
+import { EditorTheme } from '../utils/editorTheme';
+import { LowerThirdPreview } from './LowerThirdBand';
 import {
   DndContext, closestCenter, PointerSensor, useSensor, useSensors,
 } from '@dnd-kit/core';
@@ -31,66 +35,7 @@ import { buildSnapTargets, snapMove, snapResizeBox, SnapGuides } from '../utils/
 const SECTION_TYPES = ['verse', 'chorus', 'refrain', 'bridge', 'pre-chorus', 'tag', 'intro', 'outro'];
 const FONT_SIZES    = [18, 24, 28, 32, 36, 40, 48, 56, 64, 72, 80, 96, 112, 128, 144, 160];
 
-export const DEFAULT_STYLE = {
-  fontFamily:       null,
-  fontSize:         null,
-  color:            null,
-  bold:             false,
-  italic:           false,
-  underline:        false,
-  strikethrough:    false,
-  uppercase:        false,
-  align:            'center',
-  verticalAlign:    'center',
-  lineSpacing:      null,
-  letterSpacing:    null,
-  textShadow:       null,
-  textStroke:       null,
-  textBox:          null,
-  boxFill:          null,  // {enabled,color,opacity,radius,pad} — fill panel behind the text box
-  ltBar:            null,
-  // Lower-third role overrides. A theme (or song) can style the lower third
-  // independently of the fullscreen look — e.g. drop the shadow on the overlay
-  // while keeping it on the fullscreen slide. Any key PRESENT here overrides the
-  // matching fullscreen value; absent = inherit. See resolveLtStyle().
-  lt:               null,  // { textShadow?, fontFamily?, color?, uppercase?, ... }
-  // Accent — one colour that shows as a rule on the lower third; can be turned off.
-  accent:           null,  // { enabled: bool, color: '#rrggbb' }
-  listStyle:        null,  // null|'disc'|'decimal'
-  bulletSpacing:    null,  // em — gap after each bullet item
-  paragraphSpacing: null,  // em — gap between \n\n-separated blocks
-};
-
-// Which fullscreen style fields the lower-third role may override. Kept in sync
-// with output/lowerthird.js resolveLtStyle (that file can't import from here).
-export const LT_OVERRIDE_KEYS = [
-  'fontFamily', 'color', 'uppercase', 'align', 'bold', 'italic',
-  'letterSpacing', 'lineSpacing', 'textShadow', 'textStroke', 'fontSize',
-];
-
-// Resolve the effective lower-third text style: base fullscreen style with any
-// `style.lt` overrides applied on top. Runs and every non-overridden field are
-// inherited unchanged. Returns the base object untouched when there are no
-// overrides. Mirrored verbatim (plain JS) in output/lowerthird.js.
-export function resolveLtStyle(style) {
-  if (!style || !style.lt) return style;
-  const out = { ...style };
-  for (const k of LT_OVERRIDE_KEYS) if (k in style.lt) out[k] = style.lt[k];
-  return out;
-}
-
-// The accent rule shown beneath the lower-third text when the theme enables it.
-// Authored at 1920×1080 scale; the preview/monitor scale it with the canvas.
-// Under the words, on the side they are aligned to. Mirrors output/lowerthird.js applyAccent.
-export function accentRuleStyle(accent, align) {
-  if (!accent || !accent.enabled) return null;
-  return {
-    width: '160px', height: '6px', borderRadius: '3px',
-    background: accent.color || '#e7c98a',
-    margin: align === 'left' ? '18px auto 0 0' : align === 'right' ? '18px 0 0 auto' : '18px auto 0',
-    alignSelf: align === 'left' ? 'flex-start' : align === 'right' ? 'flex-end' : 'center',
-  };
-}
+export { DEFAULT_STYLE }; // the rules for what is stored, and for the two screens, are in utils/themeStyle.js
 
 const TEXTBOX_PRESETS = [
   { label: 'Full',   value: null },
@@ -128,8 +73,7 @@ function esc(str) {
   return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
-// `scale` (default 1) multiplies inline run font sizes — used by the lower-third
-// preview to mirror the global L3 font scale; all other callers leave it at 1.
+// `scale` (default 1) multiplies inline run font sizes.
 // emBase: write run sizes in em of this base size, so they follow a fitted font size.
 export function renderWithRuns(text, runs, scale = 1, emBase = 0) {
   if (!text) return '';
@@ -157,7 +101,7 @@ export function renderWithRuns(text, runs, scale = 1, emBase = 0) {
 }
 
 // Full text renderer that handles list-style and paragraph-spacing on top of renderWithRuns.
-// Used by SlidePreview, LowerThirdPreview and any consumer that should honour these style props.
+// Used by SlidePreview and any consumer that should honour these style props.
 // The contenteditable editor always works with plain text; these styles only affect preview/output.
 export function renderTextContent(text, runs, style = {}, scale = 1, emBase = 0) {
   const { listStyle, bulletSpacing, paragraphSpacing } = style || {};
@@ -251,14 +195,6 @@ export function styleIsDefault(s) {
     !s.bgCss && !s.bgScrim && !s.listStyle && !s.bulletSpacing && !s.paragraphSpacing;
 }
 
-function serializeSection(type, text, runs, style) {
-  const hasRuns  = runs && runs.length > 0;
-  const hasStyle = !styleIsDefault(style);
-  if (!hasStyle && !hasRuns) return { type, content: text, style_json: null };
-  const { runs: _r, ...base } = style;
-  return { type, content: text, style_json: JSON.stringify({ ...base, runs: hasRuns ? runs : undefined }) };
-}
-
 // Split the editor's working text+runs into display parts on the ⁂ break marker,
 // rebasing each run's character offsets into its part so the preview styles the
 // part correctly. Empty parts (leading/trailing/back-to-back markers) are dropped;
@@ -348,9 +284,8 @@ export function buildBoxFillCss(bf) {
 // Font/colour props of a reference style (no layout) — shared by the editor's
 // draggable reference target and copyrightCss.
 export function copyrightFontCss(cs) {
-  const o = {};
+  const o = { fontFamily: cs?.fontFamily || 'Inter', lineHeight: 'normal' }; // as on the screens, never the operator's own
   if (!cs) return o;
-  if (cs.fontFamily)    o.fontFamily = cs.fontFamily;
   if (cs.fontSize)      o.fontSize = `${cs.fontSize}px`;
   if (cs.color)         o.color = cs.color;
   if (cs.bold)          o.fontWeight = 700;
@@ -380,18 +315,6 @@ export function copyrightCss(cs, defaultAlign = 'center', allowPos = true) {
     css.textAlign = cs.align || 'left';
   }
   return css;
-}
-
-export function buildBarBg(ltBar) {
-  if (!ltBar) return 'transparent';
-  if (ltBar.css) return ltBar.css;
-  const c  = ltBar.color   ?? '#000000';
-  const op = ltBar.opacity ?? 0.8;
-  const r  = parseInt(c.slice(1, 3), 16) || 0;
-  const g  = parseInt(c.slice(3, 5), 16) || 0;
-  const b  = parseInt(c.slice(5, 7), 16) || 0;
-  if (ltBar.solid) return `rgba(${r},${g},${b},${op})`;
-  return `linear-gradient(to top, rgba(${r},${g},${b},${op}) 0%, rgba(${r},${g},${b},${(op * 0.7).toFixed(2)}) 70%, transparent 100%)`;
 }
 
 // ─── Song parser ───────────────────────────────────────────────────────────
@@ -747,99 +670,6 @@ export function SlidePreview({ text, runs, style, song = null, backgroundPath, c
   );
 }
 
-// ─── Lower Third Preview ──────────────────────────────────────────────────
-// Matches lowerthird.css: transparent body, gradient bar anchored to bottom.
-
-export function LowerThirdPreview({ text, runs, style, copyright, copyrightAlign, copyrightStyle }) {
-  const wrapRef = useRef(null);
-  const [scale, setScale] = useState(0.5);
-
-  useEffect(() => {
-    if (!wrapRef.current) return;
-    const update = () => { if (wrapRef.current) setScale(wrapRef.current.offsetWidth / SLIDE_W); };
-    update();
-    const ro = new ResizeObserver(update);
-    ro.observe(wrapRef.current);
-    return () => ro.disconnect();
-  }, []);
-
-  // Lower third gets its own resolved style (fullscreen look + any `lt` overrides).
-  const s = resolveLtStyle(style);
-  const accentCss = accentRuleStyle(s?.accent, s?.align);
-
-  // Approximate the output's lt.maxLines auto-shrink (output measures precisely; here we
-  // scale by authored line count so the editor shows the cap working).
-  const ltMax = Number(style?.lt?.maxLines) || 0;
-  const ltLineCount = (text || '').split('\n').filter((l) => l.trim()).length || 1;
-  const ltShrink = (ltMax > 0 && ltLineCount > ltMax) ? (ltMax / ltLineCount) : 1;
-
-  const textCss = {
-    fontFamily:       s?.fontFamily || 'Inter',
-    fontSize:         `${(s?.fontSize ?? 48) * ltShrink}px`,
-    fontWeight:       s?.bold ? 700 : 400,
-    fontStyle:        s?.italic ? 'italic' : 'normal',
-    textDecoration:   buildDecorationCss(s),
-    color:            s?.color || '#ffffff',
-    textAlign:        s?.align || 'center',
-    lineHeight:       s?.lineSpacing ? String(s.lineSpacing) : '1.2',
-    letterSpacing:    s?.letterSpacing ? `${s.letterSpacing}em` : undefined,
-    textTransform:    s?.uppercase ? 'uppercase' : 'none',
-    textShadow:       buildShadowCss(s?.textShadow) || '0 2px 8px rgba(0,0,0,0.6)',
-    WebkitTextStroke: buildStrokeCss(s?.textStroke),
-    whiteSpace:       'pre-wrap',
-    wordBreak:        'break-word',
-  };
-
-  const copyrightStyleCss = {
-    color: 'rgba(255,255,255,0.7)',
-    fontSize: '18px',
-    marginTop: '4px',
-    ...copyrightCss(copyrightStyle, copyrightAlign === 'right' ? 'right' : 'left', false),
-    paddingLeft: undefined, paddingRight: undefined, // lower-third bar has its own horizontal padding
-  };
-
-  return (
-    <div ref={wrapRef} style={{ position: 'relative', width: '100%', aspectRatio: '16/9', background: '#111', borderRadius: '8px', overflow: 'hidden', flexShrink: 0 }}>
-      {/* Checkerboard to show transparency of the lower-third bar */}
-      <div style={{
-        position: 'absolute', inset: 0, zIndex: 0,
-        backgroundImage: 'repeating-conic-gradient(#1a1a1a 0% 25%, #222 0% 50%)',
-        backgroundSize: '20px 20px',
-      }} />
-      <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', zIndex: 1 }}>
-        <div style={{ width: `${SLIDE_W}px`, height: `${SLIDE_H}px`, transform: `scale(${scale})`, transformOrigin: 'top left', position: 'relative' }}>
-          {/* Lower third — form (band/box/pill/none) + anchor mirror output/lowerthird.js. */}
-          {(() => {
-            const form = style?.lt?.form || 'band';
-            const anchor = style?.lt?.anchor || 'bottom';
-            const barBg = buildBarBg(s?.ltBar);
-            const isBoxed = form === 'box' || form === 'pill';
-            const anchorCss = anchor === 'top' ? { top: 0, bottom: 'auto', justifyContent: 'flex-start' }
-              : anchor === 'center' ? { top: 0, bottom: 0, justifyContent: 'center' }
-              : { top: 'auto', bottom: 0, justifyContent: 'flex-end' };
-            const alignItems = isBoxed ? (s?.align === 'left' ? 'flex-start' : s?.align === 'right' ? 'flex-end' : 'center') : undefined;
-            const boxCss = isBoxed ? { display: 'inline-block', width: 'auto', background: barBg, padding: form === 'pill' ? '0.35em 1.1em' : '0.4em 0.85em', borderRadius: form === 'pill' ? '999px' : '16px' } : {};
-            return (
-              <div style={{
-                position: 'absolute', left: 0, right: 0, ...anchorCss,
-                padding: '24px 60px 32px',
-                background: (form === 'none' || isBoxed) ? 'transparent' : barBg,
-                minHeight: '160px',
-                display: 'flex', flexDirection: 'column', alignItems,
-                zIndex: 1,
-              }}>
-                <div style={{ ...textCss, ...boxCss }} dangerouslySetInnerHTML={{ __html: renderTextContent(text || '', runs || [], s) }} />
-                {accentCss && <div style={accentCss} />}
-                {copyright && <div style={copyrightStyleCss}>{copyright}</div>}
-              </div>
-            );
-          })()}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 // ─── Formatting Toolbar ────────────────────────────────────────────────────
 
 function Divider() {
@@ -970,7 +800,7 @@ const SHADOW_PRESETS = [
 
 const SIZE_INPUT = 'bg-surface-container-high text-on-surface text-[13px] tabular-nums rounded-md px-1 h-7 border border-outline-variant/50 w-[68px] outline-none focus:border-primary flex-shrink-0 text-center disabled:opacity-60 disabled:cursor-not-allowed';
 
-export function FormattingToolbar({ style, onChange, fonts, hasSelection, execCmd, previewTemplate, simple = false, allowBoxFill = true, autoSize = false, ownScale = false, part = null }) {
+export function FormattingToolbar({ style, onChange, fonts, hasSelection, execCmd, previewTemplate, simple = false, allowBoxFill = true, autoSize = false, ownScale = false, part = null, onReset }) {
   const easy = part !== 'more', rest = part !== 'easy'; // the theme editor shows the bar in two parts
 
   const set = (prop, val) => onChange({ ...style, [prop]: val });
@@ -1164,10 +994,10 @@ export function FormattingToolbar({ style, onChange, fonts, hasSelection, execCm
           </ToolBtn>
         ))}
 
-        {!styleIsDefault(style) && (
+        {(onReset === undefined ? !styleIsDefault(style) : onReset) && (
           <>
             <Divider />
-            <ToolBtn title="Reset all formatting to the theme" onMouseDown={() => onChange({ ...DEFAULT_STYLE })} className="!text-danger/80 hover:!text-danger">
+            <ToolBtn title="Reset all formatting to the theme" onMouseDown={onReset || (() => onChange({ ...DEFAULT_STYLE }))} className="!text-danger/80 hover:!text-danger">
               <span className="material-symbols-outlined text-[16px]">format_clear</span>Reset
             </ToolBtn>
           </>
@@ -1796,7 +1626,8 @@ export default function SongEditor({ song, onClose: closeNow, onSave }) {
   // per section) on input; undo/redo then re-renders the contentEditable DOM.
   const doc = useEditHistory({
     title: '', author: '', copyright: '', sections: [],
-    style: { ...DEFAULT_STYLE }, songBackground: null, bgLocked: false, selectedTagIds: [],
+    style: {}, // what this song changed (utils/themeStyle.js). The rest is the theme's
+    songBackground: null, bgLocked: false, selectedTagIds: [],
     arrangement: null, // played section order as _keys with repeats; null = natural
     maxLines: 0,       // per-song max lines/slide (0 = inherit the global default)
   });
@@ -1807,6 +1638,8 @@ export default function SongEditor({ song, onClose: closeNow, onSave }) {
   const setAuthor       = field('author', 'author');
   const setCopyright    = field('copyright', 'copyright');
   const setStyle        = field('style', 'style');
+  const theme = useContext(EditorTheme).song, themeStyle = theme?.style || null;
+  const loadedStyle = useRef(null); // the style as it was opened: saving new words must not touch it
   const setSongBackground = field('songBackground');
   const setBgLocked     = field('bgLocked');
   const setSelectedTagIds = field('selectedTagIds');
@@ -1851,6 +1684,11 @@ export default function SongEditor({ song, onClose: closeNow, onSave }) {
   const [showPaste, setShowPaste]         = useState(false);
   const [showMeta, setShowMeta]           = useState(true);
   const [previewTemplate, setPreviewTemplate] = useState('fullscreen'); // 'fullscreen' | 'lowerthird'
+  // What the controls show, and what they change: the screen in the preview, never the other one.
+  const shown  = shownStyle(style, themeStyle);
+  const editing = previewTemplate === 'lowerthird' ? shownStyle(style, themeStyle, 'lowerthird') : shown;
+  const changeLook = (next) => setStyle((own) => changeStyle(own, themeStyle, next, previewTemplate));
+  const reset = resetStyle(style, previewTemplate);
   const [saving, setSaving]               = useState(false);
   const [saveError, setSaveError]         = useState('');
   const [themeList, setThemeList]         = useState([]);
@@ -1954,14 +1792,11 @@ export default function SongEditor({ song, onClose: closeNow, onSave }) {
     window.cue.tags.list().then(setAllTags);
     if (song?.id) {
       window.cue.songs.get(song.id).then((s) => {
-        const firstStyled = (s.sections || []).find((sec) => sec.style_json);
-        let st = { ...DEFAULT_STYLE };
-        if (firstStyled) {
-          const { runs: _r, ...base } = JSON.parse(firstStyled.style_json);
-          st = { ...DEFAULT_STYLE, ...base };
-        }
+        // Sections share one style in the editor: the first that has any of its own.
+        const st = (s.sections || []).map((sec) => ownStyle(safeParse(sec.style_json, null))).find((o) => Object.keys(o).length) || {};
+        loadedStyle.current = st;
         const mapped = (s.sections || []).map((sec) => {
-          const parsed = sec.style_json ? JSON.parse(sec.style_json) : {};
+          const parsed = safeParse(sec.style_json, null) || {};
           return { ...sec, _key: String(sec.id), content: sec.content || '', runs: parsed.runs || [] };
         });
         // Stored arrangement is 0-based positions; hydrate to section _keys so it
@@ -1997,7 +1832,7 @@ export default function SongEditor({ song, onClose: closeNow, onSave }) {
         : [{ _key: newKey(), type: 'verse', content: '', runs: [] }];
       doc.reset({
         title: song?.prefillTitle || '', author: song?.prefillAuthor || '', copyright: song?.prefillCopyright || '',
-        sections: mapped, style: { ...DEFAULT_STYLE }, songBackground: null, bgLocked: false, selectedTagIds: [],
+        sections: mapped, style: {}, songBackground: null, bgLocked: false, selectedTagIds: [],
         // Played order implied by the source paste (positions into prefillSections).
         arrangement: seeded.length && Array.isArray(song?.prefillArrangement)
           ? song.prefillArrangement.map((i) => mapped[i]?._key).filter(Boolean)
@@ -2746,7 +2581,9 @@ export default function SongEditor({ song, onClose: closeNow, onSave }) {
         ? extractSongSections(editorRef.current, sectionsRef.current)
         : sectionsRef.current;
       if (live.length) sectionsRef.current = live;
-      const sectionData = live.map((sec) => serializeSection(sec.type, sec.content || '', sec.runs || [], style));
+      // Only the words changed: each section keeps the style it was saved with.
+      const styleOf = (sec) => (style === loadedStyle.current && sec.id ? ownStyle(safeParse(sec.style_json, null)) : style);
+      const sectionData = live.map((sec) => ({ type: sec.type, content: sec.content || '', style_json: storedStyle(styleOf(sec), sec.runs) }));
       // Arrangement keys → 0-based positions in the exact section order being saved
       // (stale keys dropped). null clears back to natural order.
       const keyIdx = new Map(sectionsRef.current.map((s, i) => [s._key, i]));
@@ -2796,9 +2633,8 @@ export default function SongEditor({ song, onClose: closeNow, onSave }) {
 
   async function handleApplyStyleToSong() {
     if (!song?.id) return;
-    const styleJsonStr = styleIsDefault(style) ? null : JSON.stringify(style);
     try {
-      await window.cue.songs.applyStyleToSong(song.id, styleJsonStr);
+      await window.cue.songs.applyStyleToSong(song.id, storedStyle(style));
       toast.success('Style applied to all sections');
     } catch (err) {
       toast.error('Failed: ' + (err?.message || 'unknown error'));
@@ -2812,15 +2648,16 @@ export default function SongEditor({ song, onClose: closeNow, onSave }) {
   // Where this song's background comes from, mirroring the live cascade
   // (lock → override → song → global → black). The editor never sees a rundown
   // slot, so "override" can't show here; that's resolved per-slot at output.
-  const bgSource = bgLocked ? 'Locked' : songBackground ? 'Song' : globalBg ? 'Global' : 'None';
+  const bgSource = bgLocked ? 'Locked' : songBackground ? 'Song' : themeStyle ? 'Theme' : globalBg ? 'Global' : 'None';
   // The picture actually shown: a locked song is pinned to its own bg (no global
-  // fallback); otherwise the live global fills in when the song has none.
+  // fallback); otherwise the theme's, or with no theme the live global, fills in when the song has none.
   const effectiveBgPath = bgLocked
     ? (songBackground?.path ?? null)
-    : (songBackground?.path ?? globalBg?.path ?? null);
+    : (songBackground?.path ?? (themeStyle ? theme.bgPath : globalBg?.path) ?? null);
   const BG_SOURCE_STYLE = {
     Locked: 'text-on-surface border-outline bg-surface-variant',
     Song:   'text-primary border-primary/40 bg-primary/10',
+    Theme:  'text-on-surface-variant border-outline-variant/40 bg-surface-container',
     Global: 'text-on-surface-variant border-outline-variant/40 bg-surface-container',
     None:   'text-on-surface-variant/60 border-outline-variant/30 bg-surface-container',
   };
@@ -2904,6 +2741,7 @@ export default function SongEditor({ song, onClose: closeNow, onSave }) {
                       title={
                         bgSource === 'Locked' ? 'Locked: this background is pinned and ignores rundown overrides and the global default.'
                         : bgSource === 'Song' ? "This song's own background."
+                        : bgSource === 'Theme' ? "The theme's background."
                         : bgSource === 'Global' ? 'Falling back to the global song background (changes when you change the global).'
                         : 'No background. The output shows black.'
                       }
@@ -3154,8 +2992,9 @@ export default function SongEditor({ song, onClose: closeNow, onSave }) {
 
               {/* Formatting toolbar */}
               <FormattingToolbar
-                style={style}
-                onChange={setStyle}
+                style={editing}
+                onChange={changeLook}
+                onReset={reset && (() => setStyle(reset))}
                 fonts={fonts}
                 hasSelection={hasSelection}
                 execCmd={execCmd}
@@ -3211,17 +3050,18 @@ export default function SongEditor({ song, onClose: closeNow, onSave }) {
                         <LowerThirdPreview
                           text={activePart.text}
                           runs={activePart.runs}
-                          style={style}
+                          style={shown}
+                          maxLines={Number(maxLines) || Number(themeStyle?.maxLines) || globalMaxLines}
                           copyright={copyright || undefined}
                         />
                       ) : (
                         <SlidePreview
                           text={activePart.text}
                           runs={activePart.runs}
-                          style={style} song={songText}
+                          style={shown} song={songText}
                           backgroundPath={effectiveBgPath}
                           copyright={copyright || undefined}
-                          onTextBoxChange={(box) => setStyle((s) => ({ ...s, textBox: box }))}
+                          onTextBoxChange={(box) => changeLook({ ...shown, textBox: box })}
                           onCanvasTextChange={handleCanvasTextChange}
                         />
                       )}
@@ -3248,9 +3088,9 @@ export default function SongEditor({ song, onClose: closeNow, onSave }) {
                           }`}
                         >
                           {previewTemplate === 'lowerthird' ? (
-                            <LowerThirdPreview text={part.text} runs={part.runs} style={style} />
+                            <LowerThirdPreview text={part.text} runs={part.runs} style={shown} maxLines={Number(maxLines) || Number(themeStyle?.maxLines) || globalMaxLines} />
                           ) : (
-                            <SlidePreview still text={part.text} runs={part.runs} style={style} song={songText} backgroundPath={effectiveBgPath} />
+                            <SlidePreview still text={part.text} runs={part.runs} style={shown} song={songText} backgroundPath={effectiveBgPath} />
                           )}
                           <span className="absolute top-0.5 left-0.5 text-[11px] font-mono bg-black/60 text-white rounded px-1 tabular-nums leading-tight">
                             {i + 1}

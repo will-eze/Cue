@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useContext } from 'react';
 import Picture from './Picture';
 import { createPortal } from 'react-dom';
 import { useEditorGuard } from '../utils/modalGuard';
@@ -12,21 +12,24 @@ import { useToast } from './Toast';
 import { mediaUrl } from '../utils/mediaUrl';
 import { normalizeLookStyle } from '../utils/presentationThemes';
 import { useFonts } from '../utils/fonts';
-import {
-  FormattingToolbar, SlidePreview, LowerThirdPreview, DEFAULT_STYLE, styleIsDefault,
-} from './SongEditor';
+import { FormattingToolbar, SlidePreview } from './SongEditor';
+import { LowerThirdPreview } from './LowerThirdBand';
+import { DEFAULT_STYLE, shownStyle, changeStyle, resetStyle, ownStyle, storedStyle, refChanges } from '../utils/themeStyle';
+import { EditorTheme } from '../utils/editorTheme';
 
 // Global scripture appearance editor — the styling counterpart to SongEditor.
 // Scripture text comes from the bundled translations, so there are no editable
 // sections; instead this edits ONE style applied to every verse, plus the global
 // default scripture background. Saves to settings:
-//   scripture_style_json     — style_json applied to all scripture slides
+//   scripture_style_json     — what verses change from the default theme, for each screen (utils/themeStyle.js)
+//   scripture_ref_style_json — the same for the reference line
 //   global_bg_scripture_id   — default background (override order: per-slot → this → black)
 
 const SAMPLE_TEXT =
   'For God so loved the world, that he gave his only begotten Son, that whosoever ' +
   'believeth in him should not perish, but have everlasting life.';
 const SAMPLE_REF = 'John 3:16';
+const REF_BASE = { ...DEFAULT_STYLE, align: 'right' }; // the reference line has no theme behind it
 
 export default function ScriptureEditor({ onClose: closeNow, onSave }) {
   useEditorGuard(); // a modal for bare keys; transport strip + ⌘G/⌘. stay live (E1)
@@ -36,8 +39,7 @@ export default function ScriptureEditor({ onClose: closeNow, onSave }) {
   // Undoable working document: verse style, reference style, default background.
   // The target toggle / preview template / modals below are ephemeral UI, not history.
   const doc = useEditHistory({
-    style: { ...DEFAULT_STYLE },
-    refStyle: { ...DEFAULT_STYLE, align: 'right' },
+    style: {}, refStyle: {}, // changes only
     background: null,
   });
   const { style, refStyle, background } = doc.state;
@@ -93,16 +95,23 @@ export default function ScriptureEditor({ onClose: closeNow, onSave }) {
       const bgId = await window.cue.settings.get('global_bg_scripture_id');
       const asset = bgId ? await window.cue.media.get(bgId) : null;
       doc.reset({
-        style: styleJson ? { ...DEFAULT_STYLE, ...styleJson } : { ...DEFAULT_STYLE },
-        refStyle: refJson ? { ...DEFAULT_STYLE, align: 'right', ...refJson } : { ...DEFAULT_STYLE, align: 'right' },
+        style: ownStyle(styleJson),
+        refStyle: refChanges(refJson, REF_BASE),
         background: asset || null,
       });
       setLoaded(true);
     })();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const activeStyle = target === 'verse' ? style : refStyle;
-  const setActiveStyle = target === 'verse' ? setStyle : setRefStyle;
+  // The controls change the part and the screen that is shown, and nothing else.
+  const theme = useContext(EditorTheme).scripture, themeStyle = theme?.style || null;
+  const shown = shownStyle(style, themeStyle), shownRef = shownStyle(refStyle, null, 'fullscreen', REF_BASE);
+  const isVerse = target === 'verse';
+  const activeStyle = previewTemplate !== 'lowerthird' ? (isVerse ? shown : shownRef)
+    : isVerse ? shownStyle(style, themeStyle, 'lowerthird') : shownStyle(refStyle, null, 'lowerthird', REF_BASE);
+  const changeVerse = (next) => setStyle((own) => changeStyle(own, themeStyle, next, previewTemplate));
+  const changeRef = (next) => setRefStyle((own) => changeStyle(own, null, next, previewTemplate, REF_BASE));
+  const reset = resetStyle(isVerse ? style : refStyle, previewTemplate);
 
   // Apply a scripture theme: verse style (minus the reference sub-style) → the
   // verse, style.refStyle → the reference line, and resolve its bgRef background.
@@ -118,7 +127,7 @@ export default function ScriptureEditor({ onClose: closeNow, onSave }) {
       doc.set((d) => ({
         ...d,
         style: { ...DEFAULT_STYLE, ...verse },
-        refStyle: refS ? { ...DEFAULT_STYLE, align: 'right', ...refS } : d.refStyle,
+        refStyle: refS ? refChanges(refS, REF_BASE) : d.refStyle,
       }));
       if (theme.background_id && theme.background_path) {
         setBackground({ id: theme.background_id, path: theme.background_path, filename: theme.background_filename });
@@ -163,14 +172,9 @@ export default function ScriptureEditor({ onClose: closeNow, onSave }) {
   async function handleSave() {
     setSaving(true); setSaveError('');
     try {
-      const strip = (s) => { const { runs: _r, ...base } = s; return base; };
-      const styleToStore = styleIsDefault(style) ? null : strip(style);
-      // The reference's default is right-aligned; store null only when it still
-      // matches that baseline (so an explicit centre/left choice is preserved).
-      const refBaseline = JSON.stringify({ ...DEFAULT_STYLE, align: 'right' });
-      const refToStore = JSON.stringify({ ...DEFAULT_STYLE, ...strip(refStyle) }) === refBaseline ? null : strip(refStyle);
-      await window.cue.settings.set('scripture_style_json', styleToStore);
-      await window.cue.settings.set('scripture_ref_style_json', refToStore);
+      const kept = (own) => (storedStyle(own) ? own : null);
+      await window.cue.settings.set('scripture_style_json', kept(style));
+      await window.cue.settings.set('scripture_ref_style_json', kept(refStyle));
       await window.cue.settings.setGlobalBackground('scripture', background?.id ?? null);
       onSave?.();
       closeNow();
@@ -238,8 +242,8 @@ export default function ScriptureEditor({ onClose: closeNow, onSave }) {
             <section className="flex flex-col gap-sm">
               <h3 className="text-[13px] font-semibold text-on-surface">What you're styling</h3>
               {[
-                { id: 'verse', label: 'Verse text', body: sample.text, st: style, clamp: true },
-                { id: 'reference', label: 'Reference', body: refLine, st: refStyle },
+                { id: 'verse', label: 'Verse text', body: sample.text, st: shown, clamp: true },
+                { id: 'reference', label: 'Reference', body: refLine, st: shownRef },
               ].map(({ id, label, body, st, clamp }) => (
                 <button key={id}
                   onMouseDown={(e) => { e.preventDefault(); setTarget(id); }}
@@ -305,7 +309,8 @@ export default function ScriptureEditor({ onClose: closeNow, onSave }) {
           <div className="flex-1 min-w-0 flex flex-col">
             <FormattingToolbar
               style={activeStyle}
-              onChange={setActiveStyle}
+              onChange={isVerse ? changeVerse : changeRef}
+              onReset={reset && (() => (isVerse ? setStyle : setRefStyle)(reset))}
               fonts={fonts}
               hasSelection={() => false}
               execCmd={() => {}}
@@ -332,11 +337,11 @@ export default function ScriptureEditor({ onClose: closeNow, onSave }) {
                 {/* Height-bound 16:9 box: fits the available section regardless of toolbar height */}
                 <div className="h-full max-w-full relative" style={{ aspectRatio: '16 / 9' }}>
                   {previewTemplate === 'lowerthird' ? (
-                    <LowerThirdPreview text={sample.text} runs={[]} style={style} copyright={refLine} copyrightAlign="right" copyrightStyle={refStyle} />
+                    <LowerThirdPreview text={sample.text} runs={[]} style={shown} copyright={refLine} copyrightAlign="right" copyrightStyle={shownRef} />
                   ) : (
-                    <SlidePreview text={sample.text} runs={[]} style={style} backgroundPath={background?.path ?? null} copyright={refLine} copyrightAlign="right" copyrightStyle={refStyle}
-                      onTextBoxChange={(box) => setStyle((s) => ({ ...s, textBox: box }))}
-                      onRefPosChange={(pos) => setRefStyle((s) => ({ ...s, pos }))} />
+                    <SlidePreview text={sample.text} runs={[]} style={shown} backgroundPath={background?.path ?? theme?.bgPath ?? null} copyright={refLine} copyrightAlign="right" copyrightStyle={shownRef}
+                      onTextBoxChange={(box) => changeVerse({ ...shown, textBox: box })}
+                      onRefPosChange={(pos) => changeRef({ ...shownRef, pos })} />
                   )}
                   {bgLoading && (
                     <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-xs bg-background/55 pointer-events-none">
@@ -354,8 +359,8 @@ export default function ScriptureEditor({ onClose: closeNow, onSave }) {
         {/* Footer */}
         <div className="flex items-center justify-between gap-md px-lg py-sm border-t border-outline-variant/30 bg-surface-container-high flex-shrink-0">
           <span className="flex items-center gap-xs text-body-md text-on-surface-variant min-w-0 truncate">
-            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${styleIsDefault(style) ? 'bg-on-surface-variant/50' : 'bg-tertiary'}`} />
-            {styleIsDefault(style) ? 'Using the theme defaults' : 'Custom style'}
+            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${storedStyle(style) ? 'bg-tertiary' : 'bg-on-surface-variant/50'}`} />
+            {storedStyle(style) ? 'Custom style' : 'Using the theme defaults'}
           </span>
           <div className="flex items-center gap-sm shrink-0">
             {saveError && <span className="text-body-md text-error">{saveError}</span>}

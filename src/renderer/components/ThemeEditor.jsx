@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { PopupWindow, Icon, Fold } from '../ui/kit';
-import { FormattingToolbar, SlidePreview, LowerThirdPreview, DEFAULT_STYLE } from './SongEditor';
+import { FormattingToolbar, SlidePreview, DEFAULT_STYLE } from './SongEditor';
+import { LowerThirdPreview } from './LowerThirdBand';
 import { TextPosition, BackgroundLook, GlassPanel, LowerThirdThemeEditor, SAMPLE_TEXT } from './ThemeControls';
 import { isMotion } from './Picture';
 import { useToast } from './Toast';
@@ -92,14 +93,14 @@ export default function ThemeEditor({ theme, onClose, onSaved, onChanged }) {
         </aside>
         <div className="flex-1 min-w-0 min-h-0 p-lg flex flex-col gap-md overflow-y-auto">
           <div className="w-full" style={{ maxWidth: 'calc((100vh - 490px) * 1.7778)', margin: '0 auto' }}>
-            {tab === 'lowerthird' ? <LowerThirdPreview text={SAMPLE_TEXT} runs={[]} style={style} />
+            {tab === 'lowerthird' ? <LowerThirdPreview text={SAMPLE_TEXT} runs={[]} style={style} maxLines={style.maxLines} />
               : <SlidePreview text={SAMPLE_TEXT} runs={[]} {...slide} onTextBoxChange={(box) => setStyle((s) => ({ ...s, textBox: box }))} />}
             {contrast && !contrast.approx && !contrast.aa && <p className="pt-sm text-[13px] text-error" role="status">These words may be hard to read. Try a stronger shade or another text colour.</p>}
           </div>
           <div className="grid grid-cols-3 gap-md w-full mx-auto" style={{ maxWidth: 'calc((100vh - 490px) * 1.7778 + 120px)' }}>
             <div><SlidePreview still text={'For God so loved the world,\nthat he gave his only Son.'} runs={[]} {...slide} copyright="John 3:16" copyrightAlign="right" /><p className="pt-xs text-[13px] text-on-surface-variant">Scripture</p></div>
             <div><SlidePreview still text={'I once was lost, but now am found\nWas blind, but now I see\nTwas grace that taught my heart to fear\nAnd grace my fears relieved'} runs={[]} {...slide} /><p className="pt-xs text-[13px] text-on-surface-variant">Four lines</p></div>
-            <div>{tab === 'lowerthird' ? <SlidePreview still text={SAMPLE_TEXT} runs={[]} {...slide} /> : <LowerThirdPreview text={SAMPLE_TEXT} runs={[]} style={style} />}<p className="pt-xs text-[13px] text-on-surface-variant">{tab === 'lowerthird' ? 'Full screen' : 'Lower third'}</p></div>
+            <div>{tab === 'lowerthird' ? <SlidePreview still text={SAMPLE_TEXT} runs={[]} {...slide} /> : <LowerThirdPreview text={SAMPLE_TEXT} runs={[]} style={style} maxLines={style.maxLines} />}<p className="pt-xs text-[13px] text-on-surface-variant">{tab === 'lowerthird' ? 'Full screen' : 'Lower third'}</p></div>
           </div>
         </div>
       </div>

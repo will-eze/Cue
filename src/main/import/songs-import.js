@@ -76,7 +76,9 @@ function deriveStyleJson(content, srcText, srcStyles) {
   if (run) runs.push(run);
   runs.forEach((r) => delete r._key);
   if (!Object.keys(base).length && !runs.length) return null;
-  return JSON.stringify(runs.length ? { ...base, runs } : base);
+  // Changes on both screens, not a whole look: the rest is the theme's (renderer/utils/themeStyle.js).
+  const style = Object.keys(base).length ? { follow: true, ...base, lt: base } : {};
+  return JSON.stringify(runs.length ? { ...style, runs } : style);
 }
 
 // Read an EasyWorship song library. The picked file is either Songs.db or

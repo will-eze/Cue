@@ -6,7 +6,8 @@ import { combo } from '../utils/shortcuts';
 
 const MOD_GO = combo('mod', 'G');
 const MOD_CLEAR = combo('mod', '.');
-import { renderWithRuns, renderTextContent, copyrightCss, buildDecorationCss, buildBoxFillCss, resolveLtStyle, accentRuleStyle, BgVideo } from '../components/SongEditor';
+import { renderWithRuns, renderTextContent, copyrightCss, buildDecorationCss, buildBoxFillCss, BgVideo } from '../components/SongEditor';
+import LowerThirdBand from '../components/LowerThirdBand';
 import StageFrame from '../components/StageFrame';
 import FittedText, { TEXT_FITS, AUTO_MAX, MAX } from '../components/FittedText';
 import AnchoredMenu from '../components/AnchoredMenu';
@@ -150,18 +151,6 @@ function OverlayTicker({ tk }) {
       </div>
     </div>
   );
-}
-
-function buildBarBg(ltBar) {
-  if (!ltBar) return 'transparent';
-  if (ltBar.css) return ltBar.css;
-  const c  = ltBar.color   ?? '#000000';
-  const op = ltBar.opacity ?? 0.8;
-  const r  = parseInt(c.slice(1, 3), 16) || 0;
-  const g  = parseInt(c.slice(3, 5), 16) || 0;
-  const b  = parseInt(c.slice(5, 7), 16) || 0;
-  if (ltBar.solid) return `rgba(${r},${g},${b},${op})`;
-  return `linear-gradient(to top, rgba(${r},${g},${b},${op}) 0%, rgba(${r},${g},${b},${(op * 0.7).toFixed(2)}) 70%, transparent 100%)`;
 }
 
 const NATIVE_W = 1920;
@@ -501,10 +490,9 @@ function MonitorFrame({ item, slideIdx, getSlides, buildPayload, emptyLabel, isL
 
   const slides = getSlides(item ?? null);
   const slide  = item ? slides[slideIdx] : null;
-  // A baked base style wins; otherwise inherit the effective theme (keeping inline
-  // runs), so the monitor matches audience output. Mirrors OperatorView.buildPayload.
+  // The slide's changes over the effective theme, as in OperatorView.buildPayload.
   const sectionStyle = safeParse(slide?.style_json, null);
-  const style  = themeStyle ? mergeSlideStyle(sectionStyle, themeStyle) : sectionStyle;
+  const style  = mergeSlideStyle(sectionStyle, themeStyle);
   const isLT   = channelTemplate === 'lowerthird';
   const isStage = channelTemplate === 'stage';
   const isPresentation = item?.item_type === 'presentation';
@@ -518,7 +506,7 @@ function MonitorFrame({ item, slideIdx, getSlides, buildPayload, emptyLabel, isL
     const r = resolveLtPages(slide, item?.presentation, ltPageDefaults);
     const count = Math.max(1, r.pages.length);
     const page = Math.min(Math.max(0, ltPage | 0), count - 1);
-    return { mode: r.mode, title: r.title, lines: r.pages[page]?.lines || [], count, page };
+    return { title: r.title, lines: r.pages[page]?.lines || [], count, page };
   })();
 
   // Attribution line — scripture slides carry "Book c:v (VERSION)", songs use the
@@ -533,38 +521,26 @@ function MonitorFrame({ item, slideIdx, getSlides, buildPayload, emptyLabel, isL
   // lower-third channel (hideProgram) likewise never shows the song lyric band.
   const hideText = (isLive && displayMode === 'cleared') || hideProgram;
 
-  // The lower third resolves its own style (fullscreen look + `lt` overrides) so the
-  // monitor matches output/lowerthird.js exactly; fullscreen is unchanged.
-  const s = isLT ? resolveLtStyle(style) : style;
-  const ltAccentCss = isLT ? accentRuleStyle(s?.accent, s?.align) : null;
-
   // Match the output templates' default shadow exactly
-  const shadow    = s?.textShadow;
+  const shadow    = style?.textShadow;
   const shadowCss = shadow
     ? (shadow.enabled ? `${shadow.x ?? 0}px ${shadow.y ?? 2}px ${shadow.blur ?? 16}px ${shadow.color ?? '#000'}` : 'none')
-    : (isLT ? '0 2px 8px rgba(0,0,0,0.6)' : '0 2px 16px rgba(0,0,0,0.8), 0 0 40px rgba(0,0,0,0.6)');
-  const stroke = s?.textStroke;
+    : '0 2px 16px rgba(0,0,0,0.8), 0 0 40px rgba(0,0,0,0.6)';
+  const stroke = style?.textStroke;
 
   // Text styles at native 1920×1080 resolution — no scaling needed, CSS transform handles it.
-  // Lower-third lyric size mirrors output/lowerthird.js exactly: base = authored size or
-  // the FULLSCREEN default (72px), then × the global L3 font scale. Fullscreen is unscaled.
-  const ltScale = isLT ? (Number(ltFontScale) > 0 ? Number(ltFontScale) : 1) : 1;
-  // Lower-third max-lines shrink (approx by authored line count; mirrors output auto-fit).
-  const ltMax = isLT ? (Number(style?.lt?.maxLines) || 0) : 0;
-  const ltLineCount = (presLt ? presLt.lines.length + (presLt.title ? 1 : 0) : ((slide?.content || '').split('\n').filter((l) => l.trim()).length)) || 1;
-  const ltShrink = (ltMax > 0 && !slide?.splitVerses && ltLineCount > ltMax) ? (ltMax / ltLineCount) : 1;
-  const baseFontPx = (isLT ? (Number(s?.fontSize) || 72) * ltScale : (s?.fontSize ?? 72)) * ltShrink;
+  const baseFontPx = style?.fontSize ?? 72;
   const textStyle = {
-    fontFamily:       s?.fontFamily || 'Inter',
+    fontFamily:       style?.fontFamily || 'Inter',
     fontSize:         baseFontPx + 'px',
-    textAlign:        s?.align || 'center',
-    fontWeight:       s?.bold ? 700 : 400,
-    fontStyle:        s?.italic ? 'italic' : 'normal',
-    textDecoration:   buildDecorationCss(s),
-    textTransform:    s?.uppercase ? 'uppercase' : 'none',
-    color:            s?.color || '#ffffff',
-    lineHeight:       s?.lineSpacing ? String(s.lineSpacing) : (isLT ? '1.2' : '1.25'),
-    letterSpacing:    s?.letterSpacing ? `${s.letterSpacing}em` : undefined,
+    textAlign:        style?.align || 'center',
+    fontWeight:       style?.bold ? 700 : 400,
+    fontStyle:        style?.italic ? 'italic' : 'normal',
+    textDecoration:   buildDecorationCss(style),
+    textTransform:    style?.uppercase ? 'uppercase' : 'none',
+    color:            style?.color || '#ffffff',
+    lineHeight:       style?.lineSpacing ? String(style.lineSpacing) : '1.25',
+    letterSpacing:    style?.letterSpacing ? `${style.letterSpacing}em` : undefined,
     textShadow:       shadowCss,
     WebkitTextStroke: (stroke?.enabled) ? `${stroke.width ?? 2}px ${stroke.color ?? '#000'}` : undefined,
     whiteSpace:       'pre-wrap',
@@ -636,32 +612,7 @@ function MonitorFrame({ item, slideIdx, getSlides, buildPayload, emptyLabel, isL
                     <span style={{ fontSize: 32, color: 'rgba(255,255,255,0.45)' }}>No lower-third text for this slide</span>
                   </div>
                 ) : isLT ? (
-                  // Lower third: bottom-anchored, matches lowerthird.html exactly
-                  <div style={{
-                    position: 'absolute', bottom: 0, left: 0, right: 0,
-                    padding: '24px 60px 32px',
-                    background: buildBarBg(s?.ltBar),
-                    minHeight: 160,
-                    display: 'flex', flexDirection: 'column', justifyContent: 'flex-end',
-                  }}>
-                    {slide.splitVerses ? (
-                      <SplitVerses verses={slide.splitVerses} baseStyle={textStyle} maxFontPx={baseFontPx} maxHeightPx={Math.round(NATIVE_H * 0.6)} runs={s?.runs} scale={ltScale} attrColor={copyrightStyle?.color} />
-                    ) : presLt ? (
-                      // Title (if any) as a bolder first line, like lowerthird.js.
-                      <div style={{ ...textStyle, whiteSpace: 'nowrap' }}>
-                        {presLt.title ? <div style={{ fontWeight: 700 }}>{presLt.title}</div> : null}
-                        {presLt.lines.map((l, i) => <div key={i}>{l}</div>)}
-                      </div>
-                    ) : (
-                      <p style={textStyle} dangerouslySetInnerHTML={{ __html: renderWithRuns(slide.content, s?.runs, ltScale) }} />
-                    )}
-                    {ltAccentCss && !slide.splitVerses && <div style={ltAccentCss} />}
-                    {copyrightText && !slide.splitVerses && (
-                      <div style={{ fontSize: 18, color: window.CueTextFit.smallPrint(s?.color).color, marginTop: 4, ...copyrightCss(copyrightStyle, copyrightRight ? 'right' : 'left', false), paddingLeft: undefined, paddingRight: undefined }}>
-                        {copyrightText}
-                      </div>
-                    )}
-                  </div>
+                  <LowerThirdBand payload={{ ...buildPayload(item, slideIdx, ltPage), ltFontScale }} />
                 ) : (() => {
                   const tb = style?.textBox || { x: 5, y: 5, w: 90, h: 90 };
                   return (

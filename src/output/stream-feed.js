@@ -47,144 +47,22 @@
   // ── Lower-third lyric band ────────────────────────────────────────────────────
   // Over the camera feed, Cue lyrics show as a LOWER THIRD (broadcast look), not the
   // fullscreen #content layout — the fullscreen layout is reserved for Program / PiP.
-  // Mirrors lowerthird.html/css/js (ported here since the stream window loads the
-  // fullscreen template). Sits above the program stage, below the graphics overlay.
-  const ltStyle = document.createElement('style');
-  ltStyle.textContent = `
-    #cue-stream-lt { position: fixed; bottom: 0; left: 0; right: 0; padding: 24px 60px 32px;
-      min-height: 160px; display: none; flex-direction: column; justify-content: flex-end;
-      z-index: 6; pointer-events: none; background: transparent; }
-    #cue-stream-lt.active { display: flex; }
-    #cue-stream-lt-text { width: 100%; color: #fff; font-size: 48px; font-weight: 400; line-height: 1.2;
-      text-align: center; text-shadow: 0 2px 8px rgba(0,0,0,0.6); white-space: pre-wrap; word-break: break-word; }
-    #cue-stream-lt-copy { color: rgba(255,255,255,0.7); font-size: 18px; margin-top: 4px; }
-    #cue-stream-lt-copy:empty { display: none; }
-  `;
-  document.head.appendChild(ltStyle);
+  // Drawn by lt-core.js, like the lower-third output. Sits above the program stage, below the graphics overlay.
+  const ltFrame = document.createElement('div');
+  ltFrame.id = 'cue-stream-lt';
+  ltFrame.style.cssText = 'z-index:6;pointer-events:none';
   const ltBand = document.createElement('div');
-  ltBand.id = 'cue-stream-lt';
-  ltBand.innerHTML = '<div id="cue-stream-lt-text"></div><div id="cue-stream-lt-copy"></div>';
-  document.body.appendChild(ltBand);
-  const ltText = ltBand.querySelector('#cue-stream-lt-text');
-  const ltCopy = ltBand.querySelector('#cue-stream-lt-copy');
-
-  // Self-contained lower-third renderer (ported from lowerthird.js so run/scale/bar
-  // styling matches the dedicated lower-third output exactly).
-  const ltEsc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  function ltRenderRuns(text, runs, scale = 1) {
-    if (!text) return '';
-    text = String(text);
-    runs = Array.isArray(runs) ? runs.filter((r) => r && typeof r === 'object' && Number.isFinite(Number(r.start)) && Number.isFinite(Number(r.end))) : [];
-    if (runs.length === 0) return ltEsc(text).replace(/\n/g, '<br>');
-    const sorted = [...runs].sort((a, b) => a.start - b.start);
-    let html = '', pos = 0;
-    for (const run of sorted) {
-      const s = Math.min(Math.max(0, run.start), text.length);
-      const e = Math.min(Math.max(s, run.end), text.length);
-      if (pos < s) html += ltEsc(text.slice(pos, s)).replace(/\n/g, '<br>');
-      const st = [];
-      if (run.bold) st.push('font-weight:700');
-      if (run.italic) st.push('font-style:italic');
-      const deco = [run.underline && 'underline', run.strikethrough && 'line-through'].filter(Boolean).join(' ');
-      if (deco) st.push('text-decoration:' + deco);
-      if (run.color) st.push('color:' + run.color);
-      if (run.fontFamily) st.push("font-family:" + String(run.fontFamily).replace(/"/g, "'"));
-      if (run.fontSize) st.push('font-size:' + (Number(run.fontSize) * scale) + 'px');
-      const inner = ltEsc(text.slice(s, e)).replace(/\n/g, '<br>');
-      html += st.length ? '<span style="' + st.join(';') + '">' + inner + '</span>' : inner;
-      pos = e;
-    }
-    if (pos < text.length) html += ltEsc(text.slice(pos)).replace(/\n/g, '<br>');
-    return html;
-  }
-  const ltBuildShadow = (sh) => !sh ? '' : (!sh.enabled ? 'none' : `${sh.x ?? 0}px ${sh.y ?? 2}px ${sh.blur ?? 16}px ${sh.color ?? '#000'}`);
-  function ltBuildBarBg(bar) {
-    if (!bar) return 'transparent';
-    if (bar.css) return bar.css;
-    const c = bar.color ?? '#000000', op = bar.opacity ?? 0.8;
-    const r = parseInt(c.slice(1, 3), 16) || 0, g = parseInt(c.slice(3, 5), 16) || 0, b = parseInt(c.slice(5, 7), 16) || 0;
-    if (bar.solid) return `rgba(${r},${g},${b},${op})`;
-    return `linear-gradient(to top, rgba(${r},${g},${b},${op}) 0%, rgba(${r},${g},${b},${(op * 0.7).toFixed(2)}) 70%, transparent 100%)`;
-  }
-  function ltApplyStyle(el, s, scale = 1) {
-    s = s || {};
-    el.style.width = '100%';
-    el.style.fontFamily = s.fontFamily || '';
-    el.style.textAlign = s.align || 'center';
-    el.style.fontWeight = s.bold ? '700' : '400';
-    el.style.fontStyle = s.italic ? 'italic' : 'normal';
-    el.style.textDecoration = [s.underline && 'underline', s.strikethrough && 'line-through'].filter(Boolean).join(' ') || 'none';
-    el.style.fontSize = (Number(s.fontSize) || 72) * scale + 'px';
-    el.style.color = s.color || '';
-    el.style.lineHeight = s.lineSpacing ? String(s.lineSpacing) : '';
-    el.style.letterSpacing = s.letterSpacing ? s.letterSpacing + 'em' : '';
-    el.style.textTransform = s.uppercase ? 'uppercase' : 'none';
-    el.style.textShadow = ltBuildShadow(s.textShadow) || '';
-    el.style.webkitTextStroke = (s.textStroke && s.textStroke.enabled) ? `${s.textStroke.width ?? 2}px ${s.textStroke.color ?? '#000'}` : '';
-    ltBand.style.background = ltBuildBarBg(s.ltBar);
-  }
-  function ltApplyCopyright(el, cs, defAlign) {
-    el.style.textAlign = (cs && cs.align) || defAlign || '';
-    el.style.fontFamily = cs?.fontFamily || '';
-    el.style.fontSize = cs?.fontSize ? cs.fontSize + 'px' : '';
-    el.style.color = cs?.color || '';
-    el.style.fontWeight = cs?.bold ? '700' : '';
-    el.style.fontStyle = cs?.italic ? 'italic' : '';
-  }
+  ltFrame.appendChild(ltBand);
+  document.body.appendChild(ltFrame);
+  const lt = CueLowerThird.mount(ltBand);
 
   let ltVisible = false;     // feed mode + lyrics-over-feed on
   let lastSlide = null;
-  function clearLT() { ltBand.classList.remove('active'); ltText.innerHTML = ''; ltCopy.textContent = ''; ltBand.style.background = 'transparent'; }
   function renderLT(p) {
-    if (!ltVisible || !p) { clearLT(); return; }
-    const { type, copyright: copy, styleJson } = p;
-    // clear / logo / media carry no lyric band (matches lowerthird.js).
-    if (type === 'clear' || type === 'logo' || p.media) { clearLT(); return; }
-    // Presentation slide: its derived text (`ltText`, optional bold `ltTitle` first line —
-    // shared/presentation-lt-text.js) goes through the same band; hidden / empty → blank.
-    const isPres = !!p.elements;
-    let text = typeof p.text === 'string' ? p.text : '';
-    let presTitle = '';
-    let presLines = [];
-    if (isPres) {
-      // `ltLines` = the current lower-third page, one string per line; `ltText` (title first) is
-      // the older shape, split here so both render identically.
-      if (p.ltMode !== 'hide') {
-        presTitle = typeof p.ltTitle === 'string' ? p.ltTitle.trim() : '';
-        if (Array.isArray(p.ltLines)) presLines = p.ltLines.map((l) => String(l == null ? '' : l).trim()).filter(Boolean);
-        else {
-          presLines = (typeof p.ltText === 'string' ? p.ltText : '').split('\n').map((l) => l.trim()).filter(Boolean);
-          if (presTitle && presLines[0] === presTitle) presLines = presLines.slice(1);
-        }
-      }
-      if (!presLines.length && !presTitle) { clearLT(); return; }
-    }
-    const scale = (Number(p.ltFontScale) > 0) ? Number(p.ltFontScale) : 1;
-    const sj = styleJson && typeof styleJson === 'object' ? styleJson : null;
-    ltApplyStyle(ltText, sj, scale);
-    if (isPres) {
-      ltText.innerHTML = (presTitle ? '<div style="font-weight:700;white-space:nowrap">' + ltEsc(presTitle) + '</div>' : '')
-        + presLines.map((l) => '<div style="white-space:nowrap">' + ltEsc(l) + '</div>').join('');
-    } else {
-      ltText.innerHTML = ltRenderRuns(text, sj?.runs, scale);
-    }
-    ltCopy.textContent = isPres || typeof copy !== 'string' ? '' : copy;
-    ltApplyCopyright(ltCopy, p.copyrightStyle, p.copyrightAlign === 'right' ? 'right' : '');
-    ltBand.classList.add('active');
-    if (isPres) {
-      // Explicit page lines: shrink until no line is wider than the band and the block stays
-      // within ~45% of the 1080 design frame.
-      const cap = parseFloat(ltText.style.fontSize) || 48;
-      const ok = () => ltText.scrollWidth <= ltText.clientWidth + 1 && ltText.scrollHeight <= 486;
-      ltText.style.overflow = 'hidden';
-      if (!ok()) {
-        let lo = 20, hi = cap;
-        while (hi - lo > 1) { const mid = (lo + hi) >> 1; ltText.style.fontSize = mid + 'px'; if (ok()) lo = mid; else hi = mid; }
-        ltText.style.fontSize = lo + 'px';
-      }
-    }
+    try { if (ltVisible) lt.show(p, { animate: true }); else lt.clear(); }
+    catch (err) { console.error('[stream-feed] lyric band render failed', err); try { lt.clear(); } catch {} }
   }
-  window.cueOutput.onSlideUpdate?.((p) => { lastSlide = p; try { renderLT(p); } catch (err) { console.error('[stream-feed] lyric band render failed', err); try { clearLT(); } catch {} } });
+  window.cueOutput.onSlideUpdate?.((p) => { lastSlide = p; renderLT(p); });
 
   // ── Design space (resolution independence) ────────────────────────────────────
   // Cue content (the program #stage, the lower-third band, and the broadcast-graphics
@@ -208,7 +86,7 @@
   const dsStyle = document.createElement('style');
   dsStyle.textContent = '#slide-elements { transform: none !important; }';
   document.head.appendChild(dsStyle);
-  makeDesignBox(stage); makeDesignBox(ltBand); makeDesignBox(gfx);
+  makeDesignBox(stage); makeDesignBox(ltFrame); makeDesignBox(gfx);
   // Use CSS `zoom`, NOT `transform: scale`, for the base design scale. transform caches
   // the layer at its 1920×1080 raster size and GPU-upscales it, so a 4K stream would
   // just show blurry-upscaled 1080 content. `zoom` re-rasterizes natively at the target
@@ -216,7 +94,7 @@
   // to shrink the already-crisp stage into an inset, which doesn't degrade quality.)
   function applyDesignScale() {
     const s = window.innerWidth / DW; // 16:9 → uniform scale
-    if (ltBand) ltBand.style.zoom = s;
+    ltFrame.style.zoom = s;
     if (gfx) gfx.style.zoom = s;
     stage.style.zoom = s;
     applyLayout(null); // re-apply stage transform (full or PiP) at the new scale

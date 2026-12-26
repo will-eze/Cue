@@ -7,7 +7,8 @@ import { useScriptureCapture } from '../audio/useScriptureCapture';
 import { useScriptureAsr } from '../audio/useScriptureAsr';
 import { sectionLabelAt, expandSongSections } from '../utils/sectionLabels';
 import { normalizeLookStyle } from '../utils/presentationThemes';
-import { mergeSlideStyle, contentOnly } from '../utils/themeStyle';
+import { mergeSlideStyle, contentOnly, refLook } from '../utils/themeStyle';
+import { EditorTheme } from '../utils/editorTheme';
 import { hasOwnLook, stem } from '../utils/itemSettings';
 import { resolveLtPages, ltDefaults as normLtDefaults } from '../../shared/presentation-lt-text';
 import { useToast } from '../components/Toast';
@@ -350,9 +351,8 @@ export default function OperatorView({
   // The reference keeps its place and size, in the theme's font and colour.
   const followsTheme = (item) => !!(item?.theme_override_id || serviceData?.theme_id);
   function verseLook(item) {
-    if (!followsTheme(item)) return { style: scriptureStyle, ref: scriptureRefStyle };
-    const t = effectiveTheme(item)?.style, { color, ...ref } = scriptureRefStyle || {};
-    return { style: null, ref: { ...ref, fontFamily: t?.fontFamily, ...(t?.refStyle || {}) } };
+    const themed = followsTheme(item);
+    return { style: themed ? null : scriptureStyle, ref: refLook(scriptureRefStyle, themed, effectiveTheme(item)?.style) };
   }
 
   // What a rundown row says about an item that doesn't look like the rest: { name, path, css }, or null.
@@ -1106,10 +1106,10 @@ export default function OperatorView({
       // render the two stacked translations; null for everything else.
       scriptureVerses: slide.splitVerses || null,
       backgroundPath: resolveBackground(item),
-      // Songs AND scripture resolve their look through mergeSlideStyle: a baked base
-      // style wins, otherwise the effective theme (item → service → app default) is
-      // inherited LIVE with any inline runs kept on top. So a reset/never-themed song
-      // follows the theme; a song with a baked style keeps it until "Reset to theme".
+      // Songs AND scripture resolve their look through mergeSlideStyle: what the song or the
+      // saved verse look changed, for each screen, over the effective theme (item → service →
+      // app default), which is read LIVE. A complete look from an older Cue wins outright until
+      // "Reset to theme".
       styleJson: (item.item_type === 'song' || item.item_type === 'scripture')
         ? mergeSlideStyle(safeParse(slide.style_json, null), effectiveTheme(item)?.style || null)
         : safeParse(slide.style_json, null),
@@ -1465,7 +1465,7 @@ export default function OperatorView({
       copyrightAlign: 'right',
       copyrightStyle: look.ref,
       backgroundPath: inTheme ? resolveBackground(loose) : scriptureBgPath || at?.bgPath || null,
-      styleJson: look.style || at?.style || null,
+      styleJson: mergeSlideStyle(look.style, at?.style || null),
       // Two-translation compare view; output templates render stacked blocks when
       // present, else fall back to `text`/`copyright`. Live monitor mirrors via the item.
       scriptureVerses: splitVerses,
@@ -2220,6 +2220,7 @@ export default function OperatorView({
   const unfoldLibrary = (e) => { if (libFolded && !e.target.closest('[data-fold]')) foldLibrary(false); };
 
   return (
+    <EditorTheme.Provider value={{ song: effectiveTheme({ id: 'editor', item_type: 'song' }), scripture: appTheme('scripture') }}>
     <div ref={containerRef} className="flex flex-col h-full bg-background">
       {/* Notice when a DISARMED bare key is pressed — the bare G/Esc do nothing while
           disarmed (Hotkeys chip, or Settings → Shortcuts); use the GO / Clear buttons. */}
@@ -2421,5 +2422,6 @@ export default function OperatorView({
         />
       )}
     </div>
+    </EditorTheme.Provider>
   );
 }
