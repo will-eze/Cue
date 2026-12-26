@@ -478,7 +478,7 @@ export default function App() {
         /></ErrorBoundary>}
       </div>
 
-      {updateInfo && (
+      {updateInfo && displayMode === 'idle' && ( // never over a service: Space and Esc wait while it is open
         <UpdateAvailableModal info={updateInfo} onClose={() => setUpdateInfo(null)} />
       )}
     </div>
