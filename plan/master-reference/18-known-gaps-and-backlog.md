@@ -10,7 +10,7 @@
 | ~~Song background picker in Song Editor~~ | ~~Medium~~ | Implemented. Media picker in `SlidePreview` calls `songs:setBackground`. |
 | ~~Song import~~ | ~~Medium~~ | Implemented — EasyWorship, OpenLyrics, OpenSong, ProPresenter 5/6, SongSelect, ChordPro, OnSong, text, Word, RTF, PowerPoint, sheet music + bundled GHS hymnal. See §16. |
 | ~~Network control API~~ | ~~Medium~~ | Implemented — localhost/LAN HTTP + SSE server, token-gated. Phone control page + Companion HTTP verbs. See §7 `window.cue.remote`, `src/main/remote/`. |
-| Disk space warning | Low | Warn when < 2GB free on import. Not implemented. |
+| Disk space warning | Low | Warn when < 2GB free on import. Not implemented. Cue survives a full disk (`main/disk.js`), but only says so where a save or an import fails. |
 | ~~Media unused-asset cleanup~~ | ~~Low~~ | Implemented — `MediaCleanup.jsx` (Settings → Media) scans via `media.findUnused` (songs/service_items/channels/themes/settings) and bulk-deletes. |
 | ~~Auto-advance / timed loops~~ | ~~Medium~~ | Implemented — `service_items.advance_seconds/advance_loop/advance_wrap`, renderer-side scheduler in `OperatorView.handleAutoAdvance`. See §12. |
 | ~~Presentations (native slides) + PowerPoint import~~ | ~~High~~ | Implemented — multi-element slide editor + LibreOffice/pdfjs PPTX→image import. See §21. |

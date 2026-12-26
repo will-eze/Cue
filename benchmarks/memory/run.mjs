@@ -22,7 +22,7 @@ const RESULTS = path.join(HERE, 'results');
 const app = path.join(WORK, MAC ? 'Cue Bench.app' : 'app');
 const res = path.join(app, MAC ? 'Contents/Resources' : 'resources');
 const exe = path.join(app, MAC ? 'Contents/MacOS/cue' : 'cue.exe');
-const lib = path.join(WORK, 'library');
+const lib = process.env.CUE_LIBRARY || path.join(WORK, 'library'); // bad-sunday-check.mjs keeps its copy on a small disk of its own
 const media = path.join(WORK, 'media');
 const CDP = Number(process.env.CUE_PORT) || 9391, STATS = CDP + 1; // a CUE_PORT and CUE_BENCH each: checks can run side by side
 
@@ -32,7 +32,7 @@ const flag = (n, d) => { const i = argv.indexOf(`--${n}`); return i < 0 ? d : ar
 const label = flag('label', 'before'), dsf = String(flag('dsf', '1'));
 
 // ── DevTools connection ──────────────────────────────────────────────────────
-class Page {
+export class Page {
   static async open(url) {
     const p = new Page(); p.ws = new WebSocket(url); p.id = 0; p.wait = new Map(); p.on = {};
     await new Promise((ok, no) => { p.ws.onopen = ok; p.ws.onerror = no; });
@@ -47,7 +47,7 @@ class Page {
   }
   close() { this.ws.close(); }
 }
-const targets = async () => (await (await fetch(`http://127.0.0.1:${CDP}/json`)).json()).filter((t) => t.type === 'page');
+export const targets = async () => (await (await fetch(`http://127.0.0.1:${CDP}/json`)).json()).filter((t) => t.type === 'page');
 const stats = async (gc) => (await fetch(`http://127.0.0.1:${STATS}/stats${gc ? '?gc=1' : ''}`)).json();
 
 // ── Start and stop ───────────────────────────────────────────────────────────
@@ -73,7 +73,7 @@ export async function start({ fresh = true } = {}) {
     if (child.exitCode != null) throw new Error(`Cue stopped at launch, see ${WORK}/app.log`);
     try { const t = (await targets()).find((x) => /main_window\/index\.html/.test(x.url)); if (t) op = await Page.open(t.webSocketDebuggerUrl); } catch {}
   }
-  if (!op) { child.kill(); throw new Error('operator window never appeared'); }
+  if (!op) { child.kill('SIGKILL'); throw new Error('operator window never appeared'); }
   for (let i = 0; i < 60; i++) { await wait(250); if (await op.eval('!!window.cue && document.querySelectorAll("button").length > 10')) break; }
   await op.eval(`[...document.querySelectorAll('button')].find((b) => /Skip, I/.test(b.textContent))?.click()`);
   const cue = {

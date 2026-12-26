@@ -17,7 +17,8 @@ After a new build, delete the app copy in `$CUE_BENCH`, set `CUE_APP` to the new
 - **Real:** Cue's own code, its windows, video decoding, NDI, the stream encoder. The library is a copy.
 - **Pretend:** the screens. They are 1920x1080 windows far off the desktop, at normal (1x) sharpness, so a run
   never covers the screen or takes focus. `--dsf 2` runs everything at Retina sharpness instead.
-- Sound is muted, and Cue is told it has no camera permission. A stream run has no camera in it.
+- A real new version of Cue doesn't open its window over a check.
+- Sound goes nowhere (`disable-audio-output`): nothing is heard and the speaker isn't held, but the sound inside Cue is real and `bad-sunday-check.mjs` measures it. Cue is told it has no camera permission. A stream run has no camera in it.
 
 ## Reading the numbers
 
@@ -33,7 +34,9 @@ After a new build, delete the app copy in `$CUE_BENCH`, set `CUE_APP` to the new
 
 `build.sh` builds the app and sets up a check copy in `$CUE_BENCH`. Then `node <name>-check.mjs`: stage, text, theme-flash, themes, motion,
 slides, copy, remote. Each opens Cue hidden, does the thing, and says pass or fail. `sweep-check.mjs` runs a whole service: songs, scripture,
-slides, media, graphics, scenes, stage, phone remote, then quits and reopens. `--online` adds the parts that need the internet. `motion-size-check.mjs` checks that motion backgrounds stay full HD on two screens. `theme-make-check.mjs` makes a theme from a background, moves its words and compares the three theme lists. `rundown-theme-check.mjs` follows the rundown's one Theme button: text, background, saving, one item, verses, Undo. `theme-open-check.mjs --dsf 2` times that window on a first run, before and after the pictures of motion backgrounds are made. `lag-check.mjs --dsf 2` times common clicks from cold on a sharp screen and what each leaves in memory. `finder-check.mjs` finds a song online and saves it. `paste-check.mjs` pastes a set list with songs the library lacks. `go-check.mjs` times GO to
+slides, media, graphics, scenes, stage, phone remote, then quits and reopens. `--online` adds the parts that need the internet. `bad-sunday-check.mjs`
+has a service go wrong: a screen unplugged, a picture or video deleted while it is up, a full disk (a small pretend one), the internet gone
+during a song search and a stream, and a new version announced. Name `screens`, `files`, `disk` or `net` to run one, about a minute each. `--long` keeps the stream down for a minute and a half. `motion-size-check.mjs` checks that motion backgrounds stay full HD on two screens. `theme-make-check.mjs` makes a theme from a background, moves its words and compares the three theme lists. `rundown-theme-check.mjs` follows the rundown's one Theme button: text, background, saving, one item, verses, Undo. `theme-open-check.mjs --dsf 2` times that window on a first run, before and after the pictures of motion backgrounds are made. `lag-check.mjs --dsf 2` times common clicks from cold on a sharp screen and what each leaves in memory. `finder-check.mjs` finds a song online and saves it. `paste-check.mjs` pastes a set list with songs the library lacks. `go-check.mjs` times GO to
 a video's first frame. `ndi-check.mjs` checks the size and frame rate of NDI (`--4k` for a 4K one). Not covered:
 anything behind a file picker, YouTube, PowerPoint, microphone, camera, and how it looks on a real second screen.
 

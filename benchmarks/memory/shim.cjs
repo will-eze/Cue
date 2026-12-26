@@ -23,6 +23,8 @@ class BrowserWindow extends electron.BrowserWindow {
       fullscreen: false, alwaysOnTop: false, show: false, ...(screenOut ? { thickFrame: false } : {}), // no invisible border on Windows
       ...(osr ? {} : { x: screenOut ? o.x : OFF, y: screenOut ? o.y : 0, enableLargerThanScreen: true }),
     });
+    const wc = this.webContents, send = wc.send.bind(wc); // a real new version must not open its window over a check
+    wc.send = (what, ...a) => { if (what !== 'update:available' || a[0] === world.update) send(what, ...a); };
     role.set(this.webContents, osr ? 'offscreen' : screenOut ? 'screen' : 'operator');
     if (!osr) super.showInactive();
     if (screenOut) super.setBounds({ x: o.x, y: o.y, width: o.width, height: o.height }); // Windows trims it to leave room for a taskbar
@@ -30,7 +32,7 @@ class BrowserWindow extends electron.BrowserWindow {
   show() { super.showInactive(); }
   focus() {}
   maximize() {}
-  setFullScreen() {}
+  setFullScreen(on) { if (!on) setImmediate(() => { if (!this.isDestroyed()) this.emit('leave-full-screen'); }); } // Cue moves a window by leaving full screen and going back
   isFullScreen() { return role.get(this.webContents) === 'screen'; }
 }
 
@@ -38,9 +40,16 @@ const screens = [1, 2, 3].map((n) => {
   const b = { x: OFF + n * 2000, y: 0, width: 1920, height: 1080 };
   return { id: 9000 + n, label: `Bench ${n}`, bounds: b, workArea: b, size: { width: 1920, height: 1080 }, workAreaSize: { width: 1920, height: 1080 }, scaleFactor: 1, rotation: 0 };
 });
+// The pretend screens connected now, each where it is now: /set?world={"unplugged":[1],"at":{"2":1}} takes the first away and
+// slides the second into its place, as Windows does. Cue hears of it from Electron's own events.
+const connected = () => screens.filter((_s, i) => !world.unplugged?.includes(i + 1)).map((s) => {
+  const at = screens[(world.at?.[s.id - 9000] || s.id - 9000) - 1].bounds;
+  return { ...s, bounds: at, workArea: at };
+});
 const screen = new Proxy({}, {
   get(_t, k) {
-    if (k === 'getAllDisplays') return () => [electron.screen.getPrimaryDisplay(), ...screens];
+    if (k === 'getAllDisplays') return () => [electron.screen.getPrimaryDisplay(), ...connected()];
+    if (k === 'getDisplayMatching') return (b) => connected().find((d) => d.bounds.x === b.x) || electron.screen.getDisplayMatching(b);
     const v = electron.screen[k];
     return typeof v === 'function' ? v.bind(electron.screen) : v;
   },
@@ -71,7 +80,7 @@ globalThis.fetch = async (to, o = {}) => {
 const stand = (name, own) => new Proxy({}, { get(_t, k) { if (k in own) return own[k]; const v = electron[name][k]; return typeof v === 'function' ? v.bind(electron[name]) : v; } });
 const shell = stand('shell', { openExternal: async (u) => { world.opened.push(u); } });
 const clipboard = stand('clipboard', { readText: () => world.copied ?? electron.clipboard.readText() });
-const dialog = stand('dialog', { showOpenDialog: async (...a) => (world.files ? { canceled: false, filePaths: world.files } : electron.dialog.showOpenDialog(...a)) });
+const dialog = stand('dialog', { showErrorBox: (title, text) => console.error('[error box]', title, text), showOpenDialog: async (...a) => (world.files ? { canceled: false, filePaths: world.files } : electron.dialog.showOpenDialog(...a)) });
 const patched = new Proxy({}, {
   get: (_t, k) => ({ BrowserWindow, screen, systemPreferences, shell, clipboard, dialog })[k] ?? electron[k],
   has: (_t, k) => k in electron,
@@ -80,7 +89,7 @@ const load = Module._load;
 Module._load = function (id, ...rest) { return id === 'electron' ? patched : load.call(this, id, ...rest); };
 
 app.setActivationPolicy?.('accessory'); // no dock icon
-app.commandLine.appendSwitch('mute-audio');
+app.commandLine.appendSwitch('disable-audio-output'); // 'mute-audio' plays silence, which still holds the speaker
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 
@@ -90,7 +99,13 @@ http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   if (url.pathname === '/heap') { res.end(v8.writeHeapSnapshot(url.searchParams.get('to'))); return; }
   if (url.pathname === '/tell') { electron.webContents.getAllWebContents().find((w) => w.getURL().includes('index.html'))?.send(url.searchParams.get('what')); res.end(); return; } // as if main sent it
-  if (url.pathname === '/set') { Object.assign(world, JSON.parse(url.searchParams.get('world'))); res.end(); return; }
+  if (url.pathname === '/set') {
+    const said = JSON.parse(url.searchParams.get('world')), was = connected(); Object.assign(world, said); const now = connected();
+    if (said.update) electron.webContents.getAllWebContents().find((w) => w.getURL().includes('index.html'))?.send('update:available', said.update); // as if a new version came out
+    for (const d of was) if (!now.some((n) => n.id === d.id)) electron.screen.emit('display-removed', {}, d);
+    for (const d of now) { const w = was.find((x) => x.id === d.id); if (!w) electron.screen.emit('display-added', {}, d); else if (w.bounds !== d.bounds) electron.screen.emit('display-metrics-changed', {}, d, ['bounds']); }
+    res.end(); return;
+  }
   if (url.pathname === '/world') { res.end(JSON.stringify(world)); return; }
   if (url.searchParams.get('gc')) gc();
   const pages = electron.webContents.getAllWebContents().map((w) => ({

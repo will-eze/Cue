@@ -172,8 +172,8 @@ transport = { active, startAt, pausedAt, loop, muted }
 (`media-player.js`, stage video, `SyncedVideo`) derives its playhead from the shared machine clock —
 no clock-master election, no per-window time reporting — and converges via `playbackRate` nudging
 (hard-seek only on >0.5 s drift / scrub / pause). Looping uses the native `loop` attribute (single
-element) for clean gapless audio. **Program audio comes from one window only** (`isPrimaryAudioMonitor`
-→ `?mute=` query param); stage is always muted; `media.setMuted` layers a live program mute as
+element) for clean gapless audio. **Program audio comes from one window only** (`audibleMonitor`
+→ `?mute=` query param, then `audio:audible` when a screen is unplugged or comes back); stage is always muted; `media.setMuted` layers a live program mute as
 `el.muted = baseMuted || transport.muted`.
 
 **Broadcast-graphics overlay bus** — an independent layer (name/title bug, scrolling ticker, custom

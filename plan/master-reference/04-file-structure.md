@@ -213,7 +213,7 @@ src/
 │   │   └── rtmp.js           RTMP streaming via the bundled ffmpeg (no OAuth — stream key). spawn ffmpeg (video=rawvideo
 │   │                         bgra on pipe:0, audio=f32le on pipe:3); HW encoder probe (videotoolbox/nvenc/qsv) → libx264;
 │   │                         wallclock A/V; writeVideo (drops + counts under backpressure) / writeAudio (never dropped);
-│   │                         start/stop/getStatus (incl. droppedFrames/sentFrames); auto-reconnect. Driven by Stream Studio.
+│   │                         start/stop/getStatus (incl. droppedFrames/sentFrames); auto-reconnect (retry.js). Driven by Stream Studio.
 │   │
 │   └── output/
 │       ├── manager.js        Output window registry. go/clear/logo dispatch. No operator capture loop —
@@ -222,7 +222,7 @@ src/
 │       │                     (machine-clock based). go() stamps it; mediaControl/mediaSeek/mediaSetMuted/mediaSetLoop/mediaSetRate
 │       │                     mutate it (setRate rebases startAt so position is continuous);
 │       │                     broadcastTransport() pushes `media:transport` to every window + `output:media-transport`
-│       │                     to the renderer. isPrimaryAudioMonitor() picks the single program-audio window (?mute=).
+│       │                     to the renderer. audibleMonitor() picks the single program-audio window (?mute=, then `audio:audible` when it moves).
 │       │                     Stage timer/message state (stageTimerCmd, setStageMessage) → stage:timer / stage:message.
 │       │                     Scheduled stage messages: stageState.scheduled (in-memory, no DB) → scheduleStageMessage /
 │       │                     unscheduleStageMessage / getStageSchedule; broadcastStageSchedule → stage:schedule to stage
