@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { orNothing } from './disk.js';
 
 // A window that shows a photo holds it unpacked, 4 bytes a pixel, and Chromium keeps the copies for a while after
 // it's gone: a 24 MP camera photo was 92 MB each, about seven times over. No screen shows that much, so a photo
@@ -29,7 +30,9 @@ async function shrink(src, out, w, h) {
   // rotate() applies the camera's orientation. Colours are converted to sRGB, which is what the screen gets anyway.
   const img = sharp(src).rotate().resize(Math.ceil(iw * scale), Math.ceil(ih * scale)).toColorspace('srgb');
   const tmp = `${out}.${process.pid}.tmp`;
-  await (out.endsWith('.jpg') ? img.jpeg({ quality: 95, chromaSubsampling: '4:4:4' }) : img.webp({ lossless: true, effort: 0 })).toFile(tmp);
-  await fs.promises.rename(tmp, out);
+  await orNothing([tmp], async () => {
+    await (out.endsWith('.jpg') ? img.jpeg({ quality: 95, chromaSubsampling: '4:4:4' }) : img.webp({ lossless: true, effort: 0 })).toFile(tmp);
+    await fs.promises.rename(tmp, out);
+  });
   return out;
 }

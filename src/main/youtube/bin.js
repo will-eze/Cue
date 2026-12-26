@@ -15,6 +15,7 @@ import { execFileSync } from 'child_process';
 import path from 'path';
 import fs from 'fs';
 import * as settings from '../db/settings.js';
+import { downloadTo } from '../disk.js';
 
 function platformDir() {
   return `${process.platform}-${process.arch}`;
@@ -118,33 +119,6 @@ export const ffmpegPath = () => resolveBinary('ffmpeg');
 // Health check for Settings / callers — absolute path of each, or null if missing.
 export function detect() { return { ytDlp: ytDlpPath(), ffmpeg: ffmpegPath() }; }
 export function isReady() { return !!(ytDlpPath() && ffmpegPath()); }
-
-// Stream a URL to `dest` (atomic via .part rename), reporting 0–1 progress.
-async function downloadTo(url, dest, onProgress) {
-  const res = await fetch(url, { redirect: 'follow' });
-  if (!res.ok || !res.body) throw new Error(`download failed (HTTP ${res.status})`);
-  const total = Number(res.headers.get('content-length')) || 0;
-  fs.mkdirSync(path.dirname(dest), { recursive: true });
-  const tmp = `${dest}.part`;
-  const out = fs.createWriteStream(tmp);
-  let received = 0;
-  try {
-    const reader = res.body.getReader();
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      received += value.length;
-      if (!out.write(Buffer.from(value))) await new Promise((r) => out.once('drain', r));
-      if (onProgress) onProgress(total ? received / total : 0);
-    }
-    await new Promise((resolve, reject) => out.end((err) => (err ? reject(err) : resolve())));
-  } catch (err) {
-    try { out.destroy(); fs.rmSync(tmp, { force: true }); } catch {}
-    throw err;
-  }
-  if (process.platform !== 'win32') fs.chmodSync(tmp, 0o755);
-  fs.renameSync(tmp, dest);
-}
 
 // Ensure both binaries exist, downloading any that are missing into userData/bin.
 // Idempotent + single-flight: concurrent callers (e.g. a speculative paste-time

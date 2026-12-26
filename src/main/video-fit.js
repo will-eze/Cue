@@ -32,8 +32,7 @@ export function initVideoFit(options) {
 export function wantCopy(src, width, height) {
   if (!on || !(width && height && Math.max(W / width, H / height) <= 0.8)) return;
   if ([on.file(src, 'want'), on.file(src, 'skip'), copyOf(src)].some(exists)) return;
-  fs.mkdirSync(on.dir, { recursive: true });
-  fs.writeFileSync(on.file(src, 'want'), src);
+  try { fs.mkdirSync(on.dir, { recursive: true }); fs.writeFileSync(on.file(src, 'want'), src); } catch (e) { console.warn('[video-fit]', e.message); } // a full disk: the clip itself is fine
 }
 
 export function stopVideoFit() { job?.kill('SIGKILL'); }

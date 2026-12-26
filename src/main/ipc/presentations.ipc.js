@@ -26,15 +26,19 @@ export function registerPresentationsIpc() {
   // PNG buffer per slide; we persist each as a media asset and build a presentation
   // whose slides each hold a single full-bleed image element.
   ipcMain.handle('presentations:createFromImages', (_e, title, buffers) => {
-    const slides = (buffers || []).map((buf, i) => {
+    const made = [];
+    const slides = () => (buffers || []).map((buf, i) => {
       const asset = media.importBuffer(buf, `${title || 'slide'} ${i + 1}.png`, '.png');
+      made.push(asset.id);
       return {
         label: null, background_id: null,
         elements: [{ id: `img_${i}`, type: 'image', mediaId: asset.id, x: 0, y: 0, w: 100, h: 100, rotation: 0, opacity: 1, z: 0, fit: 'contain' }],
       };
     });
-    const id = presentations.create({ title: title || 'Imported Presentation', slides });
-    return { id, slideCount: slides.length };
+    try {
+      const id = presentations.create({ title: title || 'Imported Presentation', slides: slides() });
+      return { id, slideCount: made.length };
+    } catch (err) { media.deleteMany(made); throw err; } // no room for them all: don't leave some in the library
   });
 
   // ── Sermon → Slides ─────────────────────────────────────────────────────────

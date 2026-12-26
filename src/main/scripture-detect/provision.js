@@ -48,29 +48,4 @@ export function findOnPath(name) {
   } catch { return null; }
 }
 
-// Stream a URL to `dest` (atomic via .part rename), reporting 0–1 progress.
-export async function downloadTo(url, dest, onProgress) {
-  const res = await fetch(url, { redirect: 'follow' });
-  if (!res.ok || !res.body) throw new Error(`download failed (HTTP ${res.status})`);
-  const total = Number(res.headers.get('content-length')) || 0;
-  fs.mkdirSync(path.dirname(dest), { recursive: true });
-  const tmp = `${dest}.part`;
-  const out = fs.createWriteStream(tmp);
-  let received = 0;
-  try {
-    const reader = res.body.getReader();
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      received += value.length;
-      if (!out.write(Buffer.from(value))) await new Promise((r) => out.once('drain', r));
-      if (onProgress) onProgress(total ? received / total : 0);
-    }
-    await new Promise((resolve, reject) => out.end((err) => (err ? reject(err) : resolve())));
-  } catch (err) {
-    try { out.destroy(); fs.rmSync(tmp, { force: true }); } catch {}
-    throw err;
-  }
-  if (process.platform !== 'win32') { try { fs.chmodSync(tmp, 0o755); } catch {} }
-  fs.renameSync(tmp, dest);
-}
+export { downloadTo } from '../disk.js';

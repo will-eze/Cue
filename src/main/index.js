@@ -4,7 +4,8 @@ import fs from 'fs';
 import { Readable } from 'node:stream';
 import { spawn } from 'node:child_process';
 import v8 from 'node:v8';
-import { initDb } from './db/schema.js';
+import { initDb, closeDb } from './db/schema.js';
+import { writeWhole, isFull, keepSpare, giveSpare } from './disk.js';
 import { registerSongsIpc } from './ipc/songs.ipc.js';
 import { registerServicesIpc } from './ipc/services.ipc.js';
 import { registerMediaIpc } from './ipc/media.ipc.js';
@@ -477,9 +478,7 @@ async function boot() {
 
     if (buf && buf.length) {
       // Cache write is fire-and-forget so the first request isn't blocked on disk.
-      fs.promises.mkdir(getThumbnailDir(), { recursive: true })
-        .then(() => fs.promises.writeFile(cachePath, buf))
-        .catch(() => {});
+      writeWhole(cachePath, buf).catch(() => {});
       return new Response(buf, {
         headers: { 'Content-Type': 'image/jpeg', 'Content-Length': String(buf.length), ...cacheHeaders },
       });
@@ -494,9 +493,7 @@ async function boot() {
       if (ffmpegPath()) {
         const jpg = await ffmpegVideoThumb(srcPath);
         if (jpg && jpg.length) {
-          fs.promises.mkdir(getThumbnailDir(), { recursive: true })
-            .then(() => fs.promises.writeFile(cachePath, jpg))
-            .catch(() => {});
+          writeWhole(cachePath, jpg).catch(() => {});
           return new Response(jpg, {
             headers: { 'Content-Type': 'image/jpeg', 'Content-Length': String(jpg.length), ...cacheHeaders },
           });
@@ -560,21 +557,28 @@ async function boot() {
   // only local + known-trusted remote content, so granting requests is acceptable.
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(true));
 
-  initDb();
-  seedBundledBibles();
-  seedGhsHymnal();
-  seedBundledThemes();
-  try { outputManager.tidyTextFit(); } catch (e) { console.warn('[text size]', e.message); }
-  try { clearUnusedMixes(); } catch (e) { console.warn('[themes] mixes', e.message); }
-  ensureDefaultTheme(); // never a black first run — pick an offline Collection as the app default
-  setImmediate(() => preloadPresentationThemeBgs().catch(() => {}));
+  const openLibrary = () => {
+    initDb();
+    seedBundledBibles();
+    seedGhsHymnal();
+    seedBundledThemes();
+    try { outputManager.tidyTextFit(); } catch (e) { console.warn('[text size]', e.message); }
+    try { clearUnusedMixes(); } catch (e) { console.warn('[themes] mixes', e.message); }
+    ensureDefaultTheme(); // never a black first run — pick an offline Collection as the app default
+    setImmediate(() => preloadPresentationThemeBgs().catch(() => {}));
 
-  // Ephemeral YouTube downloads never survive a session. Wipe any leftover files
-  // from a previous run (e.g. a crash where will-quit never fired), and drop the
-  // single-use cues themselves so they don't reappear in the rundown and re-download.
-  if (gotInstanceLock) {
-    youtube.wipeCache();
-    purgeYoutubeItems();
+    // Ephemeral YouTube downloads never survive a session. Wipe any leftover files
+    // from a previous run (e.g. a crash where will-quit never fired), and drop the
+    // single-use cues themselves so they don't reappear in the rundown and re-download.
+    if (gotInstanceLock) {
+      youtube.wipeCache();
+      purgeYoutubeItems();
+    }
+  };
+  try { openLibrary(); } catch (err) {
+    if (!giveSpare(app.getPath('userData'))) throw err;
+    console.warn('[Cue] the disk is full: opened the library with the room kept back for this.', err.message);
+    closeDb(); openLibrary();
   }
 
   registerSongsIpc();
@@ -672,6 +676,8 @@ async function boot() {
     } catch { /* silent — this is a background courtesy check */ }
   }, 4000);
 
+  keepSpare(app.getPath('userData')).catch((e) => console.warn('[Cue] no room kept back:', e.message));
+
   // macOS dock-click with the operator window closed. Key on mainWindow, not the
   // window count — output windows stay open, so "no windows" never happened and
   // the operator could not be brought back. Re-point the managers at the new one.
@@ -690,7 +696,8 @@ app.whenReady().then(boot).catch((err) => {
   try {
     dialog.showErrorBox(
       'Cue could not start',
-      'Something went wrong while Cue was starting up, so it has to close.\n\n' +
+      (isFull(dataDir) ? 'This computer’s disk is full. Free up some space, then open Cue again.\n\n'
+        : 'Something went wrong while Cue was starting up, so it has to close.\n\n') +
       'Your data has not been deleted.\n\n' +
       `Database: ${path.join(dataDir, 'cue.db')}\n` +
       `Automatic backups: ${path.join(dataDir, 'backups')}\n\n` +

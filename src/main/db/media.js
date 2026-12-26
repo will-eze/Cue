@@ -7,6 +7,7 @@ import crypto from 'crypto';
 import { spawn, execFile } from 'child_process';
 import { ffmpegPath } from '../youtube/bin.js';
 import { wantCopy } from '../video-fit.js';
+import { orNothing, writeWhole } from '../disk.js';
 
 export function getMediaDir() {
   return path.join(app.getPath('userData'), 'media');
@@ -37,8 +38,7 @@ export async function motionStills(code) {
 }
 export async function saveMotionStill(file, bytes) {
   if (!STILL.test(String(file)) || !(bytes instanceof Uint8Array) || bytes.length > 2e6) throw new Error('Not a still');
-  const to = path.join(getThumbnailDir(), file); await fs.promises.mkdir(getThumbnailDir(), { recursive: true });
-  await fs.promises.writeFile(`${to}.part`, bytes); await fs.promises.rename(`${to}.part`, to); // never half a picture
+  await writeWhole(path.join(getThumbnailDir(), file), bytes);
 }
 
 // A screen-sized copy of a big photo (media-fit.js). Same folder as the thumbnails: made again when missing.
@@ -90,6 +90,11 @@ function probeClip(filePath) {
 }
 
 export async function importFiles(filePaths) {
+  const made = []; // all of them or none: a file the library doesn't list would only take up room
+  return orNothing(made, () => bringIn(filePaths, made));
+}
+
+async function bringIn(filePaths, made) {
   const db = getDb();
   const mediaDir = ensureMediaDir();
 
@@ -102,6 +107,7 @@ export async function importFiles(filePaths) {
     const heic = /\.hei[cf]$/i.test(src), ext = heic ? '.jpg' : path.extname(src); // iPhone photos: no window here can draw them, so macOS makes a JPEG
     const destName = crypto.randomUUID() + ext;
     const destPath = path.join(mediaDir, destName);
+    made.push(destPath);
     if (heic) await new Promise((ok, bad) => { execFile('/usr/bin/sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', '90', src, '--out', destPath], (e) => (e ? bad(new Error('Couldn’t open this HEIC photo')) : ok())); });
     else await fs.promises.copyFile(src, destPath);
     const type = detectType(ext);
@@ -125,6 +131,11 @@ export async function importFiles(filePaths) {
   return results;
 }
 
+// Write a small file and list it in the library, or leave neither (disk.js orNothing, for code that can't wait).
+function writtenOrGone(file, bytes, list) {
+  try { fs.writeFileSync(file, bytes); return list(); } catch (err) { fs.rmSync(file, { force: true }); throw err; }
+}
+
 // Save raw bytes (e.g. a rasterised PowerPoint slide PNG from pdfjs) as a media
 // asset — same destination + row shape as importFiles, but the source is an
 // in-memory buffer rather than a file on disk.
@@ -134,10 +145,9 @@ export function importBuffer(bytes, filename, ext) {
   const e = (ext || '.png').startsWith('.') ? (ext || '.png') : '.' + ext;
   const destName = crypto.randomUUID() + e;
   const destPath = path.join(mediaDir, destName);
-  fs.writeFileSync(destPath, Buffer.from(bytes));
   const type = detectType(e);
-  const { lastInsertRowid } = db.prepare('INSERT INTO media_assets (filename, path, type) VALUES (?,?,?)')
-    .run(filename || ('slide' + e), destPath, type);
+  const { lastInsertRowid } = writtenOrGone(destPath, Buffer.from(bytes), () => db.prepare('INSERT INTO media_assets (filename, path, type) VALUES (?,?,?)')
+    .run(filename || ('slide' + e), destPath, type));
   return { id: Number(lastInsertRowid), filename: filename || ('slide' + e), path: destPath, type };
 }
 
@@ -147,14 +157,13 @@ export function saveMotion({ id = null, name, settings } = {}) {
   const text = JSON.stringify(settings);
   if (!settings || typeof settings !== 'object' || text.length > 20000) throw new Error('Not a motion background');
   const file = path.join(ensureMediaDir(), crypto.randomUUID() + '.motion'), title = String(name || '').trim().slice(0, 80) || 'Motion background';
-  fs.writeFileSync(file, text);
   const db = getDb(), old = id == null ? null : getById(id);
   if (old) {
-    db.prepare('UPDATE media_assets SET filename=?, path=?, size_bytes=? WHERE id=?').run(title, file, text.length, id);
+    writtenOrGone(file, text, () => db.prepare('UPDATE media_assets SET filename=?, path=?, size_bytes=? WHERE id=?').run(title, file, text.length, id));
     try { fs.unlinkSync(old.path); } catch {}
     return getById(id);
   }
-  return getById(Number(db.prepare("INSERT INTO media_assets (filename, path, type, size_bytes) VALUES (?,?,'image',?)").run(title, file, text.length).lastInsertRowid));
+  return getById(Number(writtenOrGone(file, text, () => db.prepare("INSERT INTO media_assets (filename, path, type, size_bytes) VALUES (?,?,'image',?)").run(title, file, text.length)).lastInsertRowid));
 }
 
 export const has = (p) => !!getDb().prepare('SELECT 1 FROM media_assets WHERE path=?').get(String(p));

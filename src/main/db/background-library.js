@@ -11,10 +11,10 @@ import { app } from 'electron';
 import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
-import { Readable } from 'stream';
 import { getDb } from './schema.js';
 import { get as getSetting, set as setSetting, setGlobalBackground, applyBackgroundToAll } from './settings.js';
 import { getMediaDir } from './media.js';
+import { orNothing, saveBody } from '../disk.js';
 
 // settings map { manifestItemId -> media_assets.id } for idempotent re-picks and
 // "already in your library" state. Exposed to media.findUnused() so a downloaded
@@ -90,14 +90,7 @@ async function streamDownload(url, destPath, tries = 3) {
 async function downloadOnce(url, destPath) {
   const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' } });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const dir = getMediaDir();
-  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-  const tmp = destPath + '.part';
-  await new Promise((resolve, reject) => {
-    const ws = fs.createWriteStream(tmp);
-    Readable.fromWeb(res.body).on('error', reject).pipe(ws).on('finish', resolve).on('error', reject); // the connection can drop halfway
-  });
-  fs.renameSync(tmp, destPath);
+  await saveBody(res, destPath);
 }
 
 // Unsplash download-tracking (ToS nicety). Fire-and-forget — never throws.
@@ -138,8 +131,8 @@ export async function download(id) {
   await streamDownload(item.url, destPath);
   const type = item.kind === 'photo' ? 'image' : 'video';
   const filename = path.basename(item.file); // descriptive for coverr, id-based otherwise
-  const { lastInsertRowid } = db.prepare('INSERT INTO media_assets (filename, path, type) VALUES (?,?,?)')
-    .run(filename, destPath, type);
+  const { lastInsertRowid } = await orNothing([destPath], () => db.prepare('INSERT INTO media_assets (filename, path, type) VALUES (?,?,?)')
+    .run(filename, destPath, type));
   const mediaId = Number(lastInsertRowid);
   map[id] = mediaId; saveDownloadMap(map);
   // Unsplash ToS — trigger their download-tracking endpoint so the photographer's
