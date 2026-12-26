@@ -9,6 +9,7 @@
 // renderer fetch. Stream URL/key handling lives in the caller (output manager).
 import { spawn, execFile } from 'child_process';
 import { ffmpegPath } from '../youtube/bin.js';
+import { TRIES, retryIn, watchFrames } from './retry.js';
 
 let proc = null;
 let opts = null;
@@ -18,7 +19,7 @@ let stopping = false;
 let videoBackpressure = false; // drop video frames (never audio) while stdin is full
 let reconnectTimer = null;
 let retryCount = 0;
-const MAX_RETRIES = 5;
+let wasLive = false;           // since start(): then a drop is tried again until Stop
 // Health counters (cumulative since the current launch). A rising droppedFrames count
 // means the encoder/network can't keep up — surfaced in the Stream tab.
 let droppedFrames = 0;
@@ -112,28 +113,35 @@ async function launch() {
   proc.stdin.on('drain', () => { videoBackpressure = false; });
 
   let stderr = '';
+  const mine = proc, frames = watchFrames(Date.now());
+  const watch = setInterval(() => {
+    if (state !== 'live' || !frames.stuck(Date.now())) return;
+    console.warn('[Stream] nothing has got through for a while: connecting again');
+    clearInterval(watch); mine.kill('SIGKILL'); // its exit starts the reconnect below
+  }, 1000);
   proc.stderr.on('data', (d) => {
     stderr += d.toString();
+    frames.saw(d.toString(), Date.now());
     if (stderr.length > 8000) stderr = stderr.slice(-8000);
     // ffmpeg prints "frame=" progress once it is encoding/pushing — treat as live.
-    // A successful (re)connect clears the retry budget so the 5-attempt cap counts
-    // CONSECUTIVE failures, not occasional blips over a long, healthy stream.
-    if (state === 'starting' && stderr.includes('frame=')) { setState('live'); retryCount = 0; }
+    // A successful (re)connect starts the waits from the shortest again.
+    if (state === 'starting' && stderr.includes('frame=')) { setState('live'); retryCount = 0; wasLive = true; }
   });
 
-  proc.on('error', (e) => { setState('error', e.message); cleanup(); });
+  proc.on('error', (e) => { clearInterval(watch); setState('error', e.message); cleanup(); });
   proc.on('exit', (code, signal) => {
+    clearInterval(watch);
     const wasStopping = stopping;
     cleanup();
     if (wasStopping) { setState('idle'); return; }
-    // Unexpected exit while streaming → reconnect with exponential backoff, capped at 5 retries.
+    // Unexpected exit while streaming → try again (stream/retry.js).
     retryCount++;
-    if (retryCount > MAX_RETRIES) {
-      setState('error', `Stream stopped after ${MAX_RETRIES} reconnect attempts. ${stderr.slice(-200)}`);
+    const backoffMs = retryIn(retryCount, wasLive);
+    if (backoffMs == null) {
+      setState('error', `Stream stopped after ${TRIES} attempts. ${stderr.slice(-200)}`);
       return;
     }
-    const backoffMs = Math.min(3000 * Math.pow(2, retryCount - 1), 30000);
-    setState('reconnecting', `ffmpeg exited (${signal || code}). Retry ${retryCount}/${MAX_RETRIES} in ${Math.round(backoffMs / 1000)}s…`);
+    setState('reconnecting', `ffmpeg exited (${signal || code}). Attempt ${retryCount}${wasLive ? '' : ` of ${TRIES}`} in ${Math.round(backoffMs / 1000)}s…`);
     reconnectTimer = setTimeout(() => { if (!stopping) launch(); }, backoffMs);
   });
 
@@ -158,6 +166,7 @@ export async function start(o, statusCb) {
   onStatus = statusCb || null;
   stopping = false;
   retryCount = 0;
+  wasLive = false;
   return launch();
 }
 
@@ -168,7 +177,8 @@ export async function stop() {
     try { proc.stdin.end(); } catch {}
     try { proc.kill('SIGINT'); } catch {}
     // Hard-kill if ffmpeg ignores SIGINT.
-    setTimeout(() => { try { proc?.kill('SIGKILL'); } catch {} }, 2000);
+    const mine = proc; // not `proc`: by then that can be the next stream
+    setTimeout(() => { try { mine.kill('SIGKILL'); } catch {} }, 2000);
   } else {
     setState('idle');
   }
