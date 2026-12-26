@@ -408,6 +408,7 @@ function createLoopBlendBackground(url) {
   let active = makeVid();
   let standby = null; // the next pass; loaded just before the blend, so one copy is decoding, not two
   let blending = false;
+  let alone = false; // the file has gone, so no next pass: the one still playing goes round by itself
 
   function prepare() {
     standby = makeVid();
@@ -450,8 +451,8 @@ function createLoopBlendBackground(url) {
     const dur = active.duration;
     if (blending || !Number.isFinite(dur) || dur <= LOOP_BLEND_SECS) return;
     const left = (dur - active.currentTime) / _bgSpeed;
-    if (!standby && left < LOOP_BLEND_SECS + 4) prepare();
-    if (standby && dur - active.currentTime < LOOP_BLEND_SECS) startBlend();
+    if (!standby && !alone && left < LOOP_BLEND_SECS + 4) prepare();
+    if (standby?.readyState > 2 && dur - active.currentTime < LOOP_BLEND_SECS) startBlend();
   }
 
   function listen() {
@@ -461,7 +462,17 @@ function createLoopBlendBackground(url) {
   listen();
   active.play().catch(() => {});
 
-  return { destroy() { drop(active); drop(standby); } };
+  return {
+    destroy() { drop(active); drop(standby); },
+    lost(v) { // true: `v` failed, and the copy on the screen carries on without it
+      if (v !== standby) return false;
+      const dead = standby;
+      standby = null; blending = false; alone = true;
+      active.style.transition = ''; active.style.opacity = '1';
+      drop(dead);
+      return true;
+    },
+  };
 }
 
 // Media path wins; otherwise fall back to a theme's CSS gradient/solid (bgCss,
@@ -486,6 +497,7 @@ function onMediaFail(e) {
   const host = el.closest ? el.closest('#background, #logo-wrap, #slide-elements') : null;
   if (!host) return;
   if (host.id === 'slide-elements') { el.style.visibility = 'hidden'; return; }
+  if (_bgController?.lost?.(el)) return;
   el.remove();
   if (host.id === 'background') {
     _lastBgPath = null; // let the next GO of this path retry
@@ -586,7 +598,10 @@ function setForegroundMedia(media, transport) {
     loop: !!media.loop,
     baseMuted: MUTE_AUDIO,
     transport,
-    onError: (badEl) => { try { badEl.remove(); } catch {} }, // no stuck poster/spinner; bg stays black
+    onError: (badEl) => { // no stuck poster/spinner; bg stays black
+      try { badEl.remove(); } catch {}
+      try { window.cueOutput?.reportProblem?.({ kind: 'slide-media', path: url.slice(0, 500) }); } catch {}
+    },
   });
   // Offer this element to the stream-audio mixer (stream window only; no-op elsewhere).
   if (window.CueStreamFeed) window.CueStreamFeed.onMediaElement(el);

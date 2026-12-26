@@ -385,6 +385,11 @@ async function boot() {
       });
     } catch (err) {
       console.error('[cue-media] Failed to serve:', filePath, err.code);
+      // A player doesn't take "not found" for an answer: when a clip is deleted while it plays, it asks about 100 times a second for
+      // ever and never reports an error. An empty file (asked from the start) and "past the end" (part-way) it does give up on.
+      const range = request.headers.get('range'), headers = { 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' };
+      if (range && /^bytes=0-/.test(range)) return new Response(new Uint8Array(0), { headers: { ...headers, 'Content-Length': '0' } });
+      if (range) return new Response(null, { status: 416, headers: { ...headers, 'Content-Range': 'bytes */0' } });
       return new Response('Not found', { status: 404 });
     }
   });

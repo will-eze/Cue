@@ -291,7 +291,8 @@ export function handleOutputProblem(senderWc, msg) {
       channel = db.prepare('SELECT c.name FROM channel_monitors m JOIN output_channels c ON c.id = m.channel_id WHERE m.id = ?').get(key);
     }
     const channelName = (channel && channel.name) || 'Output';
-    const name = msg.path.split(/[\\/]/).pop().split('?')[0].slice(0, 120) || 'a file';
+    const file = msg.path.split(/[\\/]/).pop().split('?')[0]; // kept under a made-up name: say the one the operator knows
+    const name = (file && db.prepare("SELECT filename FROM media_assets WHERE path LIKE '%' || ?").get(file)?.filename || file).slice(0, 120) || 'a file';
     const rk = `${channelName}|${msg.path}`;
     const now = Date.now();
     if (now - (problemSeen.get(rk) || 0) < 30000) return;
