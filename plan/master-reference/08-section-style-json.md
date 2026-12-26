@@ -1,6 +1,29 @@
 ## 8. Section Style JSON
 
-`song_sections.style_json` is a nullable TEXT column. `null` means "use output channel defaults." When populated it is a serialised JSON object:
+`song_sections.style_json` is a nullable TEXT column. The settings `scripture_style_json` (verses) and `scripture_ref_style_json` (the reference line) hold the same thing. `null` means everything comes from the theme.
+
+### What is stored, and what each screen shows
+All of it is in `src/renderer/utils/themeStyle.js`, tested by `themeStyle.test.mjs`. A stored style is one of two things:
+
+| Stored | Marked | What it means |
+|---|---|---|
+| **Changes** | `follow: true` | Only what was changed. The rest comes from the theme, live. A key at the top is the **full screen's alone**, a key in `lt` the **lower third's alone**. |
+| **A complete look** | no mark | Saved by Cue 37.13 or older, or a theme loaded into the song. Used as it is, whatever the theme, until "Reset to theme". |
+
+- Inline `runs` (bold or coloured words) and a dragged `textBox` need no mark. The runs show on both screens.
+- An older style holding only defaults and `runs` follows its theme. Older Cues saved every empty field with one bold word, and that hid the theme.
+- An older Cue opens a marked style: it shows the words, with the changes and no theme under them. If it saves the song again it writes every field and keeps the mark, and Cue then reads that as a complete look (`isMarked`).
+
+| Function | Does |
+|---|---|
+| `mergeSlideStyle(stored, theme)` | What the screens are sent. For a full screen change it writes the theme's own value into `lt`, so the lower third doesn't move with it. |
+| `resolveLtStyle(style)` | The lower third's style: the full screen's, with `style.lt` over it. Word for word in `output/lt-core.js`; the test compares them. |
+| `shownStyle` / `changeStyle` / `resetStyle` | What an editor's controls show for one screen, what to store after a change there, and one screen back to the theme. A value put back to the theme's is no longer stored. |
+| `refLook` / `refChanges` | The reference line. Its base is right-aligned with no theme. When the rundown or item has a theme it keeps its place and size, in the theme's font and colour. |
+
+`lt` takes every text setting the lower third can show (`LT_OVERRIDE_KEYS`), the bar (`ltBar`), the accent line, and `form`, `anchor`, `anim` and `maxLines`. `null` in `lt` means "the usual", not "the same as the full screen". Lists and paragraph gaps (`listStyle`, `bulletSpacing`, `paragraphSpacing`) are the only ones it never takes from the full screen: before this they showed there and not on the lower third, and nobody's songs should change by themselves.
+
+### The fields
 
 ```json
 {
@@ -29,20 +52,21 @@
   "bgSpeed":       null,       // background <video>.playbackRate (0.1–2, default 1×); NOT the transport clock (§9)
   "treatment":     null,       // coordinated legibility/grade stack (§9): { scrim, scrimStrength, vignette, grain, tint:{color,amount,blend}, glass:{enabled,blur,radius,pad,tint,opacity}, kenBurns }
   "accent":        null,       // { enabled, color } — the theme's accent rule (section labels, LT accent bar)
-  "lt":            null,       // lower-third role OVERRIDES (§13) — any of {fontFamily,color,uppercase,align,bold,italic,letterSpacing,lineSpacing,textShadow,textStroke,fontSize} overrides the fullscreen value; plus form/anchor/anim/maxLines. Absent field = inherit fullscreen
+  "follow":        undefined,  // true = only changes are stored here, see above
+  "lt":            null,       // the lower third's own values, see above: any of LT_OVERRIDE_KEYS, plus form/anchor/anim/maxLines. Absent = the same as the full screen
   "collection":    null,       // tag marking a flagship Collection theme (leads the gallery via themeKind)
   "maxLines":      undefined,  // number>0 — theme's per-section auto-pagination cap (§16); absent/0 = unlimited
   "runs":          []          // [{start, end, bold, italic, underline, color, fontFamily, fontSize}]
 }
 ```
 
-`null` on any property means "use template defaults." `textBox` and `verticalAlign` apply only to fullscreen channels. `ltBar` applies only to lower-third channels (`null` = transparent background, no bar); a built-in theme may set `ltBar.css` (a gradient/solid string) which wins over the computed rgba fade. `SongEditor.jsx` calls `serializeStyle()` to convert to JSON; saves `null` when all values are default (`styleIsDefault` also counts `bgCss`/`bgScrim`).
+`null` on any property means "use template defaults." `textBox` and `verticalAlign` apply only to fullscreen channels. `ltBar` applies only to lower-third channels (`null` = transparent background, no bar); a built-in theme may set `ltBar.css` (a gradient/solid string) which wins over the computed rgba fade. `bgCss` and `bgScrim` count as a look of their own.
 
 **Theme-pack additions** (`bgCss`, `bgScrim`, `bgRef`, `bgMotion`, `family`, `version`, and the v34 `treatment`/`bgSpeed`/`accent`/`lt`/`collection`) ride inside `style_json` rather than new DB columns. Under the v34 cascade a theme's style is resolved **live** (`mergeSlideStyle`, §9) rather than baked. `bgThumb` exists only in preview props. Scripture themes additionally carry a top-level `refStyle` object (the reference-line style), applied to `scripture_ref_style_json` on theme load — it is not a section style key.
 
-**Lower-third role overrides.** `style.lt` holds per-field overrides for the lower-third surface (§13). `resolveLtStyle(style)` applies `LT_OVERRIDE_KEYS` from `style.lt` onto the fullscreen style — exported from `SongEditor.jsx` (used by `PreviewLivePanel`) and **mirrored verbatim** in `output/lowerthird.js` (which can't import from the renderer). `style.lt.form` (`band`/`box`/`pill`/`none`), `.anchor` (`bottom`/`top`/`center`) and `.anim` (`fade`/`slide-up`/`slide-left`/`slide-down`) are lower-third-only and applied in the output template.
+**The lower third is drawn in one place,** `src/output/lt-core.js` (`CueLowerThird.mount(el).show(payload)`): the output window, the stream's lyric band, the Live and Preview monitors and the editors' previews all call it with the payload main would send, the Settings percentage (`ltFontScale`) included. `style.lt.form` (`band`/`box`/`pill`/`none`), `.anchor` (`bottom`/`top`/`center`) and `.anim` (`fade`/`slide-up`/`slide-left`/`slide-down`) are the lower third's only. `verticalAlign` and `textBox` do nothing there: the band is as tall as its words. `benchmarks/memory/styles-check.mjs` compares every screen and preview in the real app.
 
-`renderWithRuns(text, runs)` is exported from `SongEditor.jsx` and used in `PreviewLivePanel.jsx` to render text with run-level styling in the monitor frame. Output templates have an equivalent inline copy. Runs support `underline`.
+`renderWithRuns(text, runs)` is exported from `SongEditor.jsx` and draws runs in the full-screen previews and monitors. The output scripts have their own copy (`fullscreen.js`, `lt-core.js`).
 
 **Max-lines auto-pagination (schema v33).** `style_json.maxLines` (this file), `songs.max_lines` (per-song, DB column), and the `song_max_lines` global setting form a most-specific-wins cascade — see §16 for the full pagination mechanics and the cascade order.
 

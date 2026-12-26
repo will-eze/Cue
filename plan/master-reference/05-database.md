@@ -298,7 +298,7 @@ Known keys:
 | `default_theme_id_scripture` | number\|null | Per-kind app-default theme for scripture |
 | `default_theme_id_slide` | number\|null | Per-kind app-default theme for slides/presentations |
 | `font_pack_base` | string\|null | Optional base URL for a self-hosted OFL font pack; `downloadLibraryFont` tries it before the @fontsource CDN (§15). `null`/absent = CDN only |
-| `scripture_style_json` | object\|null | Global style_json applied to every scripture verse; `null` = template defaults |
+| `scripture_style_json` | object\|null | What every scripture verse changes from the default theme, for each screen (§8); `null` = nothing |
 | `scripture_ref_style_json` | object\|null | Global style_json for the scripture reference line; optional `pos:{x,y}` free-positions it; `null` = default right-aligned bottom |
 | `lowerthird_font_scale` | number | Global lower-third font scale, percent (1–150, default 100). Lower-third font size = `(authored size or 72) × pct/100`; rides every content payload as `ltFontScale` (a fraction). Set via Settings → Lower Third / `output.lowerthird.setFontScale`. Fullscreen unaffected |
 | `operator_preview_layout` | 'stacked'\|'sidebyside' | Unused in current UI — reserved |

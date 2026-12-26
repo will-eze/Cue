@@ -396,7 +396,7 @@ src/
 │   │   │                          TEXTBOX_PRESETS: Full / Top / Middle / Bottom / L3.
 │   │   │                          Header "Load Theme…" dropdown (shown when ≥1 theme): applies the theme's style_json
 │   │   │                          to the section style state and always swaps in the theme's background.
-│   │   │                          Exports FormattingToolbar, SlidePreview, LowerThirdPreview, DEFAULT_STYLE (reused by ThemeSettings).
+│   │   │                          Exports FormattingToolbar, SlidePreview, DEFAULT_STYLE (reused by ThemeSettings).
 │   │   │                          Tags row is always shown: toggles existing tags + a "+ New" inline input that creates a tag
 │   │   │                          (tags.create, auto palette colour) and auto-selects it — no need to visit Settings.
 │   │   │                          Paste Song parser (parseSong). renderWithRuns (exported). Escape key closes.
@@ -573,9 +573,8 @@ src/
 │       │                         (older built-ins only show in a search; themes in use are kept via keepIds).
 │       │                         backgroundOf(theme): motion | video | photo | gradient | plain, for the select in ThemeBrowser
 │       │                         above the Library, Settings and picker lists.
-│       ├── themeStyle.js         mergeSlideStyle(sectionStyle, themeStyle) — the shared live-theme merge rule (§9): a baked
-│       │                         BASE style wins, but an inline-only/null section inherits the theme with its runs on top.
-│       │                         Used by OperatorView buildPayload + the monitors.
+│       ├── themeStyle.js         What a song or verse stores about its look and what each screen makes of it (§8).
+│       ├── editorTheme.js        The theme behind the song and scripture editors, from OperatorView.
 │       ├── ensureThemeBg.js      Download a theme's photo/video bgRef on every assignment (spinner toast only on a real
 │       │                         fetch) so go-live never shows black; wraps themes.resolveBackground.
 │       ├── contrast.js           WCAG contrast helpers for the theme editor (text-on-background legibility readouts).
@@ -657,8 +656,9 @@ src/
 │   │                         black flash. sizeText() / autoFit() / fitFont() size the words by TEXT_FIT (§13).
 │   ├── lowerthird.html       #lowerthird > #text + #copyright (lyric band) + graphics-overlay.js. Always transparent.
 │   ├── lowerthird.css        #lowerthird: bottom-anchored, background: transparent (controlled by JS via ltBar).
-│   ├── lowerthird.js         The LYRIC BAND only (program slide). applyStyle(el, s) incl. ltBar gradient to #lowerthird.
-│   │                         buildBarBg(ltBar): null → transparent; {color,opacity,solid} → CSS gradient or solid.
+│   ├── lt-core.js            The lyric band, drawn in one place for the lower-third window, the stream and the operator (§8, §13).
+│   │                         window.CueLowerThird.mount(el) → { show(payload, { animate }), clear }. Holds the copy of resolveLtStyle.
+│   ├── lowerthird.js         The lower-third window around it: transitions, logo, what is shown.
 │   │                         ?program=0 / content:mode toggle the lyric band live (caches lastPayload to restore).
 │   │                         onSlideUpdate routes the band through CueTransitions (whole #lowerthird, no fgSel); the
 │   │                         content:mode path snaps (no transition). The graphics overlay is separate (graphics-overlay.js).
