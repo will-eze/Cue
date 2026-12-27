@@ -267,6 +267,7 @@
         }
         textEl.style.fontSize = lo + 'px';
       }
+      if (textEl.scrollHeight <= maxH) textEl.style.overflow = ''; // it all fits: don't cut deep letters, outlines or shadows
     }
 
     // Presentation pages are explicit lines (each its own nowrap block), so fit both ways: shrink the
@@ -277,7 +278,7 @@
       textEl.style.overflow = 'hidden';
       const fits = () => textEl.scrollHeight <= maxH && textEl.scrollWidth <= textEl.clientWidth + 1;
       textEl.style.fontSize = cap + 'px';
-      if (fits()) return;
+      if (fits()) { textEl.style.overflow = ''; return; }
       let lo = 20, hi = cap;
       while (hi - lo > 1) {
         const mid = (lo + hi) >> 1;
@@ -285,6 +286,7 @@
         if (fits()) lo = mid; else hi = mid;
       }
       textEl.style.fontSize = lo + 'px';
+      if (fits()) textEl.style.overflow = '';
     }
 
     function applyCopyrightStyle(cs, defaultAlign) {

@@ -11,14 +11,14 @@ import {
   SortableContext, verticalListSortingStrategy, useSortable, arrayMove,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { FormattingToolbar, renderTextContent, buildDecorationCss, buildBoxFillCss } from './SongEditor';
+import { FormattingToolbar, buildDecorationCss, buildBoxFillCss } from './SongEditor';
 import { buildSnapTargets, snapMove, snapResizeBox, SnapGuides } from '../utils/snapping';
 import MediaPickerModal from './MediaPickerModal';
 import UndoRedoButtons from './UndoRedoButtons';
 import useEditHistory, { useUndoRedoKeys } from '../utils/useEditHistory';
 import { useFonts } from '../utils/fonts';
 import { mediaUrl } from '../utils/mediaUrl';
-import { StaticSlide } from './SlideElements';
+import { StaticSlide, elementInner } from './SlideElements';
 import ResponsiveToolbar from './ResponsiveToolbar';
 import { PRES_LAYOUTS, PLAIN_THEME, buildThemeSlide, reskinSlide, detectThemeId, normalizeToPresTokens } from '../utils/presentationThemes';
 import { normaliseLt, ltDefaults } from '../../shared/presentation-lt-text';
@@ -43,55 +43,6 @@ function newImageElement(asset) {
 function newShapeElement(shape) {
   if (shape === 'line') return { id: newId(), type: 'shape', shape: 'line', x: 20, y: 50, w: 60, h: 1, rotation: 0, opacity: 1, z: 0, stroke: { color: '#ffffff', width: 4 } };
   return { id: newId(), type: 'shape', shape, x: 35, y: 35, w: 30, h: 30, rotation: 0, opacity: 1, z: 0, fill: '#4d8eff', stroke: { color: '', width: 0 }, radius: shape === 'rect' ? 8 : 0 };
-}
-
-// ── Static element renderer (parallel to fullscreen.js renderElements + the
-// monitor's PresentationCanvas — the editor keeps its own copy by design). ──────
-function elementInner(el) {
-  if (el.type === 'text') {
-    const s = el.style || {};
-    const shadow = s.textShadow;
-    const shadowCss = shadow?.enabled
-      ? `${shadow.x ?? 0}px ${shadow.y ?? 2}px ${shadow.blur ?? 16}px ${shadow.color ?? '#000'}`
-      : 'none';
-    return (
-      <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', boxSizing: 'border-box',
-        justifyContent: s.verticalAlign === 'top' ? 'flex-start' : s.verticalAlign === 'bottom' ? 'flex-end' : 'center',
-        ...buildBoxFillCss(s.boxFill) }}>
-        <div style={{ width: '100%', whiteSpace: 'pre-wrap', wordBreak: 'break-word',
-          fontFamily: s.fontFamily || 'Inter',
-          fontSize: (s.fontSize ?? 48) + 'px',
-          textAlign: s.align || 'center',
-          fontWeight: s.bold ? 700 : 400,
-          fontStyle: s.italic ? 'italic' : 'normal',
-          textDecoration: buildDecorationCss(s),
-          textTransform: s.uppercase ? 'uppercase' : 'none',
-          color: s.color || '#ffffff',
-          lineHeight: s.lineSpacing ? String(s.lineSpacing) : '1.25',
-          letterSpacing: s.letterSpacing ? `${s.letterSpacing}em` : undefined,
-          textShadow: shadowCss,
-          WebkitTextStroke: s.textStroke?.enabled ? `${s.textStroke.width ?? 2}px ${s.textStroke.color ?? '#000'}` : undefined,
-        }} dangerouslySetInnerHTML={{ __html: renderTextContent(el.text || '', null, s) }} />
-      </div>
-    );
-  }
-  if (el.type === 'image' && el.path) {
-    const fit = el.fit === 'cover' ? 'cover' : 'contain';
-    const isVideo = el.mediaType === 'video' || /\.(mp4|webm|mov|m4v|avi|mkv)$/i.test(el.path);
-    return isVideo
-      ? <video src={mediaUrl(el.path)} style={{ width: '100%', height: '100%', objectFit: fit }} autoPlay loop muted />
-      : <Picture path={el.path} style={{ width: '100%', height: '100%', objectFit: fit }} />;
-  }
-  if (el.type === 'shape') {
-    const stroke = el.stroke || {};
-    const shapeStyle = el.shape === 'line'
-      ? { background: stroke.color || el.fill || '#fff' }
-      : { background: el.fill || 'transparent',
-          border: (stroke.color && stroke.width) ? `${stroke.width}px solid ${stroke.color}` : undefined,
-          borderRadius: el.shape === 'ellipse' ? '50%' : (el.radius ? `${el.radius}px` : undefined) };
-    return <div style={{ width: '100%', height: '100%', ...shapeStyle }} />;
-  }
-  return null;
 }
 
 const HANDLES = [

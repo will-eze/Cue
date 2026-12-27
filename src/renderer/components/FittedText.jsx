@@ -20,6 +20,7 @@ export function useTextFit() {
   return fit;
 }
 
+export const { keepIn } = window.CueTextFit;
 const { textRoom, fitWords, fitFont, reset } = window.CueTextFit; // the same code the output windows run
 export const { AUTO_MAX, MAX } = window.CueTextFit;
 
@@ -38,15 +39,17 @@ export default function FittedText({ html, style, basePx, scale = 1, minPx = 24,
   const max = Math.round(basePx * scale);
   useLayoutEffect(() => {
     const el = ref.current, box = el.parentElement, foot = footerRef?.current;
-    const now = JSON.stringify([html, song, style, max, minPx, fit, autoScale, verticalAlign, fonts, box.style.cssText, box.offsetLeft, box.offsetTop, box.clientWidth, box.clientHeight, foot?.textContent, foot?.offsetTop, foot?.offsetHeight]);
+    const now = JSON.stringify([html, song, style, max, minPx, fit, autoScale, verticalAlign, fonts, box.style.cssText.replace(/overflow: \w+;/, ''), box.offsetLeft, box.offsetTop, box.clientWidth, box.clientHeight, foot?.textContent, foot?.offsetTop, foot?.offsetHeight]);
     if (now === fitted.current) return;
     fitted.current = now;
+    box.style.overflow = 'hidden'; // as the box was made: keepIn() decides at the end
     reset(el);
     el.style.fontSize = max + 'px';
-    if (fit === 'fixed' || !el.textContent || !box.clientHeight) return;
+    if (!el.textContent || !box.clientHeight) return;
     const room = textRoom(box, foot, verticalAlign), full = textRoom(box, null);
     if (fit === 'box') fitFont(el, minPx, max, () => el.offsetHeight <= room + 1);
-    else fitWords(el, { mode: fit, size: scale, room, full, scale: (Number(autoScale) || 100) / 100, song });
+    else if (fit !== 'fixed') fitWords(el, { mode: fit, size: scale, room, full, scale: (Number(autoScale) || 100) / 100, song });
+    keepIn(el);
   });
   // Keyed by its words: fitWords rearranges the lines, so new words need a clean element.
   return <div key={html} ref={ref} style={style} dangerouslySetInnerHTML={{ __html: html }} />;

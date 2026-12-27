@@ -9,7 +9,7 @@ const MOD_CLEAR = combo('mod', '.');
 import { renderWithRuns, renderTextContent, copyrightCss, buildDecorationCss, buildBoxFillCss, BgVideo } from '../components/SongEditor';
 import LowerThirdBand from '../components/LowerThirdBand';
 import StageFrame from '../components/StageFrame';
-import FittedText, { TEXT_FITS, AUTO_MAX, MAX } from '../components/FittedText';
+import FittedText, { TEXT_FITS, AUTO_MAX, MAX, keepIn } from '../components/FittedText';
 import AnchoredMenu from '../components/AnchoredMenu';
 import { Icon } from '../ui/kit';
 import TreatmentOverlays, { glassBoxStyle } from '../components/TreatmentOverlays';
@@ -379,6 +379,9 @@ function SplitVerses({ verses, baseStyle, maxFontPx, maxHeightPx, runs, scale = 
       }
       best = lo;
     }
+    el.style.fontSize = best + 'px';
+    el.style.overflow = el.scrollHeight > maxHeightPx ? 'hidden' : 'visible';
+    keepIn(el);
     setFontPx(best);
   }, [verses, maxFontPx, maxHeightPx, scale]);
   return (

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import Picture, { MotionPicture } from './Picture';
 import { mediaUrl } from '../utils/mediaUrl';
 import { renderTextContent, buildDecorationCss, buildBoxFillCss } from './SongEditor';
+import { keepIn } from './FittedText';
 
 // Shared read-only renderer for presentation slide elements (the §21 elements_json
 // shape). A 4th parallel renderer alongside fullscreen.js / PreviewLivePanel /
@@ -18,7 +19,7 @@ export function elementInner(el) {
       ? `${shadow.x ?? 0}px ${shadow.y ?? 2}px ${shadow.blur ?? 16}px ${shadow.color ?? '#000'}`
       : 'none';
     return (
-      <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', boxSizing: 'border-box',
+      <div ref={(n) => n && keepIn(n.firstElementChild, n.parentElement)} style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', boxSizing: 'border-box',
         justifyContent: s.verticalAlign === 'top' ? 'flex-start' : s.verticalAlign === 'bottom' ? 'flex-end' : 'center',
         ...buildBoxFillCss(s.boxFill) }}>
         <div style={{ width: '100%', whiteSpace: 'pre-wrap', wordBreak: 'break-word',

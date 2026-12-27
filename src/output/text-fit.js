@@ -36,6 +36,12 @@
     return room < full / 2 ? full : room; // a reference placed up among the words: leave it be
   }
 
+  // Letters lean, and outlines and shadows spread, past the edge of their box. Only words too long for it are cut there.
+  function keepIn(words, box = words.parentElement) {
+    const over = words.offsetHeight > textRoom(words.parentElement, null) + 1 || words.scrollWidth > words.clientWidth + 1;
+    box.style.overflow = over ? 'hidden' : 'visible';
+  }
+
   // Height of a capital letter as a share of the font size. Fonts differ a lot, so the same px don't look the same.
   const caps = new Map();
   let pen;
@@ -195,5 +201,5 @@
     return r * 0.3 + g * 0.59 + b * 0.11 < 110 ? { color: 'rgba(0,0,0,0.65)', textShadow: 'none' } : { color: 'rgba(255,255,255,0.7)', textShadow: '0 1px 6px rgba(0,0,0,0.8)' };
   }
 
-  window.CueTextFit = { smallPrint, AUTO_MAX, MAX, fitFont, textRoom, fitWords, reset };
+  window.CueTextFit = { smallPrint, AUTO_MAX, MAX, fitFont, textRoom, fitWords, keepIn, reset };
 })();

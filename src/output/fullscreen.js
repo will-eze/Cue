@@ -309,7 +309,7 @@ const contentScale = () => (TEXT_FIT === 'max' ? 1 : CONTENT_FONT_SCALE);
 let _baseFontPx = 72;
 let _songText = null; // the words of every slide of the song, which share one size
 
-const { AUTO_MAX, MAX, fitFont, textRoom, fitWords, reset: resetFit } = window.CueTextFit; // text-fit.js, shared with the operator
+const { AUTO_MAX, MAX, fitFont, textRoom, fitWords, keepIn, reset: resetFit } = window.CueTextFit; // text-fit.js, shared with the operator
 
 // Size the slide's words the way TEXT_FIT says.
 function sizeText() {
@@ -320,6 +320,7 @@ function sizeText() {
   if (!textWrap.clientHeight || !textEl.textContent) return;
   const room = textRoom(textWrap, _liveCopyrightStyle?.pos ? null : copyright, _liveStyle?.verticalAlign), full = textRoom(textWrap, null);
   fitWords(textEl, { mode: TEXT_FIT, unit: vs, size: contentScale(), room, full, scale: (Number(_liveStyle?.autoScale) || 100) / 100, song: _songText });
+  keepIn(textEl);
 }
 // A slide's text boxes keep their authored size at 100%; Content Size makes them smaller, or
 // bigger as far as their own box allows.
@@ -327,9 +328,10 @@ function sizeElements() {
   slideEls.querySelectorAll('.cue-el-text').forEach((box) => {
     const base = Number(box.dataset.base) || 48;
     const max = Math.round(base * contentScale());
-    if (contentScale() <= 1) { box.style.fontSize = max + 'px'; return; }
     const room = textRoom(box, null);
-    fitFont(box, base, max, () => box.firstElementChild.offsetHeight <= room + 1);
+    if (contentScale() <= 1) box.style.fontSize = max + 'px';
+    else fitFont(box, base, max, () => box.firstElementChild.offsetHeight <= room + 1);
+    keepIn(box.firstElementChild, box.parentElement);
   });
 }
 
@@ -343,6 +345,7 @@ function fitSplitText() {
   const cap = Math.max(Math.round(22 * vs), Math.round((TEXT_FIT === 'max' ? MAX : AUTO_MAX * contentScale()) * vs));
   if (!maxH) { textEl.style.fontSize = cap + 'px'; return; }
   fitFont(textEl, Math.round(22 * vs), cap, () => textEl.scrollHeight <= maxH);
+  keepIn(textEl);
 }
 
 function showLogo(p, scaleMode) {
