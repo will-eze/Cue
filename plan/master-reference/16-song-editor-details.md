@@ -2,12 +2,20 @@
 
 `SongEditor.jsx` is a full-screen modal (via `createPortal`). Key internals:
 
-**Two-row formatting toolbar (`FormattingToolbar`)** — row 1 (always visible): font family, font size, colour swatch, bold, italic, underline, *text* align L/C/R/justify, *text* vertical align T/C/B (within the box), letter spacing, uppercase, reset. Row 2 (template-dependent):
-- Fullscreen channels: text box **Fill** (box = content window) + **object-align** buttons (`align_horizontal_*` / `align_vertical_*`, snap the box within the content window via `objAlign('h'|'v', …)`) + manual X/Y/W/H inputs
-- Lower-third channels: bar toggle (On/Off), colour swatch, opacity slider, solid/gradient toggle
-- `simple` prop (scripture reference target) hides v-align/text-box/bar and adds a Pos Bottom/Free + X/Y control for the reference `pos`
+**Two tabs, Full screen and Lower third (`LookBar.jsx`)**, choose what is being edited, and the preview follows. The lower third starts out matching. "Match full screen" on its tab turns that off and on, and any change there turns it off, keeping what it looked like (§8). The row also says whose look shows ("Own look", or the theme's name) and holds "Reset to theme", which is for the tab. Resetting the full screen while the lower third matches resets both.
 
-`previewTemplate` prop determines which row 2 is shown. The toolbar shows and changes only the screen in the preview (`shownStyle`/`changeStyle`, §8), and Reset puts only that screen back to the theme. Changing only words leaves each section's saved style alone. `LowerThirdPreview` is in `LowerThirdBand.jsx`. `FormattingToolbar`, `SlidePreview`, `copyrightCss`, `copyrightFontCss`, `renderWithRuns`, `DEFAULT_STYLE`, `styleIsDefault` are **exported** from `SongEditor.jsx` and reused by `ScriptureEditor.jsx` and `PreviewLivePanel.jsx`.
+**Formatting toolbar (`FormattingToolbar`)**: each setting is there once, and one that does nothing for what is being edited isn't shown.
+- Row 1: font (the theme's comes first), size, colour, bold, italic, underline, strikethrough, all caps, align, and where the words sit in their box (full screen). On the full screen Cue sets the size, so the bar only names the Fit in use.
+- Row 2: Spacing, Shadow, Outline, lists. Full screen adds Darken background and Box (place, size, panel). Lower third adds Bar (bar, accent line, shape) and Position (position, entrance, max lines), which are the theme editor's own parts: `LowerThirdBar` and `LowerThirdPlace` in `ThemeControls.jsx`.
+- "Darken background" changes the strength of the theme's shade when it has one, else `bgScrim`. A theme's shade used to win over `bgScrim`, so the slider did nothing.
+- With words selected, B, I, U and S are for those words, on both screens, and show what they already are.
+- Props: `look` (song and scripture editors only: the theme behind, the usual size, whether words with no shadow setting have a soft one, the selected words) and `hide` (keys to leave out). `simple` is one line of text: no box, or for the reference line a place. `part`, `ownScale` are the theme editor's. The presentation and graphics editors use the same bar.
+
+**Who decides the look.** `utils/editorTheme.js` (filled in by `OperatorView`) gives the editor the rundown's theme, and the item it was opened from comes as a prop. An item with a theme of its own beats the song's look, so the controls give way to a line naming that theme, "Change theme…" (the event `cue:choose-theme`, which `RundownPanel` answers) and "Edit the song's look". The background names its source: Locked, This rundown item's, This song's, The theme's, App default, None. Lock keeps the picture that shows, the theme's included.
+
+**Nothing reaches the library before Save.** New tags and forgotten "Also called" names wait for it too. There is no "apply to all sections": a change is for the whole song. Until the look is changed each section keeps the one it was saved with. Loading a theme is one Undo step, its background with it.
+
+`LowerThirdPreview` is in `LowerThirdBand.jsx`. `FormattingToolbar`, `SlidePreview`, `copyrightFontCss`, `renderWithRuns`, `DEFAULT_STYLE`, `styleIsDefault` are **exported** from `SongEditor.jsx`. `benchmarks/memory/editors-check.mjs` sets every control in the real app and fails if its screen doesn't change or the other one does: add a control there when you add one here.
 
 **Run-level styling** — selected text gets bold/italic/underline/colour/font overrides stored as `runs: [{start,end,...}]` in `style_json`. `renderWithRuns(text, runs)` converts to `<span style="...">` HTML.
 
@@ -22,7 +30,7 @@
 - **Slide-break rendering:** manual `⁂` breaks and max-lines auto splits look identical (gutter scissors + faint dashed rule; only the tooltip differs). Auto splits are an overlay (`computeAutoMarks`), never inserted into the DOM. Header slide numbers count both kinds.
 - **Clipboard:** copy writes a lossless `application/x-cue-song` payload (types, breaks, runs) plus labelled plain text; ⌘⇧C copies lyrics only. Paste prefers the Cue payload (copying between songs keeps sections + formatting), then the shared lyrics parser. Read-only views (Library preview, rundown preview) use `utils/lyricsClipboard.js useLyricsCopy` for the same ⌘C / ⌘⇧C behaviour.
 - **Sections created in the editor** join an existing arrangement (`restructure(..., added)`) so they reach the screen. ⌘S saves.
-- **Formatting toolbar** controls are 13px with icon alignment buttons; line height, shadow, outline and lists sit directly on the bar. `ScriptureEditor.jsx` follows the same layout (verse/reference cards, background, and a "Preview with" box that renders any typed reference).
+- `ScriptureEditor.jsx` follows the same layout (verse/reference cards, background, and a "Preview with" box that renders any typed reference).
 
 **Lyrics parser (`src/shared/lyrics-parse.js`)** — the ONE lyrics → sections parser, used by the editor paste, file import (plain text / ChordPro / EasyWorship / GHS), the web scraper, and set-list "create from lyrics". `parseLyrics(raw)` returns `{sections, arrangement}`:
 - Also reads markdown titles, a sung-order line (`V1 C V2 C B C` → `arrangement`), number-only and inline verse labels, half-typed brackets (`Verse 1]`), chat and karaoke prefixes, and double-spaced pastes (paste only; file import never closes up spacing).

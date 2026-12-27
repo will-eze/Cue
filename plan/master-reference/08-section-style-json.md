@@ -7,8 +7,8 @@ All of it is in `src/renderer/utils/themeStyle.js`, tested by `themeStyle.test.m
 
 | Stored | Marked | What it means |
 |---|---|---|
-| **Changes** | `follow: true` | Only what was changed. The rest comes from the theme, live. A key at the top is the **full screen's alone**, a key in `lt` the **lower third's alone**. |
-| **A complete look** | no mark | Saved by Cue 37.13 or older, or a theme loaded into the song. Used as it is, whatever the theme, until "Reset to theme". |
+| **Changes** | `follow: true` | Only what was changed. The rest comes from the theme, live. With no `lt` the lower third **matches**: a change to the words is on both screens. With an `lt`, even an empty one, the two are **separate**: a key at the top is the full screen's alone, a key in `lt` the lower third's alone. |
+| **A complete look** | no mark | Saved by Cue 37.13 or older, or a theme loaded into the song. Used as it is, whatever the theme, until "Reset to theme". Its `lt` can come from the loaded theme, so `matched` says the two are separate: it holds the `lt` to go back to, and `lt` then holds the lower third's whole look. |
 
 - Inline `runs` (bold or coloured words) and a dragged `textBox` need no mark. The runs show on both screens.
 - An older style holding only defaults and `runs` follows its theme. Older Cues saved every empty field with one bold word, and that hid the theme.
@@ -16,12 +16,13 @@ All of it is in `src/renderer/utils/themeStyle.js`, tested by `themeStyle.test.m
 
 | Function | Does |
 |---|---|
-| `mergeSlideStyle(stored, theme)` | What the screens are sent. For a full screen change it writes the theme's own value into `lt`, so the lower third doesn't move with it. |
+| `mergeSlideStyle(stored, theme)` | What the screens are sent. Matching, it writes each change to the words into `lt` too, over the theme's own `lt`. Separate, it writes the theme's value there, so the lower third doesn't move. |
 | `resolveLtStyle(style)` | The lower third's style: the full screen's, with `style.lt` over it. Word for word in `output/lt-core.js`; the test compares them. |
 | `shownStyle` / `changeStyle` / `resetStyle` | What an editor's controls show for one screen, what to store after a change there, and one screen back to the theme. A value put back to the theme's is no longer stored. |
+| `isSeparate` / `separate` / `match` | The "Match full screen" switch. `separate` keeps the lower third as it looks at that moment. `changeStyle` on the lower third calls it. |
 | `refLook` / `refChanges` | The reference line. Its base is right-aligned with no theme. When the rundown or item has a theme it keeps its place and size, in the theme's font and colour. |
 
-`lt` takes every text setting the lower third can show (`LT_OVERRIDE_KEYS`), the bar (`ltBar`), the accent line, and `form`, `anchor`, `anim` and `maxLines`. `null` in `lt` means "the usual", not "the same as the full screen". Lists and paragraph gaps (`listStyle`, `bulletSpacing`, `paragraphSpacing`) are the only ones it never takes from the full screen: before this they showed there and not on the lower third, and nobody's songs should change by themselves.
+`lt` takes every text setting the lower third can show (`LT_OVERRIDE_KEYS`), the bar (`ltBar`), the accent line, and `form`, `anchor`, `anim` and `maxLines`. `null` in `lt` means "the usual", not "the same as the full screen". Lists and paragraph gaps (`listStyle`, `bulletSpacing`, `paragraphSpacing`) are never taken from a full screen look that was saved before this: they showed there and not on the lower third, and nobody's songs should change by themselves. A list added now, while matching, is written into `lt` and shows on both.
 
 ### The fields
 

@@ -76,7 +76,7 @@ try {
   const named = (label, ms = 300) => cue.do(`const b = [...document.querySelectorAll('button')].filter((x) => x.innerText.trim() === ${JSON.stringify(label)} || x.innerText.trim().startsWith(${JSON.stringify(label + '\n')})).at(-1); if (!b) throw new Error('no button: ' + ${JSON.stringify(label)}); b.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })); b.click(); await wait(${ms});`);
   const font = (v) => cue.do(`const s = [...document.querySelectorAll('select[title="Font"]')].at(-1); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, ${JSON.stringify(v)}); s.dispatchEvent(new Event('change', { bubbles: true })); await wait(300);`);
   const edit = (id) => cue.do(`document.querySelector('[data-item-id="${id}"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 200, clientY: 250 })); await wait(300); [...document.querySelectorAll('[role="menuitem"]')].find((b) => b.innerText.trim().endsWith('Edit')).click(); await wait(1500);`);
-  const previews = async (name, s) => { await named('Full'); same(`${name}: the editor's full screen`, s.f, await until(() => op(EDITOR.full), (v) => v && !differ(s.f, v).length)); await named('L3'); same(`${name}: the editor's lower third`, s.l, await until(() => op(EDITOR.lt), (v) => v && !differ(s.l, v).length)); };
+  const previews = async (name, s) => { await named('Full screen'); same(`${name}: the editor's full screen`, s.f, await until(() => op(EDITOR.full), (v) => v && !differ(s.f, v).length)); await named('Lower third'); same(`${name}: the editor's lower third`, s.l, await until(() => op(EDITOR.lt), (v) => v && !differ(s.l, v).length)); };
   const [plain, bold, old] = made.items;
 
   await rundown(made.a);
@@ -87,12 +87,12 @@ try {
 
   // Only the lower third changes.
   await go(plain, 'before the change'); await edit(plain); await previews('untouched', theme); await shot(cue.op, 'styles-editor-before');
-  await font('Oswald'); await press('Align left'); await press('All caps'); await press('Bulleted list'); const lt = await steady(() => op(EDITOR.lt)); await shot(cue.op, 'styles-editor-lt'); await named('Full'); const fe = await until(() => op(EDITOR.full), (v) => v && !differ(theme.f, v).length); same('the editor leaves the full screen alone', theme.f, fe);
+  await font('Oswald'); await press('Align left'); await press('All caps'); await press('Bulleted list'); const lt = await steady(() => op(EDITOR.lt)); await shot(cue.op, 'styles-editor-lt'); await named('Full screen'); const fe = await until(() => op(EDITOR.full), (v) => v && !differ(theme.f, v).length); same('the editor leaves the full screen alone', theme.f, fe);
   await named('Save song', 1500); const one = await go(plain, 'own lower third'); same('the full screen is exactly as it was', theme.f, one.f); same('the lower third is what the editor showed', lt, one.l); changed('and it has the changes', theme.l, one.l, ['fontFamily', 'textAlign', 'textTransform', 'list']);
-  const stored = async () => cue.do(`return (await window.cue.songs.get(${made.songs[0]})).sections.map((s) => s.style_json);`); let kept = await stored(); ok('only the changes are stored, on every verse', kept.every((s) => s === kept[0]) && Object.keys(JSON.parse(kept[0])).sort().join() === 'follow,lt', kept[0]);
+  const stored = async () => cue.do(`return (await window.cue.songs.get(${made.songs[0]})).sections.map((s) => s.style_json);`); let kept = await stored(); ok('only the changes are stored, on every section', kept.every((s) => s === kept[0]) && Object.keys(JSON.parse(kept[0])).sort().join() === 'follow,lt', kept[0]);
 
   // Only the full screen changes.
-  await edit(plain); await named('Full'); await press('Italic'); await press('Align right'); await named('Save song', 1500); const two = await go(plain, 'own full screen too'); same('the lower third is exactly as it was', one.l, two.l); changed('the full screen has the changes', one.f, two.f, ['fontStyle', 'textAlign']);
+  await edit(plain); await named('Full screen'); await press('Italic'); await press('Align right'); await named('Save song', 1500); const two = await go(plain, 'own full screen too'); same('the lower third is exactly as it was', one.l, two.l); changed('the full screen has the changes', one.f, two.f, ['fontStyle', 'textAlign']);
   await shot(FS, 'styles-full'); await shot(LT, 'styles-lower'); await edit(plain); await previews('both changed', two); await shot(cue.op, 'styles-editor'); await named('Cancel');
 
   // Another theme: whatever wasn't changed follows it.
@@ -115,15 +115,15 @@ try {
   await cue.do(`await window.cue.output.lowerthird.setFontScale(100);`);
 
   // Back to the theme, one screen at a time.
-  await edit(plain); await named('L3'); await press('Reset all formatting to the theme'); await named('Save song', 1500); const back = await go(plain, 'lower third reset'); same('the lower third is the theme’s again', theme.l, back.l); same('the full screen keeps its own', two.f, back.f);
-  await edit(plain); await named('Full'); await press('Reset all formatting to the theme'); await named('Save song', 1500); const clean = await go(plain, 'both reset'); same('the full screen is the theme’s again', theme.f, clean.f); kept = await stored(); ok('nothing is left in the song', kept.every((s) => s === null), kept.join());
+  await edit(plain); await named('Lower third'); await named('Reset to theme'); await named('Save song', 1500); const back = await go(plain, 'lower third reset'); same('the lower third is the theme’s again', theme.l, back.l); same('the full screen keeps its own', two.f, back.f);
+  await edit(plain); await named('Full screen'); await named('Reset to theme'); await named('Save song', 1500); const clean = await go(plain, 'both reset'); same('the full screen is the theme’s again', theme.f, clean.f); await edit(plain); await named('Lower third'); await cue.do(`document.querySelector('[role="switch"][aria-label="Match full screen"]').click(); await wait(300);`); await named('Save song', 1500); kept = await stored(); ok('nothing is left in the song', kept.every((s) => s === null), kept.join());
 
   // Verses, and their reference line, with no theme on the rundown.
   await rundown(made.b); const verse = await go(made.verse, 'verse');
   const looks = () => cue.do(`[...document.querySelectorAll('button.tab')].find((x) => x.textContent.trim().startsWith('Scripture')).click(); await wait(600); document.querySelector('[title="Scripture appearance"]').click(); await wait(1200);`);
-  await looks(); await named('L3'); await press('Align left'); await named('Reference'); await press('Italic'); await press('Align centre'); await shot(cue.op, 'styles-verse'); await named('Save appearance', 1200);
+  await looks(); await named('Lower third'); await press('Align left'); await named('Reference'); await press('Italic'); await press('Align centre'); await shot(cue.op, 'styles-verse'); await named('Save appearance', 1200);
   const ref = await go(made.verse, 'verse, own lower third'); same('the full screen verse is as it was', verse.f, ref.f); changed('the lower third has its own', verse.l, ref.l, ['textAlign', 'foot']); ok('and its own reference line', ref.l.foot.fontStyle === 'italic' && ref.l.foot.textAlign === 'center' && verse.l.foot.textAlign === 'right', `${ref.l.foot.fontStyle} ${ref.l.foot.textAlign}`);
-  await looks(); await named('Full'); await named('Reference'); await press('All caps'); await press('Bold'); await named('Save appearance', 1200); const cap = await go(made.verse, 'verse, own full screen reference'); same('the lower third is as it was', ref.l, cap.l); ok('nothing went wrong in the window', !errors.length, errors.join(' | '));
+  await looks(); await named('Full screen'); await named('Reference'); await press('All caps'); await press('Bold'); await named('Save appearance', 1200); const cap = await go(made.verse, 'verse, own full screen reference'); same('the lower third is as it was', ref.l, cap.l); ok('nothing went wrong in the window', !errors.length, errors.join(' | '));
   await shot(FS, 'styles-verse-full'); await shot(LT, 'styles-verse-lower');
 } catch (e) { bad++; console.log('FAILED', e.stack); try { fs.writeFileSync(`${OUT}/styles-stopped.png`, Buffer.from((await cue.op.send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64')); } catch {} }
 finally { await cue.stop(); if (chrome && chrome.exitCode == null) { await wait(1500); if (chrome.exitCode == null) chrome.kill(); } if (prof) fs.rmSync(prof, { recursive: true, force: true, maxRetries: 5 }); }

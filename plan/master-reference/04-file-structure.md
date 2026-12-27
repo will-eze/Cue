@@ -58,7 +58,6 @@ src/
 │   │   │                     song.tags[] get-or-created + assigned). existingTitleSet (duplicate flagging).
 │   │   │                     GHS hymnal: readBundledGhsRows, seedGhsHymnal (once, ghs_seeded flag),
 │   │   │                     tagGhsSongs (idempotent backfill of the GHS tag onto "GHS N …" songs).
-│   │   │                     applyStyleToSong(songId, styleJson): merges style into every section (preserving inline runs).
 │   │   ├── services.js       Service / rundown CRUD. resolveItem() joins media paths.
 │   │   ├── media.js          Media import (copy to userData/media/), list, delete, folders. deleteAllMedia()
 │   │   │                     wipes every asset + folder + file and resets the global media settings keys (Danger Zone).
@@ -124,7 +123,7 @@ src/
 │   │
 │   ├── ipc/
 │   │   ├── songs.ipc.js      Registers songs:*, tags:* handlers (incl. importParse/importGhs/importCommit,
-│   │   │                     songScrape:search/fetch, songs:applyStyleToSong).
+│   │   │                     songScrape:search/fetch).
 │   │   ├── services.ipc.js   Registers services:* handlers.
 │   │   ├── media.ipc.js      Registers media:* handlers.
 │   │   ├── output.ipc.js     Registers output:* handlers (incl. graphic/ticker/overlay + channel show_program/
@@ -383,22 +382,20 @@ src/
 │   │   ├── ShortcutsOverlay.jsx   ? cheatsheet modal; reads the live shortcut settings. Also opened by Settings → Shortcuts "View All".
 │   │   ├── TopBarTabs.jsx         Customisable top-nav extras: pinnable Settings-subsection deep-link tabs (dnd reorder, ×-unpin, + picker, Reset). Persisted in the `topbar_tabs` setting.
 │   │   ├── UndoRedoButtons.jsx    Shared editor-toolbar Undo/Redo pair, driven by a useEditHistory instance.
+│   │   ├── LookBar.jsx            The row above the controls in the song and scripture editors: Full screen / Lower third tabs,
+│   │   │                          Match full screen, whose look it is, Reset. DecidedElsewhere: shown when a theme decides.
 │   │   ├── SongEditor.jsx         Full-screen song CRUD modal (createPortal). Lyrics pane is ONE continuous
 │   │   │                          contentEditable document (section heads = non-editable data-head chips, ⁂ breaks =
 │   │   │                          data-break lines); see §16. "Also called" lists learned set-list aliases.
-│   │   │                          Two-tab preview: Fullscreen (1920×1080 scaled SlidePreview) + Lower Third (LowerThirdPreview).
-│   │   │                          FormattingToolbar: Row 1 (font/size/color/B/I/U/AA/H-align/V-align/Reset).
-│   │   │                          Row 2 (line/track spacing, shadow on+controls, stroke on+controls,
-│   │   │                                 Box presets+x/y/w/h — fullscreen only;
-│   │   │                                 Bar on+color+opacity+solid toggle — lower-third only).
+│   │   │                          Full screen and Lower third tabs (LookBar.jsx) choose what is edited and previewed.
+│   │   │                          FormattingToolbar: every control once, see §16.
 │   │   │                          SlidePreview: ResizeObserver scales 1920×1080 canvas. LowerThirdPreview: checkerboard.
 │   │   │                          DEFAULT_STYLE includes ltBar (lower-third gradient bar control).
-│   │   │                          TEXTBOX_PRESETS: Full / Top / Middle / Bottom / L3.
 │   │   │                          Header "Load Theme…" dropdown (shown when ≥1 theme): applies the theme's style_json
 │   │   │                          to the section style state and always swaps in the theme's background.
 │   │   │                          Exports FormattingToolbar, SlidePreview, DEFAULT_STYLE (reused by ThemeSettings).
-│   │   │                          Tags row is always shown: toggles existing tags + a "+ New" inline input that creates a tag
-│   │   │                          (tags.create, auto palette colour) and auto-selects it — no need to visit Settings.
+│   │   │                          Tags row is always shown: toggles existing tags + a "+ New" inline input for a new tag
+│   │   │                          (auto palette colour), made when the song is saved.
 │   │   │                          Paste Song parser (parseSong). renderWithRuns (exported). Escape key closes.
 │   │   │                          Section splitting: a Split button / ⌘-Ctrl+Enter inserts a slide break at the caret
 │   │   │                          (a contenteditable=false styled divider that round-trips to the ⁂ marker via
