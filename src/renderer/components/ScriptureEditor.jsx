@@ -14,7 +14,8 @@ import { normalizeLookStyle } from '../utils/presentationThemes';
 import { useFonts } from '../utils/fonts';
 import { FormattingToolbar, SlidePreview } from './SongEditor';
 import { LowerThirdPreview } from './LowerThirdBand';
-import { DEFAULT_STYLE, shownStyle, changeStyle, resetStyle, ownStyle, storedStyle, refChanges } from '../utils/themeStyle';
+import LookBar, { DecidedElsewhere } from './LookBar';
+import { DEFAULT_STYLE, shownStyle, changeStyle, resetStyle, ownStyle, storedStyle, refChanges, refLook, isSeparate, separate, match } from '../utils/themeStyle';
 import { EditorTheme } from '../utils/editorTheme';
 
 // Global scripture appearance editor — the styling counterpart to SongEditor.
@@ -23,7 +24,8 @@ import { EditorTheme } from '../utils/editorTheme';
 // default scripture background. Saves to settings:
 //   scripture_style_json     — what verses change from the default theme, for each screen (utils/themeStyle.js)
 //   scripture_ref_style_json — the same for the reference line
-//   global_bg_scripture_id   — default background (override order: per-slot → this → black)
+//   global_bg_scripture_id   — default background
+// In a rundown with a theme, verses follow that theme instead, and only the reference line's place and size are used.
 
 const SAMPLE_TEXT =
   'For God so loved the world, that he gave his only begotten Son, that whosoever ' +
@@ -44,16 +46,12 @@ export default function ScriptureEditor({ onClose: closeNow, onSave }) {
   });
   const { style, refStyle, background } = doc.state;
   const [onClose, discardPrompt] = useDiscardGuard(doc.canUndo, closeNow);
-  const setStyle = (updater) =>
-    doc.set((d) => ({ ...d, style: typeof updater === 'function' ? updater(d.style) : updater }), 'sc:style');
-  const setRefStyle = (updater) =>
-    doc.set((d) => ({ ...d, refStyle: typeof updater === 'function' ? updater(d.refStyle) : updater }), 'sc:refStyle');
-  const setBackground = (value) =>
-    doc.set((d) => ({ ...d, background: typeof value === 'function' ? value(d.background) : value }));
+  const setBackground = (background) => doc.set((d) => ({ ...d, background }));
   useUndoRedoKeys(doc.undo, doc.redo);
 
   const [target, setTarget] = useState('verse');                  // 'verse' | 'reference'
-  const [previewTemplate, setPreviewTemplate] = useState('fullscreen');
+  const [screen, setScreen] = useState('fullscreen');             // the screen being edited: 'fullscreen' | 'lowerthird'
+  const [elsewhere, setElsewhere] = useState(false);              // in a rundown with a theme: edit the look for the others
   const [showBgPicker, setShowBgPicker] = useState(false);
   const [showThemePicker, setShowThemePicker] = useState(false);
   const [bgLoading, setBgLoading] = useState(false);
@@ -94,24 +92,40 @@ export default function ScriptureEditor({ onClose: closeNow, onSave }) {
       const refJson = await window.cue.settings.get('scripture_ref_style_json');
       const bgId = await window.cue.settings.get('global_bg_scripture_id');
       const asset = bgId ? await window.cue.media.get(bgId) : null;
-      doc.reset({
+      doc.reset(pair({
         style: ownStyle(styleJson),
         refStyle: refChanges(refJson, REF_BASE),
         background: asset || null,
-      });
+      }));
       setLoaded(true);
     })();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // The controls change the part and the screen that is shown, and nothing else.
-  const theme = useContext(EditorTheme).scripture, themeStyle = theme?.style || null;
-  const shown = shownStyle(style, themeStyle), shownRef = shownStyle(refStyle, null, 'fullscreen', REF_BASE);
-  const isVerse = target === 'verse';
-  const activeStyle = previewTemplate !== 'lowerthird' ? (isVerse ? shown : shownRef)
-    : isVerse ? shownStyle(style, themeStyle, 'lowerthird') : shownStyle(refStyle, null, 'lowerthird', REF_BASE);
-  const changeVerse = (next) => setStyle((own) => changeStyle(own, themeStyle, next, previewTemplate));
-  const changeRef = (next) => setRefStyle((own) => changeStyle(own, null, next, previewTemplate, REF_BASE));
-  const reset = resetStyle(isVerse ? style : refStyle, previewTemplate);
+  const { scripture: theme, rundown } = useContext(EditorTheme), themeStyle = theme?.style || null;
+  const themed = !!rundown?.style && !elsewhere, behind = themed ? rundown : theme; // the theme behind what the previews show
+  const isVerse = target === 'verse', lower = screen === 'lowerthird';
+  // The verse and its reference share one "Match full screen".
+  const pair = (d) => (isSeparate(d.style) || isSeparate(d.refStyle) ? { ...d, style: separate(d.style, themeStyle), refStyle: separate(d.refStyle, null, REF_BASE) } : d);
+  const setMatch = (on) => doc.set((d) => (on ? { ...d, style: match(d.style), refStyle: match(d.refStyle) } : pair({ ...d, style: separate(d.style, themeStyle) })));
+
+  // The previews show what goes out. The controls show, and change, the part and the screen that are chosen.
+  const shown = shownStyle(themed ? null : style, behind?.style || null);
+  const shownRef = themed ? { ...REF_BASE, ...refLook(refStyle, true, rundown.style) } : shownStyle(refStyle, null, 'fullscreen', REF_BASE);
+  const lookOf = (id, on = screen) => (id === 'verse' ? shownStyle(themed ? null : style, behind?.style || null, on) : shownStyle(refStyle, null, on, REF_BASE));
+  const activeStyle = lookOf(target);
+  const change = (id, next, on = screen) => {
+    const part = id === 'verse' ? 'style' : 'refStyle', was = lookOf(id, on), key = Object.keys(next).find((k) => JSON.stringify(next[k]) !== JSON.stringify(was[k]));
+    if (key) doc.set((d) => pair({ ...d, [part]: id === 'verse' ? changeStyle(d.style, themeStyle, next, on) : changeStyle(d.refStyle, null, next, on, REF_BASE) }), `look:${id}:${on}:${key}`);
+  };
+  const reset = resetStyle(isVerse ? style : refStyle, screen), decided = themed && isVerse;
+  // What does nothing for this part on this screen. In a rundown's theme the reference takes its font and colour.
+  const hide = isVerse ? ['listStyle', 'paragraphSpacing', ...(lower ? ['verticalAlign'] : [])]
+    : ['lineSpacing', 'paragraphSpacing', 'listStyle', 'justify', 'verticalAlign', 'bgScrim', ...(!lower && activeStyle.pos ? ['align'] : []), ...(themed ? ['fontFamily', 'color', ...Object.keys(rundown.style.refStyle || {})] : [])];
+
+  // The default background is only one of the places a verse's picture can come from.
+  const themeBg = !!(behind?.bgPath || behind?.style?.bgCss);
+  const bgPath = themed ? (behind.bgPath ?? (behind.style.bgCss ? null : background?.path)) : background?.path ?? theme?.bgPath;
+  const bgNote = !themeBg ? null : themed ? `This rundown uses ${behind.name}'s` : background ? `Verses in a rundown use ${behind.name}'s` : `From ${behind.name}`;
 
   // Apply a scripture theme: verse style (minus the reference sub-style) → the
   // verse, style.refStyle → the reference line, and resolve its bgRef background.
@@ -123,28 +137,30 @@ export default function ScriptureEditor({ onClose: closeNow, onSave }) {
       // text style — one look applies to any content.
       const ts = normalizeLookStyle(raw);
       const { refStyle: refS, ...verse } = ts;
-      // Apply verse + reference style as ONE undo step (a theme is one action).
-      doc.set((d) => ({
+      // ONE undo step: verse, reference and background.
+      const load = (asset) => doc.set((d) => pair({
         ...d,
         style: { ...DEFAULT_STYLE, ...verse },
         refStyle: refS ? refChanges(refS, REF_BASE) : d.refStyle,
+        ...(asset ? { background: asset } : {}),
       }));
+      setElsewhere(true); // it is for rundowns without a theme
       if (theme.background_id && theme.background_path) {
-        setBackground({ id: theme.background_id, path: theme.background_path, filename: theme.background_filename });
+        load({ id: theme.background_id, path: theme.background_path, filename: theme.background_filename });
       } else if (raw.bgMotion) {
         const t = await window.cue.themes.resolveBackground(theme.id);
-        setBackground({ id: t.background_id, path: t.background_path, filename: t.background_filename });
+        load({ id: t.background_id, path: t.background_path, filename: t.background_filename });
       } else if (raw.bgRef) {
         setBgLoading(true);
         try {
           const asset = await window.cue.backgrounds.download(raw.bgRef);
-          setBackground({ id: asset.id, path: asset.path, filename: asset.filename });
+          load({ id: asset.id, path: asset.path, filename: asset.filename });
         } catch {
-          // Style applied, but the background couldn't be fetched — surface it.
+          load();
           toast.error(`Couldn't download “${theme.name}” background`);
         }
         finally { setBgLoading(false); }
-      }
+      } else load();
     } catch {}
   }
 
@@ -188,15 +204,18 @@ export default function ScriptureEditor({ onClose: closeNow, onSave }) {
 
   const refLine = `${sample.ref} (${sample.abbrev})`;
 
-  // One-line summary of a style for the cards on the left.
-  const summary = (st) => [
-    st.fontFamily || 'Theme font',
-    st.fontSize ? `${st.fontSize}px` : null,
-    st.bold ? 'Bold' : null,
-    st.italic ? 'Italic' : null,
-    st.uppercase ? 'All caps' : null,
-    st.align ? ({ left: 'Left', center: 'Centred', right: 'Right', justify: 'Justified' })[st.align] : null,
-  ].filter(Boolean).join(' · ');
+  // One-line summary for the cards on the left, for the screen on the tab.
+  const summary = (id) => {
+    const st = lookOf(id), font = id === 'verse' || !themed ? st.fontFamily : rundown.style.fontFamily;
+    return [
+      font || 'Default font',
+      st.fontSize && (lower || id === 'reference') ? `${st.fontSize}px` : null,
+      st.bold ? 'Bold' : null,
+      st.italic ? 'Italic' : null,
+      st.uppercase ? 'All caps' : null,
+      ({ left: 'Left', center: 'Centred', right: 'Right', justify: 'Justified' })[st.align],
+    ].filter(Boolean).join(' · ');
+  };
 
   return createPortal(
     <div className="fixed inset-0 bg-background/90 backdrop-blur-sm flex items-center justify-center z-50 p-2">
@@ -242,9 +261,9 @@ export default function ScriptureEditor({ onClose: closeNow, onSave }) {
             <section className="flex flex-col gap-sm">
               <h3 className="text-[13px] font-semibold text-on-surface">What you're styling</h3>
               {[
-                { id: 'verse', label: 'Verse text', body: sample.text, st: shown, clamp: true },
-                { id: 'reference', label: 'Reference', body: refLine, st: shownRef },
-              ].map(({ id, label, body, st, clamp }) => (
+                { id: 'verse', label: 'Verse text', body: sample.text, clamp: true },
+                { id: 'reference', label: 'Reference', body: refLine },
+              ].map(({ id, label, body, clamp }) => (
                 <button key={id}
                   onMouseDown={(e) => { e.preventDefault(); setTarget(id); }}
                   aria-pressed={target === id}
@@ -254,12 +273,9 @@ export default function ScriptureEditor({ onClose: closeNow, onSave }) {
                       : 'border-outline-variant/30 bg-surface-container hover:border-outline-variant/60'
                   }`}
                 >
-                  <span className="flex items-center justify-between gap-sm">
-                    <span className={`text-[13px] font-semibold ${target === id ? 'text-primary' : 'text-on-surface'}`}>{label}</span>
-                    {target === id && <span className="text-[12px] text-primary">Editing</span>}
-                  </span>
+                  <span className={`block text-[13px] font-semibold ${target === id ? 'text-primary' : 'text-on-surface'}`}>{label}</span>
                   <span className={`block mt-xs text-[15px] leading-snug text-on-surface ${clamp ? 'line-clamp-3' : 'truncate'}`}>{body}</span>
-                  <span className="block mt-xs text-[12px] text-on-surface-variant truncate">{summary(st)}</span>
+                  <span className="block mt-xs text-[12px] text-on-surface-variant truncate">{summary(id)}</span>
                 </button>
               ))}
             </section>
@@ -269,11 +285,11 @@ export default function ScriptureEditor({ onClose: closeNow, onSave }) {
               <div className="flex items-center gap-md">
                 <button onClick={() => setShowBgPicker(true)} title="Choose a background"
                   className="w-32 aspect-video shrink-0 rounded-lg border border-outline-variant/30 bg-surface-container overflow-hidden cursor-pointer group relative">
-                  {background ? (
-                    /\.(mp4|webm|mov)$/i.test(background.path)
-                      ? <video src={mediaUrl(background.path)} className="w-full h-full object-cover" muted />
-                      : <Picture path={background.path} className="w-full h-full object-cover" />
-                  ) : (
+                  {(background || theme?.bgPath) ? (
+                    /\.(mp4|webm|mov)$/i.test(background?.path || theme.bgPath)
+                      ? <video src={mediaUrl(background?.path || theme.bgPath)} className="w-full h-full object-cover" muted />
+                      : <Picture path={background?.path || theme.bgPath} className="w-full h-full object-cover" />
+                  ) : theme?.style?.bgCss ? <span className="block w-full h-full" style={{ background: theme.style.bgCss }} /> : (
                     <span className="w-full h-full flex items-center justify-center">
                       <span className="material-symbols-outlined text-on-surface-variant/70 text-[22px]">wallpaper</span>
                     </span>
@@ -287,6 +303,7 @@ export default function ScriptureEditor({ onClose: closeNow, onSave }) {
                   {background && <button onClick={() => setBackground(null)} className="btn btn-sm btn-ghost !text-danger">Remove</button>}
                 </div>
               </div>
+              {bgNote && <p className="text-[12px] text-on-surface-variant" data-bg-source>{bgNote}</p>}
             </section>
 
             <section className="flex flex-col gap-sm">
@@ -307,41 +324,38 @@ export default function ScriptureEditor({ onClose: closeNow, onSave }) {
 
           {/* Right: toolbar + live preview, as in the Song Editor */}
           <div className="flex-1 min-w-0 flex flex-col">
-            <FormattingToolbar
-              style={activeStyle}
-              onChange={isVerse ? changeVerse : changeRef}
-              onReset={reset && (() => (isVerse ? setStyle : setRefStyle)(reset))}
-              fonts={fonts}
-              hasSelection={() => false}
-              execCmd={() => {}}
-              previewTemplate={previewTemplate}
-              autoSize={target !== 'reference' && previewTemplate !== 'lowerthird'}
-              simple={target === 'reference'}
-            />
+            <LookBar screen={screen} onScreen={setScreen}
+              status={decided ? null : reset ? 'Own look' : isVerse ? (behind?.name ? `Theme: ${behind.name}` : 'No theme') : 'Usual look'}
+              resetLabel={isVerse && theme ? 'Reset to theme' : 'Reset'}
+              onReset={!decided && reset && (() => doc.set((d) => pair({ ...d, [isVerse ? 'style' : 'refStyle']: resetStyle(isVerse ? d.style : d.refStyle, screen) })))}
+              separate={isSeparate(style) || isSeparate(refStyle)} onMatch={!decided && setMatch} />
+            {decided ? (
+              <DecidedElsewhere text={`Verses in this rundown follow its theme, ${rundown.name}`} choose="rundown" instead="Edit the look for other rundowns" onInstead={() => setElsewhere(true)} />
+            ) : (
+              <FormattingToolbar
+                style={activeStyle}
+                onChange={(next) => change(target, next)}
+                fonts={fonts}
+                hasSelection={() => false}
+                execCmd={() => {}}
+                previewTemplate={screen}
+                autoSize={isVerse && !lower}
+                simple={!isVerse}
+                look={{ usual: isVerse ? shownStyle(null, themeStyle, screen) : REF_BASE, usualSize: isVerse ? 72 : lower ? 18 : 20, shadow: isVerse }}
+                hide={hide}
+              />
+            )}
 
             <div className="flex-1 flex flex-col min-h-0 bg-surface-container-lowest p-md">
-              <div className="flex items-center justify-between mb-sm flex-shrink-0">
-                <span className="text-[12px] text-on-surface-variant">
-                  {target === 'reference' ? 'Reference' : 'Verse text'} · {previewTemplate === 'lowerthird' ? 'Lower third' : 'Fullscreen'}
-                </span>
-                <div className="flex items-center gap-[2px] bg-surface-container rounded-md p-[2px]">
-                  {[{ id: 'fullscreen', label: 'Full' }, { id: 'lowerthird', label: 'L3' }].map(({ id, label }) => (
-                    <button key={id}
-                      onMouseDown={(e) => { e.preventDefault(); setPreviewTemplate(id); }}
-                      className={`btn btn-xs btn-toggle ${previewTemplate === id ? 'is-on' : ''}`}
-                    >{label}</button>
-                  ))}
-                </div>
-              </div>
               <div className="flex-1 flex items-center justify-center min-h-0 overflow-hidden">
                 {/* Height-bound 16:9 box: fits the available section regardless of toolbar height */}
                 <div className="h-full max-w-full relative" style={{ aspectRatio: '16 / 9' }}>
-                  {previewTemplate === 'lowerthird' ? (
+                  {lower ? (
                     <LowerThirdPreview text={sample.text} runs={[]} style={shown} copyright={refLine} copyrightAlign="right" copyrightStyle={shownRef} />
                   ) : (
-                    <SlidePreview text={sample.text} runs={[]} style={shown} backgroundPath={background?.path ?? theme?.bgPath ?? null} copyright={refLine} copyrightAlign="right" copyrightStyle={shownRef}
-                      onTextBoxChange={(box) => changeVerse({ ...shown, textBox: box })}
-                      onRefPosChange={(pos) => changeRef({ ...shownRef, pos })} />
+                    <SlidePreview text={sample.text} runs={[]} style={shown} backgroundPath={bgPath ?? null} copyright={refLine} copyrightAlign="right" copyrightStyle={shownRef}
+                      onTextBoxChange={themed ? undefined : (box) => change('verse', { ...shown, textBox: box })}
+                      onRefPosChange={(pos) => change('reference', { ...lookOf('reference'), pos })} />
                   )}
                   {bgLoading && (
                     <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-xs bg-background/55 pointer-events-none">
@@ -357,11 +371,7 @@ export default function ScriptureEditor({ onClose: closeNow, onSave }) {
 
         {discardPrompt}
         {/* Footer */}
-        <div className="flex items-center justify-between gap-md px-lg py-sm border-t border-outline-variant/30 bg-surface-container-high flex-shrink-0">
-          <span className="flex items-center gap-xs text-body-md text-on-surface-variant min-w-0 truncate">
-            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${storedStyle(style) ? 'bg-tertiary' : 'bg-on-surface-variant/50'}`} />
-            {storedStyle(style) ? 'Custom style' : 'Using the theme defaults'}
-          </span>
+        <div className="flex items-center justify-end px-lg py-sm border-t border-outline-variant/30 bg-surface-container-high flex-shrink-0">
           <div className="flex items-center gap-sm shrink-0">
             {saveError && <span className="text-body-md text-error">{saveError}</span>}
             <button onClick={onClose} className="btn btn-ghost">Cancel</button>

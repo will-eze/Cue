@@ -28,7 +28,6 @@ contextBridge.exposeInMainWorld('cue', {
     scrapeSearch: (query, how) => ipcRenderer.invoke('songScrape:search', query, how),
     findOnline: (title, how) => ipcRenderer.invoke('songScrape:find', title, how),
     scrapeFetch: (candidate) => ipcRenderer.invoke('songScrape:fetch', candidate),
-    applyStyleToSong: (songId, styleJson) => ipcRenderer.invoke('songs:applyStyleToSong', songId, styleJson),
     // CCLI usage reporting
     logUsage: (songId) => ipcRenderer.invoke('songs:logUsage', songId),
     usageReport: (fromIso, toIso) => ipcRenderer.invoke('songs:usageReport', fromIso, toIso),

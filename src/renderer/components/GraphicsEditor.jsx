@@ -902,6 +902,7 @@ export default function GraphicsEditor({ graphic, onClose: closeNow, onSaved }) 
               previewTemplate={(isLT && target === 'name') || (isCD && target !== 'message') ? 'fullscreen' : 'lowerthird'}
               simple={isTK || (isLT && target === 'title') || (isCD && target === 'message')}
               allowBoxFill={false} // graphics boxes use the ltBar bar control instead
+              hide={['bgScrim']} // a graphic has no background of its own to darken
             />
           </>
         )}

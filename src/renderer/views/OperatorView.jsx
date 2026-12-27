@@ -208,7 +208,7 @@ export default function OperatorView({
   // Bumped when a theme default / rundown assignment changes from the Library Themes
   // tab, so the live cascade (serviceData + defaults) re-reads and output updates.
   const [themeTick, setThemeTick] = useState(0);
-  const [themeMap, setThemeMap] = useState({}); // theme id -> { name, style, bgPath }
+  const [themeMap, setThemeMap] = useState({}); // theme id -> { name, style, bgPath, bgId }
 
   // Lower-third size (percent → fraction, mirrors output/lowerthird.js).
   async function loadTextSizing() {
@@ -306,17 +306,17 @@ export default function OperatorView({
         // token theme — renders correctly as a song/scripture look (one look, any surface).
         { const parsed = safeParse(t.style_json, null); try { style = parsed ? normalizeLookStyle(parsed) : null; } catch { style = null; } }
         if (style?.mix) { const { mix, ...rest } = style; style = rest; } // where a changed theme came from: not part of the look
-        let bgPath = t.background_path || null;
-        if (!bgPath && style?.bgMotion) bgPath = (await window.cue.themes.resolveBackground(id).catch(() => null))?.background_path || null;
+        let bgPath = t.background_path || null, bgId = t.background_id || null;
+        if (!bgPath && style?.bgMotion) { const made = await window.cue.themes.resolveBackground(id).catch(() => null); bgPath = made?.background_path || null; bgId = made?.background_id || null; }
         // A media theme may carry an unresolved library ref — resolve it to a path.
         if (!bgPath && style?.bgRef) {
-          try { bgPath = (await window.cue.backgrounds.download(style.bgRef))?.path || null; } catch { bgPath = null; }
+          try { const got = await window.cue.backgrounds.download(style.bgRef); bgPath = got?.path || null; bgId = got?.id || null; } catch { bgPath = null; }
           if (!bgPath && !bgWarnedRef.current.has(id)) {
             bgWarnedRef.current.add(id);
             toast.show({ message: `Couldn't download the background for ${t.name || 'a theme'}. Showing it without one.`, duration: 7000 });
           }
         }
-        map[id] = { name: t.name, style, bgPath };
+        map[id] = { name: t.name, style, bgPath, bgId };
       }
       if (alive) setThemeMap(map);
     })();
@@ -2220,7 +2220,8 @@ export default function OperatorView({
   const unfoldLibrary = (e) => { if (libFolded && !e.target.closest('[data-fold]')) foldLibrary(false); };
 
   return (
-    <EditorTheme.Provider value={{ song: effectiveTheme({ id: 'editor', item_type: 'song' }), scripture: appTheme('scripture') }}>
+    <EditorTheme.Provider value={{ song: effectiveTheme({ id: 'editor', item_type: 'song' }), scripture: appTheme('scripture'),
+      rundown: serviceData?.theme_id ? effectiveTheme({ id: 'editor-verse', item_type: 'scripture' }) : null, of: effectiveTheme }}>
     <div ref={containerRef} className="flex flex-col h-full bg-background">
       {/* Notice when a DISARMED bare key is pressed — the bare G/Esc do nothing while
           disarmed (Hotkeys chip, or Settings → Shortcuts); use the GO / Clear buttons. */}

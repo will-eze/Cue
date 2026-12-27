@@ -55,7 +55,6 @@ export function registerSongsIpc() {
   ipcMain.handle('songs:setBackground', h((_e, songId, mediaId) => songs.setBackground(songId, mediaId)));
   ipcMain.handle('songs:setLock', h((_e, songId, locked) => songs.setLock(songId, locked)));
   ipcMain.handle('songs:deleteAll', h(() => songs.deleteAll()));
-  ipcMain.handle('songs:applyStyleToSong', h((_e, songId, styleJson) => songs.applyStyleToSong(songId, styleJson)));
 
   // CCLI usage reporting — log fires when a song goes live (deduped in db layer);
   // report aggregates a date range for display/CSV export.

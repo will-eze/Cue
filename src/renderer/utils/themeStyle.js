@@ -2,11 +2,14 @@
 // payload (OperatorView.buildPayload), the operator's monitors and the editors. See plan/master-reference/08.
 //
 // A stored style is one of two things:
-//   • CHANGES, marked `follow: true`: only what was changed. Everything else comes from the theme, live. A change at the
-//     top is the full screen's alone, a change in `lt` the lower third's alone. Inline `runs` (bold or coloured words)
-//     and a dragged `textBox` need no mark: an older Cue already reads those as following the theme.
+//   • CHANGES, marked `follow: true`: only what was changed. Everything else comes from the theme, live. With no `lt`
+//     the lower third MATCHES the full screen: every change to the words is on both. With an `lt`, even an empty one, the
+//     two are SEPARATE: a change at the top is the full screen's alone, a change in `lt` the lower third's alone.
+//     Inline `runs` (bold or coloured words) and a dragged `textBox` need no mark: an older Cue already reads those as
+//     following the theme.
 //   • A COMPLETE LOOK, unmarked: saved by Cue 37.13 or older, or a theme loaded into the song. It is used as it is,
-//     whatever the theme, until "Reset to theme".
+//     whatever the theme, until "Reset to theme". Its `lt` can be the loaded theme's, so what says the two are separate is
+//     `matched`: the `lt` to go back to. `lt` then holds the lower third's whole look.
 // The one older style that isn't taken at its word holds nothing but defaults and inline formatting: one bold word used
 // to save every empty field too, and that hid the theme.
 
@@ -54,8 +57,8 @@ function resolveLtStyle(style) {
 // ── end of the shared block
 export { LT_OVERRIDE_KEYS, resolveLtStyle };
 
-// Text settings both screens have. The bar and the accent line are drawn on the lower third only.
-const SHARED_KEYS = LT_OVERRIDE_KEYS.filter((k) => !LT_OWN_KEYS.includes(k) && k !== 'ltBar' && k !== 'accent');
+// Settings of the words, which both screens have. The bar and the accent line are drawn on the lower third only.
+const TEXT_KEYS = LT_OVERRIDE_KEYS.filter((k) => k !== 'ltBar' && k !== 'accent');
 const CONTENT_ONLY_KEYS = new Set(['runs', 'textBox']);
 const same = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || null);
 
@@ -73,7 +76,7 @@ export function isCompleteLook(s) {
 }
 
 // Does this style change the look, on either screen? Bold words and a moved text box don't.
-export const hasOwnStyle = (s) => isCompleteLook(s) || (isMarked(s) && Object.keys(s).some((k) => k !== 'follow' && !CONTENT_ONLY_KEYS.has(k)));
+export const hasOwnStyle = (s) => isCompleteLook(s) || (isMarked(s) && Object.keys(s).some((k) => k !== 'follow' && !CONTENT_ONLY_KEYS.has(k) && (k !== 'lt' || Object.keys(s.lt || {}).length > 0)));
 
 // A style without its look: for an item given a theme of its own, which beats a look saved in the song.
 export function contentOnly(style) {
@@ -94,11 +97,14 @@ export function mergeSlideStyle(stored, theme) {
   const { follow, lt, ...changes } = ownStyle(stored);
   const merged = { ...theme, ...changes };
   if (stored.runs?.length) merged.runs = stored.runs;
-  // The full screen's changes stop there: the lower third keeps the theme's own value.
-  const own = {};
-  for (const k of SHARED_KEYS) if (k in changes) own[k] = theme?.[k] ?? null;
-  Object.assign(own, theme?.lt, lt);
-  if (Object.keys(own).length) merged.lt = own;
+  const band = { ...theme?.lt };
+  for (const k of TEXT_KEYS) {
+    if (!(k in changes)) continue;
+    if (!lt) band[k] = changes[k]; // matching
+    else if (!(k in band) && !LT_OWN_KEYS.includes(k)) band[k] = theme?.[k] ?? null; // the full screen's change stops there
+  }
+  Object.assign(band, lt);
+  if (Object.keys(band).length) merged.lt = band;
   return merged;
 }
 
@@ -111,41 +117,67 @@ export function shownStyle(own, theme, screen = 'fullscreen', base = DEFAULT_STY
   return out;
 }
 
-const tidy = ({ follow, ...style }) => {
-  if (style.lt && !Object.keys(style.lt).length) delete style.lt;
-  return Object.entries(style).some(([k, v]) => k !== 'textBox' || !v) ? { follow: true, ...style } : style;
-};
+const tidy = ({ follow, ...style }) => (Object.entries(style).some(([k, v]) => k !== 'textBox' || !v) ? { follow: true, ...style } : style);
 
-// The controls for one screen changed what shownStyle() gave them into `next`: what to store now.
-// A value that is back to the theme's is no longer a change.
-export function changeStyle(own, theme, next, screen = 'fullscreen', base = DEFAULT_STYLE) {
-  const was = shownStyle(own, theme, screen, base), usual = shownStyle(null, theme, screen, base), follows = !isCompleteLook(own);
-  const changed = (a, b) => [...new Set([...Object.keys(a || {}), ...Object.keys(b || {})])].filter((k) => !same(a?.[k], b?.[k]));
-  const put = (to, k, v, plain) => { if (follows && same(v, plain)) delete to[k]; else to[k] = v ?? null; };
-  const out = { ...ownStyle(own) }, lt = { ...out.lt };
-  if (screen === 'lowerthird') {
-    for (const k of changed(was, next)) if (LT_OVERRIDE_KEYS.includes(k)) put(lt, k, next[k], usual[k]);
-    for (const k of changed(was.lt, next.lt)) put(lt, k, next.lt?.[k], usual.lt?.[k]); // shape, position, entrance, lines
-  } else {
-    for (const k of changed(was, next)) {
-      if (k === 'lt' || k === 'runs') continue;
-      // A complete look has no theme behind it, so the lower third writes down what it shows now.
-      if (!follows && SHARED_KEYS.includes(k) && !(k in lt)) lt[k] = was[k] ?? null;
-      put(out, k, next[k], usual[k]);
-    }
-  }
-  out.lt = lt;
-  if (follows) return tidy(out);
-  if (!Object.keys(lt).length) delete out.lt;
-  return out;
+// ── "Match full screen": does the lower third have a look of its own?
+export const isSeparate = (style) => (isCompleteLook(style) ? 'matched' in style : !!style?.lt);
+
+// Off: the lower third stays as it looks now, whatever happens to the full screen.
+export function separate(style, theme, base = DEFAULT_STYLE) {
+  if (isSeparate(style)) return style;
+  const out = { ...ownStyle(style) };
+  if (!isCompleteLook(style)) return tidy({ ...out, lt: Object.fromEntries(TEXT_KEYS.filter((k) => k in out).map((k) => [k, out[k]])) });
+  const now = shownStyle(style, theme, 'lowerthird', base);
+  return { ...out, matched: out.lt ?? null, lt: { form: null, anchor: null, anim: null, maxLines: null, ...out.lt, ...Object.fromEntries(LT_OVERRIDE_KEYS.map((k) => [k, now[k] ?? null])) } };
 }
 
-// Reset one screen to the theme, or null when there is nothing to reset. The lower third of a complete look goes back
-// to looking like its full screen.
-export function resetStyle(own, screen = 'fullscreen') {
-  const { lt, follow, ...full } = ownStyle(own);
-  if (screen === 'lowerthird') return !lt ? null : follow ? tidy(full) : full;
-  return Object.keys(full).length ? tidy({ lt: lt || {} }) : null;
+// On: back to matching.
+export function match(style) {
+  if (!isSeparate(style)) return style;
+  const { lt, matched, ...out } = ownStyle(style);
+  return isCompleteLook(style) ? { ...out, ...(matched ? { lt: matched } : {}) } : tidy(out);
+}
+
+// The controls for one screen changed what shownStyle() gave them into `next`: what to store now.
+// A value that is back to the theme's is no longer a change. The first change on the lower third makes it separate.
+export function changeStyle(style, theme, next, screen = 'fullscreen', base = DEFAULT_STYLE) {
+  const was = shownStyle(style, theme, screen, base), usual = shownStyle(null, theme, screen, base), follows = !isCompleteLook(style);
+  const changed = (a, b) => [...new Set([...Object.keys(a || {}), ...Object.keys(b || {})])].filter((k) => !same(a?.[k], b?.[k]));
+  const put = (to, k, v, plain) => { if (follows && same(v, plain)) delete to[k]; else to[k] = v ?? null; };
+  if (screen === 'lowerthird') {
+    const keys = changed(was, next).filter((k) => LT_OVERRIDE_KEYS.includes(k)), place = changed(was.lt, next.lt); // place: shape, position, entrance, lines
+    if (!keys.length && !place.length) return style;
+    const out = { ...separate(style, theme, base) }, lt = { ...out.lt };
+    for (const k of keys) put(lt, k, next[k], usual[k]);
+    for (const k of place) put(lt, k, next.lt?.[k], usual.lt?.[k]);
+    return { ...out, lt };
+  }
+  const out = { ...ownStyle(style) };
+  for (const k of changed(was, next)) {
+    if (k === 'lt' || k === 'runs' || k === 'matched') continue;
+    put(out, k, next[k], usual[k]);
+    // A complete look's lower third takes the change too, now or when it matches again.
+    if (follows || !TEXT_KEYS.includes(k)) continue;
+    const at = 'matched' in out ? 'matched' : 'lt', { [k]: old, ...band } = out[at] || {};
+    if (LT_OWN_KEYS.includes(k)) band[k] = next[k] ?? null;
+    if (Object.keys(band).length) out[at] = band; else if (at === 'lt') delete out.lt; else out.matched = null;
+  }
+  return follows ? tidy(out) : out;
+}
+
+// Reset one screen to the theme, or null when it already looks like the theme. While the lower third matches, resetting
+// the full screen resets both.
+const LOOK_ONLY = ['bgCss', 'bgScrim', 'treatment', 'bgSpeed', 'bgMotion', 'bgThumb', 'autoScale'];
+export function resetStyle(style, screen = 'fullscreen') {
+  const { lt, matched, follow, ...full } = ownStyle(style), apart = isSeparate(style), complete = isCompleteLook(style);
+  if (screen !== 'lowerthird') return Object.keys(full).length ? tidy(apart ? { lt } : {}) : null;
+  if (complete) { // the full screen keeps its whole look, now as changes
+    const { ltBar, accent, ...kept } = full;
+    return tidy({ ...Object.fromEntries(LOOK_ONLY.map((k) => [k, null])), ...kept, lt: {} });
+  }
+  const textChanged = TEXT_KEYS.some((k) => k in full);
+  if (apart ? !Object.keys(lt).length : !textChanged) return null;
+  return tidy(textChanged ? { ...full, lt: {} } : full);
 }
 
 // Own style and inline runs as saved in the database, null for "all from the theme".
@@ -156,12 +188,11 @@ export function storedStyle(own, runs) {
 
 // ── The scripture reference line ("John 3:16 (KJV)"). It has no theme behind it, so nothing here can hide one.
 
-// A saved reference style as changes, so each screen can be edited alone. An older one looked the same on both.
+// A saved reference style as changes. An older one looked the same on both screens, so it matches.
 export function refChanges(stored, base) {
   if (!stored || isMarked(stored)) return stored || {};
-  const { follow, lt, ...old } = stored, out = {}, both = {};
-  for (const [k, v] of Object.entries(old)) if (!same(v, base[k])) { out[k] = v; if (SHARED_KEYS.includes(k)) both[k] = v; }
-  return tidy({ ...out, lt: { ...both, ...lt } });
+  const { follow, lt, matched, ...old } = stored, out = Object.fromEntries(Object.entries(old).filter(([k, v]) => !same(v, base[k])));
+  return tidy(lt ? { ...out, lt: { ...Object.fromEntries(TEXT_KEYS.filter((k) => k in out).map((k) => [k, out[k]])), ...lt } } : out);
 }
 
 // What the screens are sent. `themed`: the rundown or item has a theme, and the line keeps its place and size but takes

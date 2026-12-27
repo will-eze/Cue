@@ -432,9 +432,16 @@ export default function RundownPanel({
   const [themeFor, setThemeFor] = useState(null); // 'rundown', or the id of the item whose theme is being chosen
   const themedItem = serviceData?.items?.find((i) => i.id === themeFor) || null;
   const closeTheme = useCallback(() => setThemeFor(null), []);
+  // "Change theme…" in the song and scripture editors (LookBar.jsx).
+  useEffect(() => {
+    const open = (e) => setThemeFor(e.detail);
+    window.addEventListener('cue:choose-theme', open);
+    return () => window.removeEventListener('cue:choose-theme', open);
+  }, []);
   const [advanceForItem, setAdvanceForItem] = useState(null);
   const [previewSong, setPreviewSong] = useState(null);
   const [editSong, setEditSong] = useState(null);
+  const [songItemId, setSongItemId] = useState(null); // the item the previewed or edited song was opened from
   const [editPresentation, setEditPresentation] = useState(null);
   // When the selection clears (e.g. after a bulk delete), drop the inline confirm.
   useEffect(() => { if (selectedIds.size < 2) setConfirmBulkDelete(false); }, [selectedIds]);
@@ -897,13 +904,14 @@ export default function RundownPanel({
               { separator: true },
               {
                 label: 'Preview',
-                onClick: () => { setPreviewSong(contextMenu.item.song); setContextMenu(null); },
+                onClick: () => { setPreviewSong(contextMenu.item.song); setSongItemId(contextMenu.item.id); setContextMenu(null); },
               },
               {
                 label: 'Edit',
                 onClick: async () => {
                   const full = await window.cue.songs.get(contextMenu.item.song.id);
                   setEditSong(full);
+                  setSongItemId(contextMenu.item.id);
                   setContextMenu(null);
                 },
               },
@@ -1026,6 +1034,7 @@ export default function RundownPanel({
       {editSong !== null && (
         <SongEditor
           song={editSong}
+          item={serviceData?.items?.find((i) => i.id === songItemId)}
           onClose={() => setEditSong(null)}
           onSave={() => { setEditSong(null); onRefresh?.(); onSongEdited?.(); }}
         />

@@ -3,7 +3,7 @@ import Picture, { Motion, MotionPicture } from './Picture';
 import { createPortal } from 'react-dom';
 import MediaPickerModal from './MediaPickerModal';
 import { useEditorGuard } from '../utils/modalGuard';
-import FittedText, { useTextFit } from './FittedText';
+import FittedText, { useTextFit, TEXT_FITS } from './FittedText';
 import useDiscardGuard from '../utils/useDiscardGuard';
 import { useFocusTrap } from '../utils/useFocusTrap';
 import ThemePickerModal from './ThemePickerModal';
@@ -18,9 +18,11 @@ import { normalizeLookStyle } from '../utils/presentationThemes';
 import TreatmentOverlays, { glassBoxStyle } from './TreatmentOverlays';
 import { useFonts } from '../utils/fonts';
 import { safeParse } from '../utils/safeParse';
-import { DEFAULT_STYLE, shownStyle, changeStyle, resetStyle, ownStyle, storedStyle } from '../utils/themeStyle';
+import { DEFAULT_STYLE, shownStyle, changeStyle, resetStyle, ownStyle, storedStyle, isSeparate, separate, match, contentOnly } from '../utils/themeStyle';
 import { EditorTheme } from '../utils/editorTheme';
 import { LowerThirdPreview } from './LowerThirdBand';
+import { LowerThirdBar, LowerThirdPlace } from './ThemeControls';
+import LookBar, { DecidedElsewhere } from './LookBar';
 import {
   DndContext, closestCenter, PointerSensor, useSensor, useSensors,
 } from '@dnd-kit/core';
@@ -36,14 +38,6 @@ const SECTION_TYPES = ['verse', 'chorus', 'refrain', 'bridge', 'pre-chorus', 'ta
 const FONT_SIZES    = [18, 24, 28, 32, 36, 40, 48, 56, 64, 72, 80, 96, 112, 128, 144, 160];
 
 export { DEFAULT_STYLE }; // the rules for what is stored, and for the two screens, are in utils/themeStyle.js
-
-const TEXTBOX_PRESETS = [
-  { label: 'Full',   value: null },
-  { label: 'Top',    value: { x: 5, y: 4,  w: 90, h: 30 } },
-  { label: 'Middle', value: { x: 5, y: 35, w: 90, h: 30 } },
-  { label: 'Bottom', value: { x: 5, y: 60, w: 90, h: 35 } },
-  { label: 'L3',     value: { x: 5, y: 68, w: 90, h: 27 } },
-];
 
 let keyCounter = 0;
 const newKey = () => `k${++keyCounter}`;
@@ -800,8 +794,13 @@ const SHADOW_PRESETS = [
 
 const SIZE_INPUT = 'bg-surface-container-high text-on-surface text-[13px] tabular-nums rounded-md px-1 h-7 border border-outline-variant/50 w-[68px] outline-none focus:border-primary flex-shrink-0 text-center disabled:opacity-60 disabled:cursor-not-allowed';
 
-export function FormattingToolbar({ style, onChange, fonts, hasSelection, execCmd, previewTemplate, simple = false, allowBoxFill = true, autoSize = false, ownScale = false, part = null, onReset }) {
+// The song and scripture editors pass `look`: { usual, usualSize, shadow, selected }. usual: the theme's own style for the screen
+// being edited. shadow: words with no shadow setting have a soft one there. selected: which of bold, italic… the selected words have,
+// null with nothing selected. They reset from the row above (LookBar). `hide`: controls that do nothing for what is being edited.
+export function FormattingToolbar({ style, onChange, fonts, hasSelection, execCmd, previewTemplate, simple = false, allowBoxFill = true, autoSize = false, ownScale = false, part = null, look = null, hide = [] }) {
   const easy = part !== 'more', rest = part !== 'easy'; // the theme editor shows the bar in two parts
+  const has = (k) => !hide.includes(k), selected = look?.selected, usualFont = look?.usual?.fontFamily || null;
+  const textFit = useTextFit();
 
   const set = (prop, val) => onChange({ ...style, [prop]: val });
 
@@ -810,12 +809,12 @@ export function FormattingToolbar({ style, onChange, fonts, hasSelection, execCm
   const fill   = style.boxFill;
   const tb     = style.textBox || { x: 5, y: 5, w: 90, h: 90 };
 
-  const shadowEnabled = shadow?.enabled ?? false;
+  const shadowEnabled = shadow ? !!shadow.enabled : !!look?.shadow;
   const strokeEnabled = stroke?.enabled ?? false;
   const fillEnabled   = fill?.enabled ?? false;
 
   function toggleShadow() {
-    if (!shadow) onChange({ ...style, textShadow: { enabled: true, color: '#000000', blur: 16, x: 0, y: 2 } });
+    if (!shadow) onChange({ ...style, textShadow: { enabled: !shadowEnabled, color: '#000000', blur: 16, x: 0, y: 2 } });
     else onChange({ ...style, textShadow: { ...shadow, enabled: !shadow.enabled } });
   }
   function toggleStroke() {
@@ -828,14 +827,19 @@ export function FormattingToolbar({ style, onChange, fonts, hasSelection, execCm
   }
 
   // Submenu triggers light up when their group holds non-default styling.
-  const spacingActive = !!(style.lineSpacing || style.paragraphSpacing || style.letterSpacing || style.bulletSpacing);
-  const effectsActive = shadowEnabled || strokeEnabled || !!style.bgScrim;
-  const listActive    = !!style.listStyle;
+  const listed        = !!style.listStyle && style.listStyle !== 'none';
+  const spacingActive = !!(style.lineSpacing || style.letterSpacing || (listed ? style.bulletSpacing : style.paragraphSpacing));
+  const boxed         = !!style.textBox && !(style.textBox.w >= CONTENT_BOX.w && style.textBox.h >= CONTENT_BOX.h); // room to move
+  const glass         = style.treatment?.glass;
   const boxActive     = !!style.textBox || fillEnabled;
   function setTb(prop, val) {
-    const cur = style.textBox || { ...CONTENT_BOX };
-    onChange({ ...style, textBox: { ...cur, [prop]: Number(val) } });
+    const cur = { ...(style.textBox || CONTENT_BOX), [prop]: Number(val) };
+    const w = clampPct(cur.w || 1, 1, 100), h = clampPct(cur.h || 1, 1, 100);
+    onChange({ ...style, textBox: { ...cur, w, h, x: clampPct(cur.x || 0, 0, 100 - w), y: clampPct(cur.y || 0, 0, 100 - h) } });
   }
+  // How dark the picture behind the words is. A theme's own shade keeps its shape.
+  const t = style.treatment, shaded = !!t && (!!t.scrim || t.scrimStrength != null), dark = Number(shaded ? t.scrimStrength : style.bgScrim) || 0;
+  const setDark = (v) => onChange(shaded ? { ...style, treatment: { ...t, scrim: t.scrim || 'flat', scrimStrength: v } } : { ...style, bgScrim: v || null });
 
   // Object align: snap the text box within the fixed content window (keeps its size).
   function objAlign(axis, where) {
@@ -854,21 +858,24 @@ export function FormattingToolbar({ style, onChange, fonts, hasSelection, execCm
   }
 
   const row = 'flex items-center gap-xs px-md py-sm flex-wrap';
-  const groupLabel = 'text-[12px] text-on-surface-variant/70 mr-xs shrink-0';
+  // Bold, italic, underline and strikethrough are for the selected words when there are some, on both screens.
+  const words = (prop, cmd, name, cls, mark) => has(prop) && (
+    <ToolBtn active={selected ? selected[prop] : style[prop]} title={selected ? `${name}, selected words` : name} className={cls}
+      onMouseDown={() => { if (hasSelection()) execCmd(cmd); else set(prop, !style[prop]); }}>{mark}</ToolBtn>
+  );
 
   return (
     <div className={part ? '' : 'border-b border-outline-variant/30 bg-surface-container'}>
       {/* Row 1: Font + basic style + alignment */}
       <div className={row}>
         {easy && <>
-        {/* Font family */}
-        <select
-          value={style.fontFamily || ''}
-          onChange={(e) => set('fontFamily', e.target.value || null)}
+        {has('fontFamily') && <select
+          value={(style.fontFamily || null) === usualFont ? '' : style.fontFamily || 'Inter'}
+          onChange={(e) => set('fontFamily', e.target.value || usualFont)}
           title="Font"
           className="bg-surface-container-high text-on-surface text-[13px] rounded-md px-sm h-7 border border-outline-variant/50 w-40 outline-none focus:border-primary cursor-pointer flex-shrink-0"
         >
-          <option value="">Default font</option>
+          <option value="">{usualFont ? `${usualFont} (theme)` : 'Default font'}</option>
           {(() => {
             // Group by category; bundled fonts first within each so the shipped,
             // pixel-identical faces sit at the top of the list.
@@ -895,12 +902,12 @@ export function FormattingToolbar({ style, onChange, fonts, hasSelection, execCm
               );
             });
           })()}
-        </select>
+        </select>}
 
         {/* Font size — free entry (any px) with the preset ladder as a datalist,
             so operators can both type an exact size and pick a common one. On full screens Cue
             sets the size, and a theme can still ask to be bigger or smaller than usual. */}
-        {autoSize && ownScale ? (
+        {!has('fontSize') ? null : autoSize && ownScale ? (
           <span className="relative flex-shrink-0">
             <input
               type="number" min={50} max={200} step={5}
@@ -913,15 +920,16 @@ export function FormattingToolbar({ style, onChange, fonts, hasSelection, execCm
             />
             <span className="absolute right-[6px] top-1/2 -translate-y-1/2 text-[12px] text-on-surface-variant pointer-events-none">%</span>
           </span>
+        ) : autoSize ? (
+          <span title="The Fit button in the operator view changes it" className="text-[13px] text-on-surface-variant px-xs shrink-0">Size: {TEXT_FITS.find((f) => f.id === textFit)?.label}</span>
         ) : (
           <input
-            type={autoSize ? 'text' : 'number'} list="cue-font-sizes" min={6} max={500} step={1}
-            value={autoSize ? '' : style.fontSize ?? ''}
-            disabled={autoSize}
-            placeholder={autoSize ? 'Auto' : 'Size'}
-            title={autoSize ? 'Cue fits the size to the words' : 'Font size'}
+            type="number" list="cue-font-sizes" min={6} max={500} step={1}
+            value={style.fontSize ?? ''}
+            placeholder={String(look?.usualSize || 'Size')}
+            title="Font size"
             onChange={(e) => set('fontSize', e.target.value === '' ? null : Number(e.target.value))}
-            onBlur={(e) => { const v = e.target.value; if (v !== '') set('fontSize', Math.max(6, Math.min(500, Number(v) || 6))); }}
+            onBlur={(e) => { const v = e.target.value; if (v !== '' && (v < 6 || v > 500)) set('fontSize', Math.max(6, Math.min(500, Number(v)))); }}
             onFocus={(e) => e.target.select()}
             className={SIZE_INPUT}
           />
@@ -929,62 +937,42 @@ export function FormattingToolbar({ style, onChange, fonts, hasSelection, execCm
         <datalist id="cue-font-sizes">{FONT_SIZES.map((s) => <option key={s} value={s} />)}</datalist>
 
         {/* Text color */}
-        <ColorSwatch value={style.color || '#ffffff'} onChange={(v) => set('color', v)} title="Text colour" />
+        {has('color') && <ColorSwatch value={style.color || '#ffffff'} onChange={(v) => set('color', v)} title="Text colour" />}
 
         <Divider />
 
-        {/* Bold */}
-        <ToolBtn active={style.bold} title="Bold" onMouseDown={() => {
-          if (hasSelection()) execCmd('bold');
-          else set('bold', !style.bold);
-        }} className="font-bold">B</ToolBtn>
-
-        {/* Italic */}
-        <ToolBtn active={style.italic} title="Italic" onMouseDown={() => {
-          if (hasSelection()) execCmd('italic');
-          else set('italic', !style.italic);
-        }} className="italic">I</ToolBtn>
-
+        {words('bold', 'bold', 'Bold', 'font-bold', 'B')}
+        {words('italic', 'italic', 'Italic', 'italic', 'I')}
         </>}
         {rest && <>
-        {/* Underline */}
-        <ToolBtn active={style.underline} title="Underline" onMouseDown={() => {
-          if (hasSelection()) execCmd('underline');
-          else set('underline', !style.underline);
-        }} className="underline">U</ToolBtn>
-
-        {/* Strikethrough */}
-        <ToolBtn active={style.strikethrough} title="Strikethrough" onMouseDown={() => {
-          if (hasSelection()) execCmd('strikeThrough');
-          else set('strikethrough', !style.strikethrough);
-        }} className="line-through">S</ToolBtn>
-
+        {words('underline', 'underline', 'Underline', 'underline', 'U')}
+        {words('strikethrough', 'strikeThrough', 'Strikethrough', 'line-through', 'S')}
         </>}
         {/* Uppercase */}
-        {easy &&
+        {easy && has('uppercase') &&
         <ToolBtn active={style.uppercase} title="All caps" onMouseDown={() => set('uppercase', !style.uppercase)}>
           <span className="material-symbols-outlined text-[18px]">match_case</span>
         </ToolBtn>}
 
         {rest && <>
-        {easy && <Divider />}
+        {easy && has('align') && <Divider />}
 
         {/* H-Align */}
-        {[
+        {has('align') && [
           { v: 'left',    icon: 'format_align_left',    label: 'Align left' },
           { v: 'center',  icon: 'format_align_center',  label: 'Align centre' },
           { v: 'right',   icon: 'format_align_right',   label: 'Align right' },
           { v: 'justify', icon: 'format_align_justify', label: 'Justify' },
-        ].map(({ v, icon, label: lbl }) => (
+        ].filter((o) => has(o.v)).map(({ v, icon, label: lbl }) => (
           <ToolBtn key={v} active={style.align === v} title={lbl} onMouseDown={() => set('align', v)}>
             <span className="material-symbols-outlined text-[18px]">{icon}</span>
           </ToolBtn>
         ))}
 
-        {!simple && <Divider />}
+        {!simple && has('verticalAlign') && <Divider />}
 
         {/* V-Align */}
-        {!simple && [
+        {!simple && has('verticalAlign') && [
           { v: 'top',    icon: 'vertical_align_top',    label: 'Text at top of box' },
           { v: 'center', icon: 'vertical_align_center', label: 'Text in middle of box' },
           { v: 'bottom', icon: 'vertical_align_bottom', label: 'Text at bottom of box' },
@@ -994,10 +982,10 @@ export function FormattingToolbar({ style, onChange, fonts, hasSelection, execCm
           </ToolBtn>
         ))}
 
-        {(onReset === undefined ? !styleIsDefault(style) : onReset) && (
+        {!look && !styleIsDefault(style) && (
           <>
             <Divider />
-            <ToolBtn title="Reset all formatting to the theme" onMouseDown={onReset || (() => onChange({ ...DEFAULT_STYLE }))} className="!text-danger/80 hover:!text-danger">
+            <ToolBtn title="Reset all formatting to the theme" onMouseDown={() => onChange({ ...DEFAULT_STYLE })} className="!text-danger/80 hover:!text-danger">
               <span className="material-symbols-outlined text-[16px]">format_clear</span>Reset
             </ToolBtn>
           </>
@@ -1005,21 +993,73 @@ export function FormattingToolbar({ style, onChange, fonts, hasSelection, execCm
         </>}
       </div>
 
-      {/* Row 2: organised submenus — advanced styling grouped ProPresenter-style so
-          the frequent controls above stay one click away. Each trigger lights up
-          when its group holds non-default styling, so nothing hides silently. */}
+      {/* Row 2: each setting once. A menu lights up when something in it is set. */}
       {rest && <div className={`${row} border-t border-outline-variant/20`}>
+        <ToolMenu icon="format_line_spacing" label="Spacing" active={spacingActive} title="Spacing">
+          {has('lineSpacing') && <MenuRow label="Line height">
+            <NumInput value={style.lineSpacing} onChange={(v) => set('lineSpacing', v)} min={0.5} max={4} step={0.05} width="w-14" placeholder={previewTemplate === 'lowerthird' ? '1.2' : '1.25'} />
+          </MenuRow>}
+          <MenuRow label="Between letters (em)">
+            <NumInput value={style.letterSpacing} onChange={(v) => set('letterSpacing', v)} min={-0.2} max={1} step={0.01} width="w-14" placeholder="0" />
+          </MenuRow>
+          {listed ? (
+            <MenuRow label="Between list items (em)">
+              <NumInput value={style.bulletSpacing} onChange={(v) => set('bulletSpacing', v)} min={0} max={4} step={0.05} width="w-14" placeholder="0" />
+            </MenuRow>
+          ) : (has('paragraphSpacing') || !!style.paragraphSpacing) && (
+            <MenuRow label="At blank lines (em)">
+              <NumInput value={style.paragraphSpacing} onChange={(v) => set('paragraphSpacing', v)} min={0} max={4} step={0.05} width="w-20" placeholder="1 line" />
+            </MenuRow>
+          )}
+        </ToolMenu>
 
-        {/* Most-used settings sit directly on the bar; the menus after hold the detail. */}
-        <span className={groupLabel}>Line height</span>
-        <NumInput value={style.lineSpacing} onChange={(v) => set('lineSpacing', v)} min={0.5} max={4} step={0.05} width="w-14" placeholder="1.25" />
-        <Divider />
-        <ToolBtn active={shadowEnabled} title="Text shadow (details under Effects)" onMouseDown={toggleShadow}>
-          <span className="material-symbols-outlined text-[16px]">shadow</span>Shadow
-        </ToolBtn>
-        <ToolBtn active={strokeEnabled} title="Text outline (details under Effects)" onMouseDown={toggleStroke}>
-          <span className="material-symbols-outlined text-[16px]">border_style</span>Outline
-        </ToolBtn>
+        <ToolMenu icon="shadow" label="Shadow" active={shadowEnabled} title="Text shadow">
+          <MenuRow label="Shadow">
+            <ToolBtn active={shadowEnabled} title="Shadow on or off" onMouseDown={toggleShadow}>{shadowEnabled ? 'On' : 'Off'}</ToolBtn>
+          </MenuRow>
+          <MenuRow label="Style">
+            <div className="flex gap-[3px]">
+              {look?.shadow && <ToolBtn active={!shadow} title="Usual shadow" onMouseDown={() => set('textShadow', null)}>Usual</ToolBtn>}
+              {SHADOW_PRESETS.map((p) => (
+                <ToolBtn key={p.id} active={!!look && JSON.stringify(shadow) === JSON.stringify(p.v)} title={`${p.label} shadow`} onMouseDown={() => set('textShadow', { ...p.v })}>{p.label}</ToolBtn>
+              ))}
+            </div>
+          </MenuRow>
+          {shadowEnabled && shadow && (
+            <>
+              <MenuRow label="Colour">
+                <ColorSwatch value={shadow.color || '#000000'} onChange={(v) => set('textShadow', { ...shadow, color: v })} title="Shadow colour" />
+              </MenuRow>
+              <MenuRow label="Blur">
+                <NumInput value={shadow.blur ?? 16} onChange={(v) => set('textShadow', { ...shadow, blur: v })} min={0} max={100} step={1} width="w-14" />
+              </MenuRow>
+              <MenuRow label="Across / down">
+                <div className="flex gap-[3px]">
+                  <NumInput value={shadow.x ?? 0} onChange={(v) => set('textShadow', { ...shadow, x: v })} min={-50} max={50} step={1} width="w-12" />
+                  <NumInput value={shadow.y ?? 2} onChange={(v) => set('textShadow', { ...shadow, y: v })} min={-50} max={50} step={1} width="w-12" />
+                </div>
+              </MenuRow>
+            </>
+          )}
+        </ToolMenu>
+
+        <ToolMenu icon="border_style" label="Outline" active={strokeEnabled} title="Text outline">
+          <MenuRow label="Outline">
+            <ToolBtn active={strokeEnabled} title="Outline on or off" onMouseDown={toggleStroke}>{strokeEnabled ? 'On' : 'Off'}</ToolBtn>
+          </MenuRow>
+          {strokeEnabled && stroke && (
+            <>
+              <MenuRow label="Colour">
+                <ColorSwatch value={stroke.color || '#000000'} onChange={(v) => set('textStroke', { ...stroke, color: v })} title="Outline colour" />
+              </MenuRow>
+              <MenuRow label="Width">
+                <NumInput value={stroke.width ?? 2} onChange={(v) => set('textStroke', { ...stroke, width: v })} min={0.5} max={20} step={0.5} width="w-14" />
+              </MenuRow>
+            </>
+          )}
+        </ToolMenu>
+
+        {(has('listStyle') || listed) && <>
         <Divider />
         <ToolBtn active={style.listStyle === 'disc'} title="Bulleted list" onMouseDown={() => set('listStyle', style.listStyle === 'disc' ? null : 'disc')}>
           <span className="material-symbols-outlined text-[18px]">format_list_bulleted</span>
@@ -1027,104 +1067,25 @@ export function FormattingToolbar({ style, onChange, fonts, hasSelection, execCm
         <ToolBtn active={style.listStyle === 'decimal'} title="Numbered list" onMouseDown={() => set('listStyle', style.listStyle === 'decimal' ? null : 'decimal')}>
           <span className="material-symbols-outlined text-[18px]">format_list_numbered</span>
         </ToolBtn>
+        </>}
+
+        {/* The lower third has its bar instead. */}
+        {previewTemplate !== 'lowerthird' && has('bgScrim') && <>
         <Divider />
+        <label className="flex items-center gap-xs text-[13px] text-on-surface-variant shrink-0">
+          Darken background
+          <input type="range" min={0} max={1} step={0.05} value={dark} onChange={(e) => setDark(Number(e.target.value))} title="Darken background" className="w-20 accent-primary cursor-pointer" />
+          <span className="tabular-nums w-9">{Math.round(dark * 100)}%</span>
+        </label>
+        </>}
 
-        <ToolMenu icon="format_line_spacing" label="Spacing" active={spacingActive} title="Line, paragraph and letter spacing">
-          <MenuRow label="Line height">
-            <NumInput value={style.lineSpacing} onChange={(v) => set('lineSpacing', v)} min={0.5} max={4} step={0.05} width="w-14" placeholder="1.25" />
-          </MenuRow>
-          <MenuRow label="Paragraph gap (em)">
-            <NumInput value={style.paragraphSpacing} onChange={(v) => set('paragraphSpacing', v)} min={0} max={4} step={0.05} width="w-14" placeholder="0" />
-          </MenuRow>
-          <MenuRow label="Letter tracking (em)">
-            <NumInput value={style.letterSpacing} onChange={(v) => set('letterSpacing', v)} min={-0.2} max={1} step={0.01} width="w-14" placeholder="0" />
-          </MenuRow>
-        </ToolMenu>
-
-        <ToolMenu icon="blur_on" label="Effects" active={effectsActive} title="Shadow, outline and background scrim">
-          <MenuSection>Shadow</MenuSection>
-          <MenuRow label="Enabled">
-            <ToolBtn active={shadowEnabled} title="Toggle text shadow" onMouseDown={toggleShadow}>{shadowEnabled ? 'On' : 'Off'}</ToolBtn>
-          </MenuRow>
-          <MenuRow label="Preset">
-            <div className="flex gap-[3px]">
-              {SHADOW_PRESETS.map((p) => (
-                <ToolBtn key={p.id} title={`${p.label} shadow`} onMouseDown={() => onChange({ ...style, textShadow: { ...p.v } })}>{p.label}</ToolBtn>
-              ))}
-            </div>
-          </MenuRow>
-          {shadowEnabled && shadow && (
-            <>
-              <MenuRow label="Colour">
-                <ColorSwatch value={shadow.color || '#000000'} onChange={(v) => onChange({ ...style, textShadow: { ...shadow, color: v } })} title="Shadow colour" />
-              </MenuRow>
-              <MenuRow label="Blur">
-                <NumInput value={shadow.blur ?? 16} onChange={(v) => onChange({ ...style, textShadow: { ...shadow, blur: v } })} min={0} max={100} step={1} width="w-14" />
-              </MenuRow>
-              <MenuRow label="Offset X / Y">
-                <div className="flex gap-[3px]">
-                  <NumInput value={shadow.x ?? 0} onChange={(v) => onChange({ ...style, textShadow: { ...shadow, x: v } })} min={-50} max={50} step={1} width="w-12" />
-                  <NumInput value={shadow.y ?? 2} onChange={(v) => onChange({ ...style, textShadow: { ...shadow, y: v } })} min={-50} max={50} step={1} width="w-12" />
-                </div>
-              </MenuRow>
-            </>
-          )}
-          <MenuSection>Outline</MenuSection>
-          <MenuRow label="Enabled">
-            <ToolBtn active={strokeEnabled} title="Toggle text outline" onMouseDown={toggleStroke}>{strokeEnabled ? 'On' : 'Off'}</ToolBtn>
-          </MenuRow>
-          {strokeEnabled && stroke && (
-            <>
-              <MenuRow label="Colour">
-                <ColorSwatch value={stroke.color || '#000000'} onChange={(v) => onChange({ ...style, textStroke: { ...stroke, color: v } })} title="Outline colour" />
-              </MenuRow>
-              <MenuRow label="Width">
-                <NumInput value={stroke.width ?? 2} onChange={(v) => onChange({ ...style, textStroke: { ...stroke, width: v } })} min={0.5} max={20} step={0.5} width="w-14" />
-              </MenuRow>
-            </>
-          )}
-          {/* Background scrim — darken the background (transparent → black) for
-              legibility on bright displays. Fullscreen only; lower-third has its bar. */}
-          {previewTemplate !== 'lowerthird' && (
-            <>
-              <MenuSection>Background scrim</MenuSection>
-              <MenuRow label={`Darken · ${Math.round((style.bgScrim ?? 0) * 100)}%`}>
-                <input
-                  type="range" min={0} max={1} step={0.05}
-                  value={style.bgScrim ?? 0}
-                  onChange={(e) => set('bgScrim', Number(e.target.value) || null)}
-                  className="w-24 accent-primary cursor-pointer"
-                  title="Background scrim (transparent → black)"
-                />
-              </MenuRow>
-            </>
-          )}
-        </ToolMenu>
-
-        <ToolMenu icon="format_list_bulleted" label="List" active={listActive} title="Bullet / numbered list">
-          <MenuRow label="Style">
-            <div className="flex gap-[3px]">
-              <ToolBtn active={!style.listStyle} title="No list" onMouseDown={() => set('listStyle', null)}>None</ToolBtn>
-              <ToolBtn active={style.listStyle === 'disc'} title="Unordered bullet list" onMouseDown={() => set('listStyle', 'disc')}>
-                <span className="material-symbols-outlined text-[18px]">format_list_bulleted</span>
-              </ToolBtn>
-              <ToolBtn active={style.listStyle === 'decimal'} title="Numbered list" onMouseDown={() => set('listStyle', 'decimal')}>
-                <span className="material-symbols-outlined text-[18px]">format_list_numbered</span>
-              </ToolBtn>
-            </div>
-          </MenuRow>
-          {style.listStyle && (
-            <MenuRow label="Item gap (em)">
-              <NumInput value={style.bulletSpacing} onChange={(v) => set('bulletSpacing', v)} min={0} max={4} step={0.05} width="w-14" placeholder="0" />
-            </MenuRow>
-          )}
-        </ToolMenu>
+        {(previewTemplate !== 'lowerthird' ? true : look && !simple) && <Divider />}
 
         {/* Text box — object-align in the safe area, precise X/Y/W/H, fill panel. */}
         {!simple && previewTemplate !== 'lowerthird' && (
-          <ToolMenu icon="crop_free" label="Box" active={boxActive} width={280} title="Text box position, size and fill">
-            <MenuSection>Position &amp; size</MenuSection>
-            <MenuRow label="Align in safe area">
+          <ToolMenu icon="crop_free" label="Box" active={boxActive} width={280} title="Text box">
+            <MenuSection>Position and size</MenuSection>
+            {boxed && <MenuRow label="Place">
               <div className="flex gap-[2px]">
                 {[
                   { axis: 'h', where: 'left',   icon: 'align_horizontal_left',   t: 'Align box left' },
@@ -1139,10 +1100,10 @@ export function FormattingToolbar({ style, onChange, fonts, hasSelection, execCm
                   </ToolBtn>
                 ))}
               </div>
-            </MenuRow>
-            <MenuRow label="Fill safe area">
-              <ToolBtn title="Size the box to the full content window" onMouseDown={() => set('textBox', { ...CONTENT_BOX })}>Fit</ToolBtn>
-            </MenuRow>
+            </MenuRow>}
+            {!!style.textBox && JSON.stringify(style.textBox) !== JSON.stringify(CONTENT_BOX) && <MenuRow label="Size">
+              <ToolBtn title="Back to the whole slide" onMouseDown={() => set('textBox', look && !look.usual?.textBox ? null : { ...CONTENT_BOX })}>Whole slide</ToolBtn>
+            </MenuRow>}
             <MenuRow label="X / Y (%)">
               <div className="flex gap-[3px]">
                 <NumInput value={tb.x} onChange={(v) => setTb('x', v)} min={0} max={100} step={1} width="w-12" />
@@ -1155,11 +1116,16 @@ export function FormattingToolbar({ style, onChange, fonts, hasSelection, execCm
                 <NumInput value={tb.h} onChange={(v) => setTb('h', v)} min={1} max={100} step={1} width="w-12" />
               </div>
             </MenuRow>
-            {allowBoxFill && (
+            {allowBoxFill && look && glass && (
+              <MenuRow label="Theme's panel behind the words">
+                <ToolBtn active={!!glass.enabled} title="Theme's panel on or off" onMouseDown={() => set('treatment', { ...t, glass: { ...glass, enabled: !glass.enabled } })}>{glass.enabled ? 'On' : 'Off'}</ToolBtn>
+              </MenuRow>
+            )}
+            {allowBoxFill && !glass?.enabled && (
               <>
-                <MenuSection>Box fill</MenuSection>
-                <MenuRow label="Fill panel behind text">
-                  <ToolBtn active={fillEnabled} title="Panel behind the text" onMouseDown={toggleBoxFill}>
+                <MenuSection>Panel behind the words</MenuSection>
+                <MenuRow label="Panel">
+                  <ToolBtn active={fillEnabled} title="Panel on or off" onMouseDown={toggleBoxFill}>
                     {fillEnabled ? 'On' : 'Off'}
                   </ToolBtn>
                 </MenuRow>
@@ -1186,52 +1152,51 @@ export function FormattingToolbar({ style, onChange, fonts, hasSelection, execCm
 
         {/* Reference position — fullscreen reference styling only (drag in preview or set X/Y) */}
         {simple && previewTemplate !== 'lowerthird' && (
-          <ToolMenu icon="place_item" label="Position" active={!!style.pos} title="Reference anchor / free position">
-            <MenuRow label="Anchor">
+          <ToolMenu icon="place_item" label="Position" active={!!style.pos} title="Reference position">
+            <MenuRow label="Place">
               <div className="flex gap-[3px]">
-                <ToolBtn active={!style.pos} title="Anchor to bottom" onMouseDown={() => set('pos', null)}>Bottom</ToolBtn>
-                <ToolBtn active={!!style.pos} title="Free position (drag in preview)" onMouseDown={() => set('pos', style.pos || { x: 50, y: 90 })}>Free</ToolBtn>
+                <ToolBtn active={!style.pos} title="At the bottom" onMouseDown={() => set('pos', null)}>Bottom</ToolBtn>
+                <ToolBtn active={!!style.pos} title="Anywhere: drag it in the preview" onMouseDown={() => set('pos', style.pos || { x: 50, y: 90 })}>Anywhere</ToolBtn>
               </div>
             </MenuRow>
             {style.pos && (
               <MenuRow label="X / Y (%)">
                 <div className="flex gap-[3px]">
-                  <NumInput value={style.pos.x} onChange={(v) => set('pos', { ...style.pos, x: Number(v) })} min={0} max={100} step={1} width="w-12" />
-                  <NumInput value={style.pos.y} onChange={(v) => set('pos', { ...style.pos, y: Number(v) })} min={0} max={100} step={1} width="w-12" />
+                  <NumInput value={style.pos.x} onChange={(v) => set('pos', { ...style.pos, x: clampPct(Number(v), 0, 100) })} min={0} max={100} step={1} width="w-12" />
+                  <NumInput value={style.pos.y} onChange={(v) => set('pos', { ...style.pos, y: clampPct(Number(v), 0, 100) })} min={0} max={100} step={1} width="w-12" />
                 </div>
               </MenuRow>
             )}
-            <p className="text-[11px] font-mono text-on-surface-variant/60 leading-relaxed m-0">Free: drag it in the preview</p>
           </ToolMenu>
         )}
 
-        {/* Gradient bar — lower third only */}
-        {!simple && previewTemplate === 'lowerthird' && (
-          <ToolMenu icon="gradient" label="Bar" active={!!style.ltBar} title="Lower-third gradient bar">
-            <MenuRow label="Enabled">
-              <ToolBtn active={!!style.ltBar} title="Toggle gradient bar" onMouseDown={() => {
-                onChange({ ...style, ltBar: style.ltBar ? null : { color: '#000000', opacity: 0.8, solid: false } });
-              }}>
-                {style.ltBar ? 'On' : 'Off'}
-              </ToolBtn>
+        {!simple && previewTemplate === 'lowerthird' && (look ? <>
+          <ToolMenu icon="gradient" label="Bar" active={!!style.ltBar || !!style.accent?.enabled} width={330} title="Bar behind the words">
+            <LowerThirdBar style={style} onChange={onChange} usual={look.usual} />
+          </ToolMenu>
+          <ToolMenu icon="place_item" label="Position" active={!!(style.lt?.anchor || style.lt?.anim || style.lt?.maxLines)} width={330} title="Position, entrance and lines">
+            <LowerThirdPlace style={style} onChange={onChange} />
+          </ToolMenu>
+        </> : (
+          <ToolMenu icon="gradient" label="Bar" active={!!style.ltBar} title="Bar behind the words">
+            <MenuRow label="Bar">
+              <ToolBtn active={!!style.ltBar} title="Bar on or off" onMouseDown={() => set('ltBar', style.ltBar ? null : { color: '#000000', opacity: 0.8, solid: false })}>{style.ltBar ? 'On' : 'Off'}</ToolBtn>
             </MenuRow>
             {style.ltBar && (
               <>
                 <MenuRow label="Colour">
-                  <ColorSwatch value={style.ltBar.color || '#000000'} onChange={(v) => onChange({ ...style, ltBar: { ...style.ltBar, color: v } })} title="Bar colour" />
+                  <ColorSwatch value={style.ltBar.color || '#000000'} onChange={(v) => set('ltBar', { ...style.ltBar, color: v })} title="Bar colour" />
                 </MenuRow>
                 <MenuRow label="Opacity">
-                  <NumInput value={style.ltBar.opacity ?? 0.8} onChange={(v) => onChange({ ...style, ltBar: { ...style.ltBar, opacity: Number(v) } })} min={0} max={1} step={0.05} width="w-14" />
+                  <NumInput value={style.ltBar.opacity ?? 0.8} onChange={(v) => set('ltBar', { ...style.ltBar, opacity: Number(v) })} min={0} max={1} step={0.05} width="w-14" />
                 </MenuRow>
                 <MenuRow label="Solid (no fade)">
-                  <ToolBtn active={!!style.ltBar.solid} title="Solid bar (no fade to transparent)" onMouseDown={() => onChange({ ...style, ltBar: { ...style.ltBar, solid: !style.ltBar.solid } })}>
-                    {style.ltBar.solid ? 'On' : 'Off'}
-                  </ToolBtn>
+                  <ToolBtn active={!!style.ltBar.solid} title="Solid bar (no fade to transparent)" onMouseDown={() => set('ltBar', { ...style.ltBar, solid: !style.ltBar.solid })}>{style.ltBar.solid ? 'On' : 'Off'}</ToolBtn>
                 </MenuRow>
               </>
             )}
           </ToolMenu>
-        )}
+        ))}
       </div>}
     </div>
   );
@@ -1615,7 +1580,8 @@ function PasteView({ onParse, onCancel }) {
 
 // ─── Main editor ──────────────────────────────────────────────────────────
 
-export default function SongEditor({ song, onClose: closeNow, onSave }) {
+// item: the rundown item the song was opened from, if any. It can have a theme or a background of its own.
+export default function SongEditor({ song, item = null, onClose: closeNow, onSave }) {
   useEditorGuard(); // a modal for bare keys; transport strip + ⌘G/⌘. stay live (E1)
   const trapRef = useRef(null);
   useFocusTrap(trapRef);
@@ -1630,15 +1596,15 @@ export default function SongEditor({ song, onClose: closeNow, onSave }) {
     songBackground: null, bgLocked: false, selectedTagIds: [],
     arrangement: null, // played section order as _keys with repeats; null = natural
     maxLines: 0,       // per-song max lines/slide (0 = inherit the global default)
+    forgotten: [],     // "Also called" names to forget on Save
   });
-  const { title, author, copyright, sections, style, songBackground, bgLocked, selectedTagIds, arrangement, maxLines } = doc.state;
+  const { title, author, copyright, sections, style, songBackground, bgLocked, selectedTagIds, arrangement, maxLines, forgotten } = doc.state;
   const field = (name, coalesce) => (updater) =>
     doc.set((d) => ({ ...d, [name]: typeof updater === 'function' ? updater(d[name]) : updater }), coalesce);
   const setTitle        = field('title', 'title');
   const setAuthor       = field('author', 'author');
   const setCopyright    = field('copyright', 'copyright');
-  const setStyle        = field('style', 'style');
-  const theme = useContext(EditorTheme).song, themeStyle = theme?.style || null;
+  const themes = useContext(EditorTheme), theme = themes.song, themeStyle = theme?.style || null;
   const loadedStyle = useRef(null); // the style as it was opened: saving new words must not touch it
   const setSongBackground = field('songBackground');
   const setBgLocked     = field('bgLocked');
@@ -1683,12 +1649,24 @@ export default function SongEditor({ song, onClose: closeNow, onSave }) {
   const [bgLoading, setBgLoading]           = useState(false); // media-theme bg downloading
   const [showPaste, setShowPaste]         = useState(false);
   const [showMeta, setShowMeta]           = useState(true);
-  const [previewTemplate, setPreviewTemplate] = useState('fullscreen'); // 'fullscreen' | 'lowerthird'
-  // What the controls show, and what they change: the screen in the preview, never the other one.
-  const shown  = shownStyle(style, themeStyle);
-  const editing = previewTemplate === 'lowerthird' ? shownStyle(style, themeStyle, 'lowerthird') : shown;
-  const changeLook = (next) => setStyle((own) => changeStyle(own, themeStyle, next, previewTemplate));
-  const reset = resetStyle(style, previewTemplate);
+  const [previewTemplate, setPreviewTemplate] = useState('fullscreen'); // the screen being edited: 'fullscreen' | 'lowerthird'
+  // A theme set on the rundown item this was opened from beats the song's own look.
+  const [songLook, setSongLook] = useState(false); // editing the song's look all the same
+  const itemTheme = item?.theme_override_id ? themes.of?.(item) : null, decided = !!itemTheme?.style && !songLook;
+  // Until the look is changed each section keeps the one it was saved with. A change is for the whole song.
+  const lookOf = (sec) => (style === loadedStyle.current && sec?.id ? ownStyle(safeParse(sec.style_json, null)) : style);
+  const activeSection = sections.find((x) => x._key === activeSectionKey);
+  const look = activeSection ? lookOf(activeSection) : style, looks = sections.map(lookOf);
+  const mixed = looks.some((o) => JSON.stringify(o) !== JSON.stringify(looks[0]));
+  // What the controls show, and what they change: the screen on the tab.
+  const shown = decided ? shownStyle(contentOnly(look) || {}, itemTheme.style) : shownStyle(look, themeStyle);
+  const editing = previewTemplate === 'lowerthird' ? shownStyle(look, themeStyle, 'lowerthird') : shown;
+  const setStyle = (next, tag) => doc.set((d) => ({ ...d, style: next }), tag);
+  const changeLook = (next) => {
+    const to = changeStyle(look, themeStyle, next, previewTemplate), key = Object.keys(next).find((k) => JSON.stringify(next[k]) !== JSON.stringify(editing[k]));
+    if (JSON.stringify(to) !== JSON.stringify(look)) setStyle(to, `look:${previewTemplate}:${key}`);
+  };
+  const reset = [look, ...looks].map((o) => resetStyle(o, previewTemplate)).find(Boolean);
   const [saving, setSaving]               = useState(false);
   const [saveError, setSaveError]         = useState('');
   const [themeList, setThemeList]         = useState([]);
@@ -1702,6 +1680,7 @@ export default function SongEditor({ song, onClose: closeNow, onSave }) {
     if (!song?.id || !window.cue.songs.listAliases) { setAliases([]); return; }
     window.cue.songs.listAliases(song.id).then((a) => setAliases(Array.isArray(a) ? a : [])).catch(() => setAliases([]));
   }, [song?.id]);
+  const otherNames = aliases.filter((a) => !forgotten.includes(a.alias));
   const sidebarRef   = useRef(null);   // lyrics document scroller
   const caretTarget  = useRef(null);   // { key, atEnd } — where to put the caret after a re-render
   const scanHeaders  = useRef(false);
@@ -1756,34 +1735,25 @@ export default function SongEditor({ song, onClose: closeNow, onSave }) {
       // text style — one look applies to any content.
       const themeStyle = normalizeLookStyle(raw);
       const nextStyle = { ...DEFAULT_STYLE, ...themeStyle };
-      // Loading a theme is explicit and ONE undo step — its background replaces the
-      // current one. (A bgRef download applies the style now and the bg after fetch.)
+      // Loading a theme is ONE undo step, its background with it.
+      const load = (more) => doc.set((d) => ({ ...d, style: nextStyle, ...more }));
       if (theme.background_id && theme.background_path) {
-        doc.set((d) => ({ ...d, style: nextStyle, songBackground: { id: theme.background_id, path: theme.background_path, filename: theme.background_filename } }));
+        load({ songBackground: { id: theme.background_id, path: theme.background_path, filename: theme.background_filename } });
       } else if (raw.bgMotion) {
         const t = await window.cue.themes.resolveBackground(theme.id);
-        doc.set((d) => ({ ...d, style: nextStyle, songBackground: { id: t.background_id, path: t.background_path, filename: t.background_filename } }));
+        load({ songBackground: { id: t.background_id, path: t.background_path, filename: t.background_filename } });
       } else if (raw.bgRef) {
-        // Media theme whose background isn't downloaded yet — resolve the
-        // background-library item (download → media asset), same as applyTo*.
-        doc.set((d) => ({ ...d, style: nextStyle }));
+        // A picture or clip that isn't downloaded yet: fetch it first, as applyTo* does.
         setBgLoading(true);
         try {
           const asset = await window.cue.backgrounds.download(raw.bgRef);
-          setSongBackground({ id: asset.id, path: asset.path, filename: asset.filename });
+          load({ songBackground: { id: asset.id, path: asset.path, filename: asset.filename } });
         } catch {
-          // Style applied, but the background couldn't be fetched — surface it
-          // instead of silently leaving the old background in place.
+          load();
           toast.error(`Couldn't download “${theme.name}” background`);
         }
         finally { setBgLoading(false); }
-      } else if (themeStyle.bgCss) {
-        // A CSS-gradient theme carries its background in the style; clear any media
-        // background so the gradient (style.bgCss) actually shows.
-        doc.set((d) => ({ ...d, style: nextStyle, songBackground: null }));
-      } else {
-        doc.set((d) => ({ ...d, style: nextStyle }));
-      }
+      } else load(themeStyle.bgCss ? { songBackground: null } : null); // a gradient is in the style, and a picture would hide it
     } catch {}
   }
 
@@ -1819,6 +1789,7 @@ export default function SongEditor({ song, onClose: closeNow, onSave }) {
           selectedTagIds: (s.tags || []).map((t) => t.id),
           arrangement: arr,
           maxLines: Number(s.max_lines) > 0 ? Number(s.max_lines) : 0,
+          forgotten: [],
         });
         if (mapped.length) setActiveSectionKey(mapped[0]._key);
         setDomSyncTick((t) => t + 1);
@@ -1837,7 +1808,7 @@ export default function SongEditor({ song, onClose: closeNow, onSave }) {
         arrangement: seeded.length && Array.isArray(song?.prefillArrangement)
           ? song.prefillArrangement.map((i) => mapped[i]?._key).filter(Boolean)
           : null,
-        maxLines: 0,
+        maxLines: 0, forgotten: [],
       });
       setActiveSectionKey(mapped[0]._key);
       setDomSyncTick((t) => t + 1);
@@ -2394,7 +2365,19 @@ export default function SongEditor({ song, onClose: closeNow, onSave }) {
   function execCmd(cmd) {
     editorRef.current?.focus();
     document.execCommand(cmd);
+    readSelection();
   }
+  // What the selected lyrics already are, for the B I U S buttons. null: nothing is selected.
+  const [selectedWords, setSelectedWords] = useState(null);
+  function readSelection() {
+    const on = (cmd) => document.queryCommandState(cmd);
+    const now = hasSelection() ? { bold: on('bold'), italic: on('italic'), underline: on('underline'), strikethrough: on('strikeThrough') } : null;
+    setSelectedWords((was) => (JSON.stringify(was) === JSON.stringify(now) ? was : now));
+  }
+  useEffect(() => {
+    document.addEventListener('selectionchange', readSelection);
+    return () => document.removeEventListener('selectionchange', readSelection);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Insert a slide-break marker at the caret. The section stays one logical unit;
   // it just renders as multiple slides at the break (variable-size parts).
@@ -2554,7 +2537,8 @@ export default function SongEditor({ song, onClose: closeNow, onSave }) {
   // Auto-assigned palette for tags created inline (no AI purple/indigo).
   const TAG_PALETTE = ['#4d8eff', '#ff5470', '#34d399', '#f59e0b', '#22d3ee', '#e879a6', '#94a3a8', '#a3e635'];
 
-  async function handleCreateTag() {
+  // A new tag is made when the song is saved, so Cancel leaves the library as it was.
+  function handleCreateTag() {
     const name = newTagName.trim();
     if (!name) { setAddingTag(false); return; }
     // Reuse an existing tag of the same name rather than creating a duplicate.
@@ -2563,8 +2547,8 @@ export default function SongEditor({ song, onClose: closeNow, onSave }) {
       if (!selectedTagIds.includes(existing.id)) toggleTag(existing.id);
     } else {
       const colour = TAG_PALETTE[allTags.length % TAG_PALETTE.length];
-      const id = await window.cue.tags.create({ name, colour });
-      setAllTags(await window.cue.tags.list());
+      const id = `new:${name}`;
+      setAllTags((prev) => [...prev, { id, name, colour }]);
       setSelectedTagIds((prev) => [...prev, id]);
     }
     setNewTagName('');
@@ -2581,18 +2565,22 @@ export default function SongEditor({ song, onClose: closeNow, onSave }) {
         ? extractSongSections(editorRef.current, sectionsRef.current)
         : sectionsRef.current;
       if (live.length) sectionsRef.current = live;
-      // Only the words changed: each section keeps the style it was saved with.
-      const styleOf = (sec) => (style === loadedStyle.current && sec.id ? ownStyle(safeParse(sec.style_json, null)) : style);
-      const sectionData = live.map((sec) => ({ type: sec.type, content: sec.content || '', style_json: storedStyle(styleOf(sec), sec.runs) }));
+      const sectionData = live.map((sec) => ({ type: sec.type, content: sec.content || '', style_json: storedStyle(lookOf(sec), sec.runs) }));
       // Arrangement keys → 0-based positions in the exact section order being saved
       // (stale keys dropped). null clears back to natural order.
       const keyIdx = new Map(sectionsRef.current.map((s, i) => [s._key, i]));
       const arrangementIdxs = Array.isArray(arrangement)
         ? arrangement.map((k) => keyIdx.get(k)).filter((n) => n != null)
         : null;
+      const tagIds = [];
+      for (const id of selectedTagIds) {
+        const made = allTags.find((t) => t.id === id && String(id).startsWith('new:'));
+        if (made && !made.realId) made.realId = await window.cue.tags.create({ name: made.name, colour: made.colour });
+        tagIds.push(made?.realId ?? id);
+      }
       const data = {
         title: title.trim(), author: author.trim() || null, copyright: copyright.trim() || null,
-        sections: sectionData, tagIds: selectedTagIds,
+        sections: sectionData, tagIds,
         arrangement: arrangementIdxs && arrangementIdxs.length ? arrangementIdxs : null,
         maxLines: Number(maxLines) > 0 ? Number(maxLines) : 0,
       };
@@ -2606,6 +2594,7 @@ export default function SongEditor({ song, onClose: closeNow, onSave }) {
         if (songBackground?.id != null) await window.cue.songs.setBackground(savedId, songBackground.id);
       }
       await window.cue.songs.setLock(savedId, bgLocked);
+      for (const name of forgotten) await window.cue.songs.forgetAlias(savedId, name);
       onSave(savedId);
     } catch (err) {
       console.error('[SongEditor] save failed:', err);
@@ -2631,46 +2620,32 @@ export default function SongEditor({ song, onClose: closeNow, onSave }) {
     return () => document.removeEventListener('keydown', onKey);
   }, []);
 
-  async function handleApplyStyleToSong() {
-    if (!song?.id) return;
-    try {
-      await window.cue.songs.applyStyleToSong(song.id, storedStyle(style));
-      toast.success('Style applied to all sections');
-    } catch (err) {
-      toast.error('Failed: ' + (err?.message || 'unknown error'));
-    }
-  }
-
   const inputCls  = 'w-full bg-surface-container-lowest text-on-surface text-body-sm rounded-lg px-md py-1.5 border border-outline-variant/50 outline-none focus:border-primary focus:ring-1 focus:ring-primary/30 transition-colors';
   const labelCls  = 'block text-label-sm text-on-surface-variant mb-1';
-  const activeSection = sections.find((s) => s._key === activeSectionKey);
 
-  // Where this song's background comes from, mirroring the live cascade
-  // (lock → override → song → global → black). The editor never sees a rundown
-  // slot, so "override" can't show here; that's resolved per-slot at output.
-  const bgSource = bgLocked ? 'Locked' : songBackground ? 'Song' : themeStyle ? 'Theme' : globalBg ? 'Global' : 'None';
-  // The picture actually shown: a locked song is pinned to its own bg (no global
-  // fallback); otherwise the theme's, or with no theme the live global, fills in when the song has none.
-  const effectiveBgPath = bgLocked
-    ? (songBackground?.path ?? null)
-    : (songBackground?.path ?? (themeStyle ? theme.bgPath : globalBg?.path) ?? null);
-  const BG_SOURCE_STYLE = {
-    Locked: 'text-on-surface border-outline bg-surface-variant',
-    Song:   'text-primary border-primary/40 bg-primary/10',
-    Theme:  'text-on-surface-variant border-outline-variant/40 bg-surface-container',
-    Global: 'text-on-surface-variant border-outline-variant/40 bg-surface-container',
-    None:   'text-on-surface-variant/60 border-outline-variant/30 bg-surface-container',
-  };
+  // Where the background comes from, in the order the screens use (OperatorView.resolveBackground).
+  const itemBg = item?.background_override?.path;
+  const [bgSource, bgPath] = bgLocked ? ['Locked', songBackground?.path]
+    : itemBg ? ["This rundown item's", itemBg]
+    : songBackground && !decided ? ["This song's", songBackground.path]
+    : itemTheme?.style && decided ? ["The theme's", itemTheme.bgPath]
+    : themeStyle ? ["The theme's", theme.bgPath]
+    : globalBg ? ['App default', globalBg.path] : ['None', null];
+  const effectiveBgPath = bgPath || null;
+  // Lock keeps the picture that shows now. A gradient or no picture gives it nothing to keep.
+  const toLock = songBackground || (themeStyle ? theme.bgId && { id: theme.bgId, path: theme.bgPath } : globalBg) || null;
 
   // The active section's display parts (split on the ⁂ marker). The preview shows
   // one part at a time so the operator never sees a slide with a marker in it.
-  // Same cascade as expandSongSections: per-song cap → section theme cap → app default.
-  const capFor = (sec) => (Number(maxLines) > 0 ? Number(maxLines) : 0) || (sec ? maxLinesOf(sec) : 0) || globalMaxLines;
+  // Same cascade as expandSongSections: per-song cap → the look's own cap → app default.
+  const lookCap = (sec) => maxLinesOf({ style_json: lookOf(sec) });
+  const capFor = (sec) => Number(maxLines) || lookCap(sec) || globalMaxLines;
   capRef.current = capFor;
   const previewParts = splitForPreview(previewContent.text, previewContent.runs, capFor(sections.find((x) => x._key === activeSectionKey)));
   const partIdx      = Math.min(Math.max(previewPart, 0), previewParts.length - 1);
   const activePart   = previewParts[partIdx] || { text: '', runs: [] };
-  const songText     = expandSongSections(sections, null, { songMaxLines: maxLines, globalMaxLines }).map((s) => s.content || ''); // they share one size
+  const bandLines    = Number(maxLines) || Number((decided ? itemTheme.style : themeStyle)?.maxLines) || globalMaxLines; // as OperatorView.buildPayload
+  const songText     = expandSongSections(sections.map((x) => ({ ...x, style_json: lookOf(x) })), null, { songMaxLines: maxLines, globalMaxLines }).map((s) => s.content || ''); // they share one size
 
   return createPortal(
     <div className="fixed inset-0 bg-background/90 backdrop-blur-sm flex items-center justify-center z-50 p-2">
@@ -2733,21 +2708,9 @@ export default function SongEditor({ song, onClose: closeNow, onSave }) {
               {/* Background thumbnail */}
               <div className="col-span-2 flex items-end gap-sm">
                 <div>
-                  <div className="flex items-center gap-xs mb-0.5">
-                    <label className={`${labelCls} mb-0`}>Background</label>
-                    {/* Source badge — where the shown background comes from. */}
-                    <span
-                      className={`text-[11px] font-mono px-[5px] py-[1px] rounded-full border ${BG_SOURCE_STYLE[bgSource]}`}
-                      title={
-                        bgSource === 'Locked' ? 'Locked: this background is pinned and ignores rundown overrides and the global default.'
-                        : bgSource === 'Song' ? "This song's own background."
-                        : bgSource === 'Theme' ? "The theme's background."
-                        : bgSource === 'Global' ? 'Falling back to the global song background (changes when you change the global).'
-                        : 'No background. The output shows black.'
-                      }
-                    >
-                      {bgSource}
-                    </span>
+                  <div className="flex items-center gap-sm mb-0.5 text-label-sm whitespace-nowrap">
+                    <span className="text-on-surface-variant">Background</span>
+                    <span className="text-on-surface" data-bg-source>{bgSource}</span>
                   </div>
                   <div className="flex items-center gap-sm">
                     <div className="w-16 aspect-video rounded border border-outline-variant/30 bg-surface-container overflow-hidden cursor-pointer group relative flex-shrink-0"
@@ -2756,7 +2719,7 @@ export default function SongEditor({ song, onClose: closeNow, onSave }) {
                         /\.(mp4|webm|mov)$/i.test(effectiveBgPath)
                           ? <video src={mediaUrl(effectiveBgPath)} className="w-full h-full object-cover" muted />
                           : <Picture path={effectiveBgPath} className="w-full h-full object-cover" />
-                      ) : (
+                      ) : shown.bgCss ? <div className="w-full h-full" style={{ background: shown.bgCss }} /> : (
                         <div className="w-full h-full flex items-center justify-center">
                           <span className="material-symbols-outlined text-on-surface-variant/70 text-base">wallpaper</span>
                         </div>
@@ -2765,19 +2728,11 @@ export default function SongEditor({ song, onClose: closeNow, onSave }) {
                         <span className="material-symbols-outlined text-white text-xs">edit</span>
                       </div>
                     </div>
-                    {/* Lock toggle — pins this song's background above overrides + global.
-                        Locking while only the global fallback is showing captures it onto
-                        the song, so the lock freezes the image you actually see (not black). */}
+                    {/* Lock pins the picture that shows now, above rundown changes, the theme and the app default. */}
                     <button
-                      onClick={() => doc.set((d) => {
-                        // Lock + (capture global onto the song) is one undo step.
-                        const next = !d.bgLocked;
-                        const songBackground = (next && !d.songBackground && globalBg) ? { ...globalBg } : d.songBackground;
-                        return { ...d, bgLocked: next, songBackground };
-                      })}
-                      title={bgLocked
-                        ? 'Unlock background'
-                        : 'Lock background'}
+                      onClick={() => doc.set((d) => ({ ...d, bgLocked: !d.bgLocked, songBackground: d.bgLocked ? d.songBackground : toLock }))}
+                      disabled={!bgLocked && !toLock}
+                      title={bgLocked ? 'Unlock background' : toLock ? 'Lock background' : 'Choose a picture to lock'}
                       className={`btn btn-xs btn-toggle btn-toggle-outline ${bgLocked ? 'is-on' : ''}`}
                     >
                       <span className="material-symbols-outlined text-[12px]">{bgLocked ? 'lock' : 'lock_open'}</span>
@@ -2785,7 +2740,8 @@ export default function SongEditor({ song, onClose: closeNow, onSave }) {
                     </button>
                     {songBackground && (
                       <button onClick={() => setSongBackground(null)}
-                        className="btn btn-xs btn-ghost">Clear</button>
+                        title={bgLocked ? 'Locked with no picture: black' : "Take off this song's background"}
+                        className="btn btn-xs btn-ghost">Remove</button>
                     )}
                   </div>
                 </div>
@@ -2826,17 +2782,14 @@ export default function SongEditor({ song, onClose: closeNow, onSave }) {
             </div>
 
             {/* Remembered set-list names — matched instantly by Paste Song List */}
-            {aliases.length > 0 && (
+            {otherNames.length > 0 && (
               <div className="flex items-center gap-xs mt-sm flex-wrap" title="Other names for this song">
                 <span className={`${labelCls} mb-0`}>Also called:</span>
-                {aliases.map((a) => (
+                {otherNames.map((a) => (
                   <span key={a.alias} className="flex items-center gap-[2px] text-label-sm pl-sm pr-[2px] py-[1px] rounded-full border border-outline-variant/40 text-on-surface">
                     {a.alias}
                     <button aria-label="Forget this name"
-                      onClick={async () => {
-                        try { await window.cue.songs.forgetAlias(song.id, a.alias); } catch { /* ignore */ }
-                        setAliases((prev) => prev.filter((x) => x.alias !== a.alias));
-                      }}
+                      onClick={() => doc.set((d) => ({ ...d, forgotten: [...d.forgotten, a.alias] }))}
                       title="Forget this name"
                       className="w-4 h-4 flex items-center justify-center rounded-full text-on-surface-variant hover:text-on-surface cursor-pointer"
                     >
@@ -2969,7 +2922,7 @@ export default function SongEditor({ song, onClose: closeNow, onSave }) {
               <div className="px-md py-sm border-t border-outline-variant/20 flex items-center gap-sm">
                 <div className="min-w-0 flex-1">
                   <div className="text-body-md text-on-surface">Max lines per slide</div>
-                  <div className="text-label-sm text-on-surface-variant">{Number(maxLines) ? 'This song' : globalMaxLines ? `App default: ${globalMaxLines}` : 'Off'}</div>
+                  <div className="text-label-sm text-on-surface-variant">{Number(maxLines) ? 'This song' : lookCap(activeSection) ? `Its own look: ${lookCap(activeSection)}` : globalMaxLines ? `App default: ${globalMaxLines}` : 'Off'}</div>
                 </div>
                 <input
                   type="number"
@@ -2990,57 +2943,37 @@ export default function SongEditor({ song, onClose: closeNow, onSave }) {
             {/* ── Look: formatting + live slide preview ─────────────── */}
             <div className="flex-1 flex flex-col min-h-0 min-w-0">
 
-              {/* Formatting toolbar */}
-              <FormattingToolbar
-                style={editing}
-                onChange={changeLook}
-                onReset={reset && (() => setStyle(reset))}
-                fonts={fonts}
-                hasSelection={hasSelection}
-                execCmd={execCmd}
-                previewTemplate={previewTemplate}
-                autoSize={previewTemplate !== 'lowerthird'}
-              />
-
-              {/* Apply-to-all-sections strip — only available once the song is saved */}
-              {song?.id && (
-                <div className="flex items-center justify-end px-md py-[5px] border-b border-outline-variant/30 bg-surface-container/50">
-                  <button
-                    onMouseDown={(e) => { e.preventDefault(); handleApplyStyleToSong(); }}
-                    className="btn btn-xs btn-ghost"
-                    title="Use this style on every section"
-                  >
-                    <span className="material-symbols-outlined text-[12px]">format_paint</span>
-                    Apply Style to All Sections
-                  </button>
-                </div>
+              <LookBar screen={previewTemplate} onScreen={setPreviewTemplate}
+                status={decided ? null : reset ? 'Own look' : theme?.name ? `Theme: ${theme.name}` : 'No theme'}
+                note={decided ? null : itemTheme ? 'not used in this rundown item' : mixed ? 'sections differ, a change is for all' : null}
+                resetLabel={theme ? 'Reset to theme' : 'Reset'} onReset={!decided && reset && (() => setStyle(reset))}
+                separate={isSeparate(look)} onMatch={!decided && ((on) => setStyle(on ? match(look) : separate(look, themeStyle)))} />
+              {decided ? (
+                <DecidedElsewhere text={`This rundown item has its own theme, ${itemTheme.name}`} choose={item.id} instead="Edit the song's look" onInstead={() => setSongLook(true)} />
+              ) : (
+                <FormattingToolbar
+                  style={editing}
+                  onChange={changeLook}
+                  fonts={fonts}
+                  hasSelection={hasSelection}
+                  execCmd={execCmd}
+                  previewTemplate={previewTemplate}
+                  autoSize={previewTemplate !== 'lowerthird'}
+                  look={{ usual: shownStyle(null, themeStyle, previewTemplate), usualSize: 72, shadow: true, selected: selectedWords }}
+                  hide={previewTemplate === 'lowerthird' ? ['verticalAlign'] : []}
+                />
               )}
 
                 {/* Slide preview */}
                 <div className="flex-1 flex flex-col min-h-0 bg-surface-container-lowest p-md">
                   <div className="flex items-center justify-between mb-sm flex-shrink-0">
                     <div className="flex items-center gap-sm">
-                      <span className="text-[11px] font-mono text-on-surface-variant/60">
-                        {activeSection ? `${activeSection.type.charAt(0).toUpperCase()}${activeSection.type.slice(1)} · ` : ''}{previewTemplate === 'lowerthird' ? 'Lower third' : 'Fullscreen'}
-                      </span>
+                      <span className="text-[12px] text-on-surface-variant capitalize">{activeSection?.type}</span>
                       {previewParts.length > 1 && (
-                        <span className="text-[11px] font-mono text-primary/70 tabular-nums">
+                        <span className="text-[12px] text-on-surface-variant tabular-nums">
                           {previewParts.length} slides
                         </span>
                       )}
-                    </div>
-                    {/* Template toggle */}
-                    <div className="flex items-center gap-[2px] bg-surface-container rounded p-[2px]">
-                      {[
-                        { id: 'fullscreen',  label: 'Full' },
-                        { id: 'lowerthird',  label: 'L3' },
-                      ].map(({ id, label }) => (
-                        <button
-                          key={id}
-                          onMouseDown={(e) => { e.preventDefault(); setPreviewTemplate(id); }}
-                          className={`btn btn-xs btn-toggle ${previewTemplate === id ? 'is-on' : ''}`}
-                        >{label}</button>
-                      ))}
                     </div>
                   </div>
                   <div className="flex-1 flex items-center justify-center min-h-0 overflow-hidden">
@@ -3051,7 +2984,7 @@ export default function SongEditor({ song, onClose: closeNow, onSave }) {
                           text={activePart.text}
                           runs={activePart.runs}
                           style={shown}
-                          maxLines={Number(maxLines) || Number(themeStyle?.maxLines) || globalMaxLines}
+                          maxLines={bandLines}
                           copyright={copyright || undefined}
                         />
                       ) : (
@@ -3061,7 +2994,7 @@ export default function SongEditor({ song, onClose: closeNow, onSave }) {
                           style={shown} song={songText}
                           backgroundPath={effectiveBgPath}
                           copyright={copyright || undefined}
-                          onTextBoxChange={(box) => changeLook({ ...shown, textBox: box })}
+                          onTextBoxChange={decided ? undefined : (box) => changeLook({ ...shown, textBox: box })}
                           onCanvasTextChange={handleCanvasTextChange}
                         />
                       )}
@@ -3088,7 +3021,7 @@ export default function SongEditor({ song, onClose: closeNow, onSave }) {
                           }`}
                         >
                           {previewTemplate === 'lowerthird' ? (
-                            <LowerThirdPreview text={part.text} runs={part.runs} style={shown} maxLines={Number(maxLines) || Number(themeStyle?.maxLines) || globalMaxLines} />
+                            <LowerThirdPreview text={part.text} runs={part.runs} style={shown} maxLines={bandLines} />
                           ) : (
                             <SlidePreview still text={part.text} runs={part.runs} style={shown} song={songText} backgroundPath={effectiveBgPath} />
                           )}

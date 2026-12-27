@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import NumberSlider from './NumberSlider';
 import { Fold } from '../ui/kit';
 import { TEXT_LAYOUTS, layoutOf } from '../../shared/text-layouts.js';
@@ -30,8 +30,8 @@ function Row({ label, children }) {
 }
 const Percent = ({ label, value, max = 1, usual = 0, onChange }) => <NumberSlider field={[label, label, 0, max * 100, usual * 100]} value={value * 100} onChange={(v) => onChange(v / 100)} />;
 
-function Swatch({ value, onChange }) {
-  return <input type="color" value={value || '#000000'} onChange={(e) => onChange(e.target.value)}
+function Swatch({ value, onChange, label }) {
+  return <input type="color" aria-label={label} value={value || '#000000'} onChange={(e) => onChange(e.target.value)}
     className="w-8 h-8 rounded cursor-pointer bg-transparent border border-outline-variant/30 shrink-0" />;
 }
 
@@ -48,7 +48,7 @@ function FontSelect({ label, value, onChange, fonts }) {
 }
 
 // A small on/off switch (green when on) — used for accent, uppercase, shadow.
-function ThemeToggle({ on, onChange, label }) {
+export function ThemeToggle({ on, onChange, label }) {
   return (
     <button type="button" role="switch" aria-label={label} aria-checked={on} onClick={() => onChange(!on)}
       className={`relative w-9 h-5 rounded-full shrink-0 transition-colors cursor-pointer border ${on ? 'bg-tertiary-container border-tertiary-container' : 'bg-surface-container border-outline-variant/50'}`}>
@@ -148,115 +148,102 @@ function parseBar(bar) {
   if (bar.css) return { mode: 'custom', color: '#050912', opacity: 0.88, raw: bar.css };
   return { mode: bar.solid ? 'solid' : 'gradient', color: bar.color || '#050912', opacity: bar.opacity ?? 0.88, raw: '' };
 }
-function LtBarEditor({ value, onChange }) {
-  const [b, setB] = useState(() => parseBar(value));
-  const push = (next) => {
-    setB(next);
-    if (next.mode === 'none') onChange(null);
-    else if (next.mode === 'custom') onChange(next.raw ? { css: next.raw } : null);
-    else onChange({ color: next.color, opacity: next.opacity, solid: next.mode === 'solid' });
+// `usual`: the theme behind a song or verse. There, a bar drawn in CSS is the theme's own to keep or leave, not one to type.
+function LtBarEditor({ value, onChange, usual }) {
+  const [typing, setTyping] = useState(false); // CSS chosen, nothing typed yet
+  const last = useRef({ color: '#050912', opacity: 0.88 });
+  const b = !value && typing ? { ...parseBar(null), mode: 'custom' } : parseBar(value);
+  if (value && !value.css) last.current = { color: b.color, opacity: b.opacity };
+  const pick = (mode) => {
+    setTyping(mode === 'custom' && !usual);
+    if (mode === 'none') onChange(null);
+    else if (mode === 'custom') onChange(usual ? usual.ltBar : value?.css ? value : null);
+    else onChange({ ...last.current, solid: mode === 'solid' });
   };
-  const modes = [['none', 'None'], ['solid', 'Solid'], ['gradient', 'Gradient'], ['custom', 'CSS']];
+  const modes = [['none', 'None'], ['solid', 'Solid'], ['gradient', 'Gradient'], ...(!usual ? [['custom', 'CSS']] : usual.ltBar?.css || value?.css ? [['custom', "Theme's"]] : [])];
   return (
     <div className="flex flex-col gap-sm">
       <div className="min-w-0">
         <div className="text-[13px] text-on-surface">Lower-third bar</div>
       </div>
       <div className="flex items-center gap-sm flex-wrap">
-        <div className="flex items-center gap-[2px] bg-surface-container rounded p-[2px]">
-          {modes.map(([id, label]) => (
-            <button key={id} onClick={() => push({ ...b, mode: id })}
-              className={`btn btn-xs btn-toggle ${b.mode === id ? 'is-on' : ''}`}>{label}</button>
-          ))}
-        </div>
+        <Segmented options={modes} value={b.mode} onChange={pick} />
         {(b.mode === 'solid' || b.mode === 'gradient') && (
-          <Swatch value={b.color} onChange={(v) => push({ ...b, color: v })} />
+          <Swatch label="Bar colour" value={b.color} onChange={(color) => onChange({ ...value, color })} />
         )}
-        {b.mode === 'custom' && (
-          <input value={b.raw} onChange={(e) => push({ ...b, raw: e.target.value })}
+        {b.mode === 'custom' && !usual && (
+          <input value={b.raw} onChange={(e) => { setTyping(true); onChange(e.target.value ? { css: e.target.value } : null); }}
             placeholder="linear-gradient(to top, #000 0%, transparent 100%)"
             className="flex-1 min-w-[160px] bg-surface-container-lowest border border-outline-variant/40 rounded px-sm py-1 text-[13px] text-on-surface outline-none focus:border-primary" />
         )}
       </div>
+      {(b.mode === 'solid' || b.mode === 'gradient') && <Percent label="How solid" value={b.opacity} usual={0.88} onChange={(opacity) => onChange({ ...value, opacity })} />}
     </div>
+  );
+}
+
+const setLtOf = (style, onChange) => (fn) => {
+  const next = { ...style.lt };
+  fn(next);
+  onChange({ ...style, lt: Object.keys(next).length ? next : null });
+};
+
+// The bar behind the words, the line under them and the shape they sit in.
+export function LowerThirdBar({ style, onChange, usual }) {
+  const lt = style.lt || {}, setLt = setLtOf(style, onChange);
+  return (
+    <>
+      <LtBarEditor value={style.ltBar} onChange={(v) => onChange({ ...style, ltBar: v })} usual={usual} />
+      <Row label="Accent line">
+        {style.accent?.enabled && <Swatch label="Accent line colour" value={style.accent.color || '#e7c98a'} onChange={(color) => onChange({ ...style, accent: { enabled: true, color } })} />}
+        <ThemeToggle label="Accent line" on={!!style.accent?.enabled} onChange={(enabled) => onChange({ ...style, accent: { enabled, color: style.accent?.color || '#e7c98a' } })} />
+      </Row>
+      {/* Without a bar there is nothing to give a shape. */}
+      {(!usual || style.ltBar) && <Row label="Shape">
+        <Segmented options={[['band', 'Band'], ['box', 'Box'], ['pill', 'Pill'], ...(!usual || lt.form === 'none' ? [['none', 'None']] : [])]} value={lt.form || 'band'}
+          onChange={(id) => setLt((n) => { if (id === 'band') delete n.form; else n.form = id; })} />
+      </Row>}
+    </>
+  );
+}
+
+// Where the band sits, how its words come in, and how many lines it takes before they shrink.
+export function LowerThirdPlace({ style, onChange }) {
+  const lt = style.lt || {}, setLt = setLtOf(style, onChange);
+  return (
+    <>
+      <Row label="Position">
+        <Segmented options={[['bottom', 'Bottom'], ['center', 'Middle'], ['top', 'Top']]} value={lt.anchor || 'bottom'}
+          onChange={(id) => setLt((n) => { if (id === 'bottom') delete n.anchor; else n.anchor = id; })} />
+      </Row>
+      <Row label="Entrance">
+        <Segmented options={[['none', 'None'], ['fade', 'Fade'], ['slide-up', 'Up'], ['slide-down', 'Down'], ['slide-left', 'Slide']]} value={lt.anim || 'none'}
+          onChange={(id) => setLt((n) => { if (id === 'none') delete n.anim; else n.anim = id; })} />
+      </Row>
+      <Row label="Max lines">
+        <span className="text-[13px] text-on-surface-variant">Same as full screen</span>
+        <ThemeToggle label="Max lines same as full screen" on={lt.maxLines == null} onChange={(on) => setLt((n) => { if (on) delete n.maxLines; else n.maxLines = 4; })} />
+      </Row>
+      {lt.maxLines != null && (
+        <Row label="Lower third max">
+          <input type="number" min={1} max={12} value={lt.maxLines} aria-label="Lower third max lines"
+            onChange={(e) => setLt((n) => { n.maxLines = Math.max(1, Math.min(12, Math.round(Number(e.target.value) || 1))); })}
+            className="w-16 bg-surface-container border border-outline-variant/30 rounded px-sm py-[3px] text-[13px] tabular-nums text-on-surface text-center outline-none focus:border-primary shrink-0" />
+        </Row>
+      )}
+    </>
   );
 }
 
 export function LowerThirdThemeEditor({ style, onChange, fonts }) {
   const lt = style.lt || {};
   const has = (k) => k in lt;
-  const setLt = (fn) => {
-    const next = { ...lt };
-    fn(next);
-    onChange({ ...style, lt: Object.keys(next).length ? next : null });
-  };
+  const setLt = setLtOf(style, onChange);
   return (
     <>
       <div className="flex flex-col gap-md">
-        <LtBarEditor value={style.ltBar} onChange={(v) => onChange({ ...style, ltBar: v })} />
-        <Row label="Accent line">
-          {style.accent?.enabled && <Swatch value={style.accent.color || '#e7c98a'} onChange={(color) => onChange({ ...style, accent: { enabled: true, color } })} />}
-          <ThemeToggle label="Accent line" on={!!style.accent?.enabled} onChange={(enabled) => onChange({ ...style, accent: { enabled, color: style.accent?.color || '#e7c98a' } })} />
-        </Row>
-
-        {/* Form — the shape the lower-third bar takes. */}
-        <div className="flex items-center justify-between gap-md">
-          <div className="min-w-0">
-            <div className="text-[13px] text-on-surface">Shape</div>
-          </div>
-          <Segmented
-            options={[['band', 'Band'], ['box', 'Box'], ['pill', 'Pill'], ['none', 'None']]}
-            value={lt.form || 'band'}
-            onChange={(id) => setLt((n) => { if (id === 'band') delete n.form; else n.form = id; })}
-          />
-        </div>
-
-        {/* Anchor — where the lower third sits vertically. */}
-        <div className="flex items-center justify-between gap-md">
-          <div className="min-w-0">
-            <div className="text-[13px] text-on-surface">Position</div>
-          </div>
-          <Segmented
-            options={[['bottom', 'Bottom'], ['center', 'Middle'], ['top', 'Top']]}
-            value={lt.anchor || 'bottom'}
-            onChange={(id) => setLt((n) => { if (id === 'bottom') delete n.anchor; else n.anchor = id; })}
-          />
-        </div>
-
-        {/* Entrance animation — how the lower third's text appears (output only). */}
-        <div className="flex items-center justify-between gap-md">
-          <div className="min-w-0">
-            <div className="text-[13px] text-on-surface">Entrance</div>
-          </div>
-          <Segmented
-            options={[['none', 'None'], ['fade', 'Fade'], ['slide-up', 'Up'], ['slide-down', 'Down'], ['slide-left', 'Slide']]}
-            value={lt.anim || 'none'}
-            onChange={(id) => setLt((n) => { if (id === 'none') delete n.anim; else n.anim = id; })}
-          />
-        </div>
-
-        {/* Max lines — by default the lower third inherits the fullscreen Max Lines/Slide
-            cap (Settings → Theme Library) and auto-fits to it. Turn inherit off to set a
-            tighter cap just for the lower third. A safety net always keeps it on-screen. */}
-        <div className="flex flex-col gap-sm">
-          <div className="flex items-center justify-between gap-md">
-            <div className="min-w-0">
-              <div className="text-[13px] text-on-surface">Max lines</div>
-            </div>
-            <div className="flex items-center gap-sm shrink-0">
-              <span className="text-[13px] text-on-surface-variant">Inherit</span>
-              <ThemeToggle on={lt.maxLines == null} onChange={(on) => setLt((n) => { if (on) delete n.maxLines; else n.maxLines = 4; })} />
-            </div>
-          </div>
-          {lt.maxLines != null && (
-            <div className="flex items-center gap-sm justify-end">
-              <span className="text-[13px] text-on-surface-variant">Lower-third max</span>
-              <input type="number" min={1} max={12} value={lt.maxLines}
-                onChange={(e) => setLt((n) => { n.maxLines = Math.max(1, Math.min(12, Math.round(Number(e.target.value) || 1))); })}
-                className="w-16 bg-surface-container border border-outline-variant/30 rounded px-sm py-[3px] text-[13px] tabular-nums text-on-surface text-center outline-none focus:border-primary shrink-0" />
-            </div>
-          )}
-        </div>
+        <LowerThirdBar style={style} onChange={onChange} />
+        <LowerThirdPlace style={style} onChange={onChange} />
 
         <Fold title="Words different from the full screen" id="theme-lt">
         <OverrideRow

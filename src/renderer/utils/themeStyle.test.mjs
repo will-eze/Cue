@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { DEFAULT_STYLE, mergeSlideStyle, resolveLtStyle, changeStyle, shownStyle, resetStyle, ownStyle, storedStyle, isCompleteLook, hasOwnStyle, contentOnly, refChanges, refLook } from './themeStyle.js';
+import { DEFAULT_STYLE, mergeSlideStyle, resolveLtStyle, changeStyle, shownStyle, resetStyle, ownStyle, storedStyle, isCompleteLook, hasOwnStyle, contentOnly, refChanges, refLook, isSeparate, separate, match } from './themeStyle.js';
 
 const theme = { fontFamily: 'Lato', color: '#ffeecc', bgCss: 'linear-gradient(#123,#456)', align: 'left', bold: true, ltBar: { color: '#000000', opacity: 0.8 }, lt: { fontSize: 54, form: 'box' } };
 const other = { fontFamily: 'Cinzel', color: '#112233', align: 'center' };
 const runs = [{ start: 0, end: 4, bold: true }];
-const lower = (stored, th = theme) => { const s = resolveLtStyle(mergeSlideStyle(stored, th)); const { lt, ...text } = s; return { ...DEFAULT_STYLE, ...text, form: lt?.form }; };
-const full = (stored, th = theme) => { const { lt, ltBar, accent, ...s } = { ...DEFAULT_STYLE, ...mergeSlideStyle(stored, th) }; return s; };
+const lower = (stored, th = theme) => { const s = resolveLtStyle(mergeSlideStyle(stored, th)); const { lt, matched, ...text } = s; return { ...DEFAULT_STYLE, ...text, form: lt?.form }; };
+const full = (stored, th = theme) => { const { lt, matched, ltBar, accent, ...s } = { ...DEFAULT_STYLE, ...mergeSlideStyle(stored, th) }; return s; };
 // null is "the usual" to the lower third (lt-core.js), so it counts as the default here.
 const LT_SAME = ['fontFamily', 'fontSize', 'color', 'bold', 'italic', 'underline', 'align', 'ltBar', 'accent', 'form'];
 const ltText = (stored, th) => { const s = lower(stored, th); return Object.fromEntries(LT_SAME.map((k) => [k, s[k] ?? DEFAULT_STYLE[k] ?? null])); };
@@ -47,22 +47,42 @@ ok('a lower third change leaves the full screen identical, and follows the theme
   assert.equal(s.fontSize, 40); assert.equal(s.bold, false); assert.equal(s.ltBar, null); assert.equal(s.listStyle, 'disc'); assert.equal(s.form, null); assert.equal(s.fontFamily, 'Lato');
   assert.equal(lower(own, other).fontFamily, 'Cinzel');
 });
-ok('a full-screen change leaves the lower third identical, separate or not', () => {
-  for (const start of [{}, edit({}, { color: '#00ff00', fontSize: 40 }, 'lowerthird')]) {
+ok('a full-screen change leaves a separate lower third identical', () => {
+  for (const start of [separate({}, theme), edit({}, { color: '#00ff00', fontSize: 40 }, 'lowerthird')]) {
     let own = start; const before = [ltText(own), ltText(own, other), ltText(own, null)];
     for (const patch of [{ color: '#ff0000' }, { fontFamily: 'Oswald' }, { bold: false }, { align: 'center' }, { underline: true }, { textBox: { x: 5, y: 5, w: 50, h: 50 } }, { listStyle: 'disc' }]) own = edit(own, patch);
     assert.deepEqual([ltText(own), ltText(own, other), ltText(own, null)], before);
     assert.equal(full(own).color, '#ff0000'); assert.equal(full(own).bold, false); assert.equal(full(own, other).fontFamily, 'Oswald');
   }
 });
+ok('until then the lower third matches: the words change on both, over the theme’s own lower third', () => {
+  const th = { ...theme, lt: { ...theme.lt, color: '#ffff00' } }, own = edit(edit({}, { color: '#ff0000', listStyle: 'disc', bold: false }, 'fullscreen', th), { textBox: { x: 5, y: 5, w: 50, h: 50 } }, 'fullscreen', th), s = lower(own, th);
+  assert.equal(isSeparate(own), false); assert.equal(own.lt, undefined);
+  assert.equal(s.color, '#ff0000'); assert.equal(s.listStyle, 'disc'); assert.equal(s.bold, false); assert.equal(s.fontSize, 54); assert.equal(s.form, 'box');
+});
+ok('Match full screen off keeps what is there, on goes back to matching', () => {
+  for (const start of [{}, edit({}, { color: '#ff0000', align: 'right' }), { ...DEFAULT_STYLE, color: '#ff0000', lt: { fontSize: 50, form: 'pill' } }]) {
+    const off = separate(start, theme); assert.equal(isSeparate(off), true); assert.deepEqual(lower(off), lower(start)); assert.deepEqual(full(off), full(start));
+    assert.deepEqual(match(off), start); assert.deepEqual(lower(JSON.parse(storedStyle(off))), lower(start)); assert.equal(separate(off, theme), off);
+    const both = edit(off, { color: '#0000ff' }); assert.equal(lower(both).color, lower(start).color); assert.equal(lower(match(both)).color, '#0000ff'); assert.equal(lower(match(both)).form, lower(start).form);
+    const lt = edit(off, { fontSize: 20 }, 'lowerthird'); assert.equal(lower(lt).fontSize, 20); assert.deepEqual(match(lt), start);
+  }
+});
+ok('changing the lower third makes it separate from what it looked like', () => {
+  const own = edit(edit({}, { color: '#ff0000' }), { align: 'right' }, 'lowerthird'), next = edit(own, { color: '#0000ff' });
+  assert.equal(isSeparate(own), true); assert.equal(lower(own).color, '#ff0000'); assert.equal(lower(next).color, '#ff0000'); assert.equal(full(next).color, '#0000ff');
+  assert.equal(edit(own, {}, 'lowerthird'), own); assert.deepEqual(edit({}, {}, 'lowerthird'), {});
+});
 ok('the same for an old look, which keeps everything else it had', () => {
   const old = { ...DEFAULT_STYLE, color: '#ff0000', fontFamily: 'Oswald' };
-  const a = edit(old, { color: '#0000ff' }); assert.deepEqual(ltText(a), ltText(old)); assert.equal(full(a).fontFamily, 'Oswald'); assert.equal(a.follow, undefined);
-  const b = edit(a, { fontFamily: 'Inter' }, 'lowerthird'); assert.deepEqual(full(b), full(a)); assert.equal(lower(b).color, '#ff0000');
+  const a = edit(old, { color: '#0000ff' }); assert.equal(lower(a).color, '#0000ff'); assert.equal(full(a).fontFamily, 'Oswald'); assert.equal(a.follow, undefined);
+  const b = edit(a, { fontFamily: 'Inter' }, 'lowerthird'); assert.deepEqual(full(b), full(a)); assert.equal(lower(b).fontFamily, 'Inter');
+  const c = edit(b, { color: '#00ff00' }); assert.equal(lower(c).color, '#0000ff'); assert.equal(full(c).color, '#00ff00');
+  const loaded = { ...DEFAULT_STYLE, color: '#ff0000', lt: { color: '#ffff00', form: 'box' } }, d = edit(loaded, { color: '#0000ff', listStyle: 'disc' }); assert.equal(lower(d).color, '#0000ff'); assert.equal(lower(d).form, 'box'); assert.equal(lower(d).listStyle, 'disc');
 });
 ok('back to the theme’s value is no change', () => {
   assert.deepEqual(edit(edit({}, { italic: true }), { italic: false }), {});
-  assert.deepEqual(edit(edit({}, { fontSize: 40 }, 'lowerthird'), { fontSize: 54 }, 'lowerthird'), {});
+  assert.deepEqual(edit(edit({}, { fontSize: 40 }, 'lowerthird'), { fontSize: 54 }, 'lowerthird'), separate({}, theme));
   assert.deepEqual(edit({}, {}), {});
 });
 ok('a dragged box is the only change that needs no mark; no box at all is a change', () => {
@@ -72,9 +92,14 @@ ok('a dragged box is the only change that needs no mark; no box at all is a chan
 });
 ok('reset is per screen', () => {
   const own = edit(edit({}, { color: '#ff0000' }), { color: '#00ff00' }, 'lowerthird');
-  assert.deepEqual(resetStyle(own), { follow: true, lt: { color: '#00ff00' } }); assert.deepEqual(resetStyle(own, 'lowerthird'), { follow: true, color: '#ff0000' });
+  assert.deepEqual(resetStyle(own), { follow: true, lt: { color: '#00ff00' } }); assert.deepEqual(resetStyle(own, 'lowerthird'), { follow: true, color: '#ff0000', lt: {} });
+  const both = edit({}, { color: '#ff0000' }); assert.deepEqual(resetStyle(both), {}); assert.deepEqual(resetStyle(both, 'lowerthird'), { follow: true, color: '#ff0000', lt: {} }); assert.deepEqual(resetStyle(edit({}, { fontSize: 20 }, 'lowerthird'), 'lowerthird'), {});
+  assert.equal(hasOwnStyle(separate({}, theme)), false); assert.equal(resetStyle(separate({}, theme)), null); assert.equal(resetStyle(separate({}, theme), 'lowerthird'), null);
+  assert.equal(resetStyle({ textBox: { x: 1 } }, 'lowerthird'), null);
   assert.equal(resetStyle({}), null); assert.equal(resetStyle({}, 'lowerthird'), null);
-  assert.deepEqual(resetStyle({ ...DEFAULT_STYLE, color: '#ff0000' }), {});
+  const old = { ...DEFAULT_STYLE, color: '#ff0000', ltBar: { color: '#123456' } }; assert.deepEqual(resetStyle(old), {});
+  const half = resetStyle(old, 'lowerthird'); assert.equal(isCompleteLook(half), false); assert.deepEqual(ltText(half), ltText(null)); for (const th of [theme, other]) { const s = full(half, th); assert.equal(s.color, '#ff0000'); assert.equal(s.fontFamily, null); assert.equal(s.bgCss, null); assert.equal(s.bold, false); }
+  const apart = resetStyle(separate(old, theme)); assert.deepEqual(ltText(apart), ltText(old)); assert.deepEqual(full(apart), full(null));
 });
 ok('an older Cue shows the words, and what it saves again is taken as it showed it', () => {
   const own = edit({}, { color: '#ff0000' }), back = { ...DEFAULT_STYLE, ...own, italic: true };
@@ -88,10 +113,11 @@ const refBase = { ...DEFAULT_STYLE, align: 'right' }, refEdit = (own, patch, scr
 ok('the reference line: an old one is unchanged, each screen edits alone', () => {
   const old = { ...DEFAULT_STYLE, align: 'center' }, big = { ...refBase, fontSize: 30, color: '#ff0000' };
   assert.equal(refLook(old, false), old); assert.equal(refLook(null, false), null);
-  const own = refChanges(big, refBase); assert.deepEqual(own, { follow: true, fontSize: 30, color: '#ff0000', lt: { fontSize: 30, color: '#ff0000' } });
+  const own = refChanges(big, refBase); assert.deepEqual(own, { follow: true, fontSize: 30, color: '#ff0000' }); assert.equal(resolveLtStyle(refLook(own, false)).fontSize, 30);
   assert.equal(refLook(refChanges(old, refBase), false).align, 'center'); assert.equal(resolveLtStyle(refLook(refChanges(old, refBase), false)).align, 'center');
   const next = refEdit(own, { fontSize: 44 }, 'lowerthird'), look = refLook(next, false); assert.equal(look.fontSize, 30); assert.equal(resolveLtStyle(look).fontSize, 44);
-  const fs1 = refLook(refEdit({}, { fontSize: 60 }), false); assert.equal(fs1.fontSize, 60); assert.equal(resolveLtStyle(fs1).fontSize, null);
+  const both = refLook(refEdit({}, { fontSize: 60 }), false); assert.equal(both.fontSize, 60); assert.equal(resolveLtStyle(both).fontSize, 60);
+  const fs1 = refLook(refEdit(separate({}, null), { fontSize: 60 }), false); assert.equal(fs1.fontSize, 60); assert.equal(resolveLtStyle(fs1).fontSize, null);
 });
 ok('in a rundown’s theme it takes the theme’s font and colour on both screens', () => {
   const own = refEdit(refEdit({}, { fontSize: 60, color: '#ff0000' }), { fontSize: 24, color: '#00ff00' }, 'lowerthird'), look = refLook(own, true, theme), l = resolveLtStyle(look);
