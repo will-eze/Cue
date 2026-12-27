@@ -186,7 +186,7 @@ function ToastRow({ toast, onDismiss, onHold, onRelease }) {
       className={`pointer-events-auto flex ${isError ? 'items-start' : 'items-center'} gap-sm bg-surface-container-high border ${border} rounded-xl px-lg py-sm text-on-surface text-body-sm shadow-2xl`}
     >
       <span aria-hidden="true" className={`material-symbols-outlined text-[18px] ${iconColor} ${isPending ? 'animate-spin' : ''}`}>{icon}</span>
-      <span className={`max-w-[560px] ${isError ? 'line-clamp-3 break-words' : 'truncate'}`}>{toast.message}</span>
+      <span className="max-w-[560px] line-clamp-3 break-words">{toast.message}</span>
       {toast.action && (
         <button
           onClick={() => { try { toast.action.onClick?.(); } finally { onDismiss(); } }}

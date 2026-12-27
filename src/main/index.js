@@ -5,7 +5,7 @@ import { Readable } from 'node:stream';
 import { spawn } from 'node:child_process';
 import v8 from 'node:v8';
 import { initDb, closeDb } from './db/schema.js';
-import { writeWhole, isFull, keepSpare, giveSpare } from './disk.js';
+import { writeWhole, isFull, keepSpare, giveSpare, inWords } from './disk.js';
 import { registerSongsIpc } from './ipc/songs.ipc.js';
 import { registerServicesIpc } from './ipc/services.ipc.js';
 import { registerMediaIpc } from './ipc/media.ipc.js';
@@ -581,6 +581,8 @@ async function boot() {
     closeDb(); openLibrary();
   }
 
+  const handle = ipcMain.handle.bind(ipcMain);
+  ipcMain.handle = (channel, fn) => handle(channel, inWords(channel, fn));
   registerSongsIpc();
   registerServicesIpc();
   registerMediaIpc();
@@ -650,14 +652,8 @@ async function boot() {
   outputManager.setRemoteProgramListener((delta) => remoteServer.pushProgram(delta));
   try { await applyRemoteConfig(); } catch (e) { console.error('[Cue] remote config failed:', e); }
 
-  const unresolvedChannels = await outputManager.init();
-  // The startup send below can fire before React subscribes; let the renderer pull it once.
-  ipcMain.removeHandler('output:getUnresolved');
-  ipcMain.handle('output:getUnresolved', () => unresolvedChannels);
+  await outputManager.init();
   mainWindow.webContents.once('did-finish-load', () => {
-    if (unresolvedChannels.length > 0) {
-      mainWindow.webContents.send('output:unresolved-channels', unresolvedChannels);
-    }
     if (!ndiAvailable()) {
       mainWindow.webContents.send('output:ndi-unavailable');
     }

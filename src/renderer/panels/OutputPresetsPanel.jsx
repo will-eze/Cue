@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useModalGuard } from '../utils/modalGuard';
 import { useFocusTrap } from '../utils/useFocusTrap';
 import { useToast } from '../components/Toast';
-import { cleanErrorMessage } from '../utils/errorMessage';
+import { cleanErrorMessage, orFull } from '../utils/errorMessage';
 import { diffOutputPreset } from '../utils/outputPresetDiff';
 
 // Output Presets — save & recall the OUTPUT RIG (which channels are on, their display /
@@ -339,7 +339,7 @@ function PresetEditor({ preset, onClose, onSaved }) {
       if (preset?.id) await window.cue.outputPresets.update(preset.id, payload);
       else await window.cue.outputPresets.create(payload);
     } catch (e) {
-      toast.error(`Couldn’t save the preset: ${cleanErrorMessage(e)}`);
+      toast.error(orFull(e, `Couldn’t save the preset: ${cleanErrorMessage(e)}`));
       return;
     }
     onSaved();

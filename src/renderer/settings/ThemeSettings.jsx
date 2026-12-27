@@ -1,3 +1,4 @@
+import { cleanErrorMessage, orFull } from '../utils/errorMessage';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useToast } from '../components/Toast';
 import ThemePickerModal from '../components/ThemePickerModal';
@@ -23,7 +24,7 @@ export default function ThemeSettings({ activeServiceId, onBackgroundDefaultChan
       if (r?.canceled) return;
       if (r?.ok) { themesChanged(); toast.success(`Imported ${r.added.length} theme${r.added.length === 1 ? '' : 's'}`); }
       else toast.error(r?.error || 'Couldn’t import theme');
-    } catch { toast.error('Couldn’t import theme'); }
+    } catch (e) { toast.error(orFull(e, 'Couldn’t import theme')); }
   }
 
   async function handleResetAllSongs() {
@@ -41,7 +42,7 @@ export default function ThemeSettings({ activeServiceId, onBackgroundDefaultChan
       toast.success(`${count} song${count !== 1 ? 's' : ''} now follow their theme`);
       onBackgroundDefaultChanged?.();
     } catch (e) {
-      toast.error('Reset failed: ' + (e?.message || e));
+      toast.error(orFull(e, `Reset failed: ${cleanErrorMessage(e)}`));
     } finally {
       setResettingAll(false);
       setConfirmResetAll(false);

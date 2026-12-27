@@ -13,6 +13,7 @@ import { StreamStatusChip, GraphicsOnAirChip, useStageStatus } from './component
 import { useToast } from './components/Toast';
 import { injectUserFontFaces } from './utils/fonts';
 import { hasOpenModal } from './utils/modalGuard';
+import { quietIn } from '../shared/operator-status.js';
 import { resolveAnchors, collides, overlapIds } from '../shared/stage-schedule.js';
 
 const platform = window.cue.platform; // 'darwin' | 'win32' | 'linux'
@@ -98,10 +99,24 @@ export default function App() {
     return () => { offNdi(); offUpdate(); offState(); };
   }, []);
 
+  // A new version is offered before a service or after it, never during one.
+  const [streaming, setStreaming] = useState(false);
+  useEffect(() => {
+    window.cue.output.stream.status().then((st) => setStreaming(!!st?.active)).catch(() => {});
+    return window.cue.on('stream:status', (st) => setStreaming(!!st?.active));
+  }, []);
+  const quiet = quietIn({ displayMode, outputsEnabled, streaming });
+  const [offer, setOffer] = useState(false);
+  useEffect(() => {
+    if (quiet == null) return undefined;
+    const t = setTimeout(() => setOffer(true), quiet);
+    return () => { clearTimeout(t); setOffer(false); };
+  }, [quiet]);
+
   // Pictures of the motion backgrounds, a while after the start so it doesn't slow it down.
   useEffect(() => { const t = setTimeout(() => warmStills().catch(() => {}), 4000); return () => clearTimeout(t); }, []);
 
-  // Recovery / display / media-problem notices from main. One subscription each; the
+  // Recovery, screen, file and disk notices from main. One subscription each; the
   // dedupe maps keep a flapping output from stacking identical toasts.
   useEffect(() => {
     const recent = new Map(); // `${key}` -> last toast time
@@ -111,17 +126,19 @@ export default function App() {
       recent.set(key, now);
       return true;
     };
-    const missing = new Map(); // monitor id -> channel name, for the "back" notice
-    const noteUnresolved = (list) => {
-      if (!Array.isArray(list)) return;
-      for (const ch of list) {
-        const name = (ch && ch.name) || 'Output';
-        if (ch && ch._monitorId != null) missing.set(ch._monitorId, name);
-        if (!throttle(`unres:${name}`, 10000)) continue;
-        toastRef.current.show({
-          kind: 'error', duration: 30000,
-          message: `Screen for ${name} isn't connected. Its output is off until the display comes back.`,
-        });
+    // What is wrong right now (shared/troubles.js): a notice each, until it is put right or closed. Closed, it stays closed
+    // unless what the room sees changes.
+    const shown = new Map(); // trouble id -> { message, toast }
+    const missing = new Map(); // monitor id -> output name, for the "back" notice
+    const tell = (all) => {
+      if (!Array.isArray(all)) return;
+      for (const [id, was] of [...shown]) {
+        if (all.some((t) => t.id === id && t.message === was.message)) continue;
+        toastRef.current.dismiss(was.toast); shown.delete(id);
+      }
+      for (const t of all) {
+        if (t.screen != null) missing.set(t.screen, t.name);
+        if (!shown.has(t.id)) shown.set(t.id, { message: t.message, toast: toastRef.current.show({ kind: t.kind, duration: 0, message: t.message }) });
       }
     };
     const offRec = window.cue.on('output:window-recovered', (info) => {
@@ -133,8 +150,8 @@ export default function App() {
         toastRef.current.show({ kind: 'info', message: `${name} output restarted after a problem.` });
       }
     });
-    const offUnres = window.cue.on('output:unresolved-channels', noteUnresolved);
-    window.cue.output.getUnresolved?.().then(noteUnresolved).catch(() => {});
+    const offTold = window.cue.on('output:troubles', tell);
+    window.cue.output.getTroubles().then(tell).catch(() => {});
     const offBack = window.cue.on('output:state-changed', (st) => {
       if (!missing.size || !st || !Array.isArray(st.activeChannels)) return;
       for (const [id, name] of [...missing]) {
@@ -144,17 +161,13 @@ export default function App() {
         }
       }
     });
-    const offMedia = window.cue.on('output:media-problem', (p) => {
-      if (!p) return;
-      toastRef.current.show({ kind: 'info', duration: 8000, message: `${p.channelName || 'Output'}: couldn't load ${p.name || 'a file'}. The output is showing without it.` });
-    });
     // Without this an NDI feed that never started only showed in Settings.
     const offNdiErr = window.cue.on('output:ndi-sender-error', (p) => {
       const name = (p && p.name) || 'NDI output';
       if (!throttle(`ndi:${name}`, 30000)) return;
       toastRef.current.show({ kind: 'error', duration: 15000, message: `${name} isn't being sent over NDI. Turn Outputs off and on. If it stays off, check its name in Settings › Output Channels.` });
     });
-    return () => { offRec(); offUnres(); offBack(); offMedia(); offNdiErr(); };
+    return () => { offRec(); offTold(); offBack(); offNdiErr(); };
   }, []);
 
   useEffect(() => {
@@ -478,7 +491,7 @@ export default function App() {
         /></ErrorBoundary>}
       </div>
 
-      {updateInfo && displayMode === 'idle' && ( // never over a service: Space and Esc wait while it is open
+      {updateInfo && offer && quiet != null && ( // never over a service: Space and Esc wait while it is open
         <UpdateAvailableModal info={updateInfo} onClose={() => setUpdateInfo(null)} />
       )}
     </div>

@@ -1,3 +1,4 @@
+import { orFull } from '../utils/errorMessage';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { PopupWindow, Icon } from '../ui/kit';
 import { previewSections } from '../utils/songPreview';
@@ -88,6 +89,7 @@ const DEFAULT_FOR = [['all', 'Everything'], ['song', 'Songs'], ['scripture', 'Sc
 export function ThemePreview({ theme, use, defaults, onDefault, onLayout, onEdit, actions = [], onClose, ...nav }) {
   const [resolved, setResolved] = useState(theme);
   const [state, setState] = useState('ready'); // ready | loading | failed
+  const [full, setFull] = useState(''); // the disk is full, in main's words
   const style = useMemo(() => {
     let raw = null; try { raw = theme.style_json ? JSON.parse(theme.style_json) : null; } catch {}
     return { ...DEFAULT_STYLE, ...(normalizeLookStyle(raw) || {}) };
@@ -98,15 +100,15 @@ export function ThemePreview({ theme, use, defaults, onDefault, onLayout, onEdit
     let on = true;
     setResolved(theme);
     if (theme.background_path || !(style.bgRef || style.bgMotion)) { setState('ready'); return undefined; }
-    setState('loading');
+    setState('loading'); setFull('');
     window.cue.themes.resolveBackground(theme.id)
       .then((t) => { if (!on) return; setResolved(t || theme); setState(t?.background_path ? 'ready' : 'failed'); })
-      .catch(() => { if (on) setState('failed'); });
+      .catch((e) => { if (on) { setFull(orFull(e, '')); setState('failed'); } });
     return () => { on = false; };
   }, [theme.id]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <PopupWindow wide title={theme.name} onClose={onClose} {...nav}
-      subtitle={state === 'loading' ? 'Downloading the background…' : state === 'failed' ? 'The background couldn’t be downloaded. Check the internet connection and open this again.' : undefined}
+      subtitle={state === 'loading' ? 'Downloading the background…' : state === 'failed' ? full || 'The background couldn’t be downloaded. Check the internet connection and open this again.' : undefined}
       footer={<>
         <button className="btn btn-secondary" data-theme-edit onClick={onEdit}><Icon name="edit" size={16} />Edit</button>
         <MoreActions items={actions} />

@@ -1,7 +1,7 @@
 // Unit tests for the transport-bar status chips. Run with:
 //   node src/shared/operator-status.test.mjs
 import {
-  formatElapsed, formatTimer, streamChip, stageTimerRemaining, stageChip, graphicsOnAir, graphicsOnAirSlots,
+  formatElapsed, formatTimer, streamChip, quietIn, stageTimerRemaining, stageChip, graphicsOnAir, graphicsOnAirSlots,
 } from './operator-status.js';
 
 let pass = 0, fail = 0;
@@ -28,6 +28,12 @@ ok('no status → null', streamChip(null, NOW) === null);
 ok('live without anchor → plain label', streamChip({ active: true, state: 'live' }, NOW).label === 'Streaming');
 ok('reconnecting → warn', streamChip({ active: true, state: 'reconnecting' }, NOW).tone === 'warn');
 ok('reconnecting label', streamChip({ active: true, state: 'reconnecting' }, NOW).label === 'Reconnecting…');
+ok('was live → how long it has been off', streamChip({ active: true, state: 'reconnecting', offSince: NOW - 45 * SEC }, NOW).label === 'Stream off for 0:45, reconnecting');
+ok('and still while it tries again', streamChip({ active: true, state: 'starting', offSince: NOW - 65 * SEC }, NOW).label === 'Stream off for 1:05, reconnecting');
+ok('nothing on yet → now', quietIn({ displayMode: 'idle', outputsEnabled: true }) === 0);
+ok('during a service → not now', quietIn({ displayMode: 'content', outputsEnabled: true }) === null && quietIn({ displayMode: 'cleared', outputsEnabled: true }) === null);
+ok('outputs off → after a minute', quietIn({ displayMode: 'content', outputsEnabled: false }) === 60000);
+ok('streaming → not now', quietIn({ displayMode: 'idle', outputsEnabled: false, streaming: true }) === null);
 ok('starting → warn', streamChip({ active: true, state: 'starting' }, NOW).tone === 'warn');
 ok('error while active → error', streamChip({ active: true, state: 'error' }, NOW).tone === 'error');
 ok('ended with error → Stream stopped', streamChip({ active: false, state: 'error' }, NOW, true).label === 'Stream stopped');

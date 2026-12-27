@@ -1,3 +1,4 @@
+import { cleanErrorMessage, orFull } from '../utils/errorMessage';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useModalGuard } from '../utils/modalGuard';
@@ -590,7 +591,7 @@ export default function RundownPanel({
       await window.cue.services.exportPdf(activeServiceId);
     } catch (err) {
       console.error('Rundown PDF export failed:', err);
-      toast.error(`Couldn't export the rundown PDF: ${err?.message || err}`);
+      toast.error(orFull(err, `Couldn't export the rundown PDF: ${cleanErrorMessage(err)}`));
     } finally {
       setExporting(false);
     }

@@ -1,3 +1,4 @@
+import { orFull } from '../utils/errorMessage';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useToast } from '../components/Toast';
 import { injectUserFontFaces } from '../utils/fonts';
@@ -83,8 +84,8 @@ export default function FontSettings() {
       } else {
         toast.error(r?.error || `Couldn’t download “${family}”`);
       }
-    } catch {
-      toast.error(`Couldn’t download “${family}”`);
+    } catch (e) {
+      toast.error(orFull(e, `Couldn’t download “${family}”`));
     } finally {
       setDownloading((s) => { const n = new Set(s); n.delete(family); return n; });
     }

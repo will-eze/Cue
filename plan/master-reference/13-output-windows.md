@@ -20,7 +20,7 @@ win.loadFile(src/output/fullscreen.html, { query: { alpha: '1', mute, program, g
 Both window types also carry `?program=` / `?graphics=` (lower-third content mode — see below) and `?mute=` (base audio mute) query params.
 NDI sender is created immediately (before `did-finish-load`) so the source appears on the network instantly. After load, `startNdiCapture` **always runs** regardless of whether the NDI SDK is available — `startPainting()` and the `invalidate` interval must run so that `ndiLastFrames` populates for multiview thumbnails even when grandi is not installed. The `paint` event handler guards `ndi.sendFrame()` with `ndi.isAvailable()` so frame publishing is skipped when the SDK is absent. An `inflight` flag per sender drops frames if the NDI SDK hasn't finished the previous `sender.video()` call, preventing unbounded buffer queue growth.
 
-Display matching uses **bounds** (`x, y, width, height`), never `display_index`. If stored bounds don't match any connected display, the channel is flagged as unresolved. On startup, unresolved channels are sent via `output:unresolved-channels` IPC. `App.jsx` does **not** auto-redirect to Settings — the operator navigates there manually.
+Display matching uses **bounds** (`x, y, width, height`), never `display_index`. If stored bounds don't match any connected display, the operator is told that output has no screen (`output:troubles`). The display each output was last on is kept in the `output_last_displays` setting, so opening with a projector missing doesn't put its output on the screen that slid into the gap. `App.jsx` does **not** auto-redirect to Settings — the operator navigates there manually.
 
 ### Template path
 ```js

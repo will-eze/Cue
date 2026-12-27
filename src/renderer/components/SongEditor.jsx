@@ -1,3 +1,4 @@
+import { cleanErrorMessage, orFull } from '../utils/errorMessage';
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useContext } from 'react';
 import Picture, { Motion, MotionPicture } from './Picture';
 import { createPortal } from 'react-dom';
@@ -1748,9 +1749,9 @@ export default function SongEditor({ song, item = null, onClose: closeNow, onSav
         try {
           const asset = await window.cue.backgrounds.download(raw.bgRef);
           load({ songBackground: { id: asset.id, path: asset.path, filename: asset.filename } });
-        } catch {
+        } catch (e) {
           load();
-          toast.error(`Couldn't download “${theme.name}” background`);
+          toast.error(orFull(e, `Couldn't download “${theme.name}” background`));
         }
         finally { setBgLoading(false); }
       } else load(themeStyle.bgCss ? { songBackground: null } : null); // a gradient is in the style, and a picture would hide it
@@ -2598,7 +2599,7 @@ export default function SongEditor({ song, item = null, onClose: closeNow, onSav
       onSave(savedId);
     } catch (err) {
       console.error('[SongEditor] save failed:', err);
-      setSaveError(`Save failed: ${err?.message || 'unknown error'}`);
+      setSaveError(orFull(err, `Save failed: ${cleanErrorMessage(err)}`));
     } finally {
       setSaving(false);
     }

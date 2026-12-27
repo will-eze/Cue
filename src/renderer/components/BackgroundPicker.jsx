@@ -1,3 +1,4 @@
+import { orFull } from '../utils/errorMessage';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { PopupWindow, Icon, useMore } from '../ui/kit';
 import { MotionPicture } from './Picture';
@@ -56,7 +57,7 @@ export function Media({ onPick, current, first }) {
     const r = await window.cue.dialog.openFile({ filters: [{ name: 'Photos and videos', extensions: UPLOAD }], properties: ['openFile'] });
     if (r.canceled || !r.filePaths.length) return;
     setBusy(true);
-    try { const [asset] = await window.cue.media.import(r.filePaths); setFiles((l) => [asset, ...l.filter((m) => m.id !== asset.id)]); onPick({ asset }); } catch { toast.error('Couldn’t open that file. Try a JPG, PNG or MP4.'); }
+    try { const [asset] = await window.cue.media.import(r.filePaths); setFiles((l) => [asset, ...l.filter((m) => m.id !== asset.id)]); onPick({ asset }); } catch (e) { toast.error(orFull(e, 'Couldn’t open that file. Try a JPG, PNG or MP4.')); }
     setBusy(false);
   }
   useEffect(() => { window.cue.media.listAll().then((l) => setFiles(l.filter((m) => m.type !== 'audio').sort((a, b) => b.id - a.id))); }, []);
@@ -86,7 +87,7 @@ export function Online({ onPick }) {
     const mine = last.current = { id: x.id, use }; setBusy(x.id);
     const tag = x.tags.find((t) => t.length > 2 && !/^\d/.test(t));
     try { const asset = await window.cue.backgrounds.download(x.id); if (last.current === mine) onPick({ asset, name: tag ? tag.replace(/[-_]+/g, ' ').replace(/^\w/, (c) => c.toUpperCase()) : '' }, mine.use); }
-    catch { if (last.current === mine) toast.error('Couldn’t download it. Check the internet connection and try again.'); }
+    catch (e) { if (last.current === mine) toast.error(orFull(e, 'Couldn’t download it. Check the internet connection and try again.')); }
     if (last.current === mine) { last.current = {}; setBusy(null); }
   }
   return <>

@@ -616,7 +616,6 @@ function mount(host, { synced = true } = {}) {
       if (!v.getAttribute('src')) return; // clearStageVideo's `src = ''` teardown
       if (v.error && v.error.code === 1) return;
       console.error('[cue-output] stage video failed to load:', v.getAttribute('src'));
-      try { window.cueOutput?.reportProblem?.({ kind: 'stage-video', path: String(v.getAttribute('src')).slice(0, 500) }); } catch {}
       if (stageVideoEl === v) { clearStageVideo(); stopCounter(); }
     });
     if (synced) stagePlayer = window.CueMediaPlayer.attach(v, { loop: !!loop, baseMuted: true, transport });

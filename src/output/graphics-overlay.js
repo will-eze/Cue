@@ -397,6 +397,7 @@
     && !window.CUE_MEDIA_BASE;
   let auxAudioEl = null;
   let auxAudioPath = null;
+  let auxPlace = null; // { at, pausedAt }: when the music began, from main
 
   function ensureAuxAudio() {
     if (auxAudioEl) return auxAudioEl;
@@ -411,6 +412,13 @@
     el.addEventListener('error', () => {
       if (!el.getAttribute('src') || (el.error && el.error.code === 1)) return;
       try { console.error('[cue-output] countdown audio failed to load:', el.getAttribute('src')); } catch {}
+      try { window.cueOutput?.reportProblem?.({ kind: 'graphic-media', path: String(el.getAttribute('src')).slice(0, 500) }); } catch {}
+    });
+    // The sound moved to this screen part-way: carry on from there. A second or less is only the time it took to load.
+    el.addEventListener('loadedmetadata', () => {
+      if (!auxPlace || !el.duration) return;
+      const pos = ((auxPlace.pausedAt ?? Date.now()) - auxPlace.at) / 1000;
+      if (pos > 1) el.currentTime = el.loop ? pos % el.duration : Math.min(pos, el.duration);
     });
     return el;
   }
@@ -425,8 +433,9 @@
 
   // Drive the aux audio from the live countdown slot. A missing mode (cleared, or the
   // onEnd→media transition) or absent path stops it.
-  function setCountdownAudio(c) {
+  function setCountdownAudio(c, place) {
     if (!PLAYS_AUDIO) return;
+    auxPlace = place || null;
     const desired = (audible && c && c.mode && c.audioPath) ? c.audioPath : null;
     if (!desired) { stopAuxAudio(); return; }
     const el = ensureAuxAudio();
@@ -438,7 +447,7 @@
     }
     // Pause/resume follows the timer's paused flag; otherwise ensure it's playing.
     if (c.paused) { if (!el.paused) el.pause(); }
-    else if (el.paused) el.play().catch(() => {});
+    else if (el.paused && !el.ended) el.play().catch(() => {});
   }
 
   function apply(o) {
@@ -447,7 +456,7 @@
     safe('nameTitle', () => setNameTitle(o && o.nameTitle));
     safe('ticker', () => setTicker(o && o.ticker));
     safe('countdown', () => setCountdown(o && o.countdown));
-    safe('countdownAudio', () => setCountdownAudio(o && o.countdown));
+    safe('countdownAudio', () => setCountdownAudio(o && o.countdown, o && o.music));
     safe('custom', () => setCustom(o && o.custom));
 
     // Background media: first active slot wins, priority: countdown > custom > nameTitle > ticker
@@ -480,7 +489,7 @@
   });
 
   // The sound moved to or from this screen (main, when one is unplugged).
-  window.cueOutput.onAudible?.((on) => { audible = on; if (showGfx) setCountdownAudio(lastOverlay && lastOverlay.countdown); });
+  window.cueOutput.onAudible?.((on) => { audible = on; if (showGfx) setCountdownAudio(lastOverlay && lastOverlay.countdown, lastOverlay && lastOverlay.music); });
 
   // Live content-mode toggle — show/hide the overlay without a window reload.
   if (window.cueOutput.onContentMode) {

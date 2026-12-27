@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useToast } from '../components/Toast';
-import { cleanErrorMessage } from '../utils/errorMessage';
+import { cleanErrorMessage, orFull } from '../utils/errorMessage';
 import { useModalGuard } from '../utils/modalGuard';
 import { useFocusTrap } from '../utils/useFocusTrap';
 
@@ -237,7 +237,7 @@ function SceneEditor({ scene, onClose, onSaved }) {
       if (scene?.id) await window.cue.scenes.update(scene.id, payload);
       else await window.cue.scenes.create(payload);
     } catch (e) {
-      toast.error(`Couldn’t save the scene: ${cleanErrorMessage(e)}`);
+      toast.error(orFull(e, `Couldn’t save the scene: ${cleanErrorMessage(e)}`));
       return;
     }
     onSaved();

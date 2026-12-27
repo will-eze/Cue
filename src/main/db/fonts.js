@@ -4,6 +4,7 @@ import fs from 'fs';
 import crypto from 'crypto';
 import * as settings from './settings.js';
 import { getDb } from './schema.js';
+import { fullError, writeWhole } from '../disk.js';
 import { FONT_CATALOG, fontsourceUrl } from '../fonts-catalog.js';
 import { BUNDLED_FONTS } from '../fonts.js';
 
@@ -149,11 +150,14 @@ export async function downloadLibraryFont(family) {
       if (!res) continue;
       const buf = Buffer.from(await res.arrayBuffer());
       const dest = path.join(dir, `lib-${entry.id}-${weight}.woff2`);
-      fs.writeFileSync(dest, buf);
+      await writeWhole(dest, buf);
       files.push({ weight, path: dest });
-    } catch { /* skip this weight, try the next */ }
+    } catch (e) {
+      if (fullError(e)) { for (const f of files) fs.rmSync(f.path, { force: true }); throw e; }
+      /* else skip this weight, try the next */
+    }
   }
-  if (!files.length) return { ok: false, error: 'Download failed — check your connection.' };
+  if (!files.length) return { ok: false, error: `Couldn’t download “${family}”. Check the internet connection and try again.` };
   const rec = { family: entry.family, label: entry.family, category: entry.category, files };
   const list = listLibraryFonts();
   list.push(rec);

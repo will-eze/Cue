@@ -32,7 +32,7 @@ import SheetMusicImportModal from '../components/SheetMusicImportModal';
 import AddYouTubeModal from '../components/AddYouTubeModal';
 import { mediaUrl } from '../utils/mediaUrl';
 import { looksLikeYouTube } from '../utils/youtube';
-import { cleanErrorMessage } from '../utils/errorMessage';
+import { cleanErrorMessage, orFull } from '../utils/errorMessage';
 import { useModalGuard } from '../utils/modalGuard';
 import { useFocusTrap } from '../utils/useFocusTrap';
 
@@ -603,7 +603,7 @@ export default function LibraryPanel({ folded = false, onFold, activeServiceId, 
       setSavedOnline((m) => new Map(m).set(song.id, id));
       loadSongs();
       return id;
-    })().catch((e) => { toast.error(`Couldn’t save “${song.title}”: ${cleanErrorMessage(e)}`); return null; })
+    })().catch((e) => { toast.error(orFull(e, `Couldn’t save “${song.title}”: ${cleanErrorMessage(e)}`)); return null; })
       .finally(() => saving.current.delete(song.id));
     saving.current.set(song.id, work);
     return work;

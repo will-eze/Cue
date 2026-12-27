@@ -14,6 +14,12 @@ export function cleanErrorMessage(err, max = 160) {
   return msg;
 }
 
+// A full disk is said in main's own words (main/disk.js), whatever else the notice would have blamed.
+export function orFull(err, otherwise) {
+  const msg = cleanErrorMessage(err);
+  return /^The disk is full/.test(msg) ? msg : otherwise;
+}
+
 // Benign noise that must never reach the operator.
 export function isBenignError(err, rawMessage) {
   const m = String((err && err.message) || rawMessage || err || '');

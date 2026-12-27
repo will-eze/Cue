@@ -39,9 +39,18 @@ export function streamChip(status, now = Date.now(), endedWithError = false) {
     const label = st.startedAt ? `Streaming ${formatElapsed(now - st.startedAt)}` : 'Streaming';
     return { tone: 'live', label };
   }
-  if (st.state === 'reconnecting') return { tone: 'warn', label: 'Reconnecting…' };
   if (st.state === 'error') return { tone: 'error', label: 'Stream error' };
+  if (st.offSince) return { tone: 'warn', label: `Stream off for ${formatElapsed(now - st.offSince)}, reconnecting` }; // it was live
+  if (st.state === 'reconnecting') return { tone: 'warn', label: 'Reconnecting…' };
   return { tone: 'warn', label: 'Starting stream…' };
+}
+
+// A window that covers GO (a new version) only opens when nothing is on: ms to wait first, or null for not now. Outputs off counts
+// as the end after a minute: turning them off and on again is what Cue itself suggests when a screen fails.
+export function quietIn({ displayMode, outputsEnabled, streaming }) {
+  if (streaming) return null;
+  if (displayMode === 'idle') return 0;
+  return outputsEnabled ? null : 60000;
 }
 
 // Remaining seconds on the stage presenter timer (`{ totalSeconds, remainingSeconds,

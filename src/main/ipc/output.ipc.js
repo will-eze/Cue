@@ -10,6 +10,7 @@ export function registerOutputIpc() {
   ipcMain.handle('output:clear', (_e, opts) => outputManager.clear(opts && opts.force ? { force: true } : undefined));
   ipcMain.handle('output:logo', () => outputManager.logo());
   ipcMain.handle('output:setLive', (_e, enabled) => outputManager.setOutputsEnabled(enabled));
+  ipcMain.handle('output:getTroubles', () => outputManager.getTroubles());
   ipcMain.on('output:problem', (e, msg) => outputManager.handleOutputProblem(e.sender, msg));
   ipcMain.handle('output:getState', () => outputManager.getState());
   // Where the operator was, held in main so it outlives an operator-window crash or

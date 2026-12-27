@@ -488,8 +488,7 @@ let _lastBgPath = null;
 // ── Media load failures ──────────────────────────────────────────────────────
 // A missing/undecodable file would otherwise leave a broken-image icon or a dead
 // element (black, with the media player still poking it). Degrade to the existing
-// fallback (theme CSS background, else plain black) and log the path. There is no
-// output→main status channel in output-preload.js, so this is console-only for now.
+// fallback (theme CSS background, else plain black), and tell main, which tells the operator.
 let _bgFallbackCss = '';
 function onMediaFail(e) {
   const el = e && e.target;
@@ -499,11 +498,11 @@ function onMediaFail(e) {
   if (el.id === 'cue-media-el') return; // foreground clip: CueMediaPlayer logs + cleans up
   if (el.error && el.error.code === 1) return; // MEDIA_ERR_ABORTED (load superseded)
   try { console.error('[cue-output] media failed to load:', src, (el.error && el.error.message) || ''); } catch {}
-  try { window.cueOutput?.reportProblem?.({ kind: 'slide-media', path: String(src).slice(0, 500) }); } catch {}
   const host = el.closest ? el.closest('#background, #logo-wrap, #slide-elements') : null;
-  if (!host) return;
+  const up = !!_bgController?.lost?.(el); // the copy on the screen carries on
+  try { window.cueOutput?.reportProblem?.({ kind: 'slide-media', path: String(src).slice(0, 500), up }); } catch {}
+  if (!host || up) return;
   if (host.id === 'slide-elements') { el.style.visibility = 'hidden'; return; }
-  if (_bgController?.lost?.(el)) return;
   el.remove();
   if (host.id === 'background') {
     _lastBgPath = null; // let the next GO of this path retry

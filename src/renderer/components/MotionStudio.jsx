@@ -1,3 +1,4 @@
+import { orFull } from '../utils/errorMessage';
 import React, { useEffect, useRef, useState } from 'react';
 import { PopupWindow, Icon, Fold } from '../ui/kit';
 import { Motion, MotionPicture, useMotionFile } from './Picture';
@@ -178,7 +179,7 @@ export default function MotionStudio({ asset = null, from = null, saveLabel, onC
     try {
       const made = await window.cue.media.saveMotion({ id: asset?.id, name: name.trim() || 'Motion background', settings: s });
       onClose(); then?.(made, !!asset);
-    } catch { sorry('Couldn’t save the background'); setBusy(false); }
+    } catch (e) { sorry(orFull(e, 'Couldn’t save the background')); setBusy(false); }
   }
 
   if (!s) {

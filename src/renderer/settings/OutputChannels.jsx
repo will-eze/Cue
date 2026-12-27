@@ -1,3 +1,4 @@
+import { cleanErrorMessage, orFull } from '../utils/errorMessage';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { TEXT_FITS, useTextFit } from '../components/FittedText';
 import { CHANNEL_MODES, channelMode, modeToFlags } from '../utils/channelMode';
@@ -115,7 +116,7 @@ export default function OutputChannels() {
       setNewChannel({ name: '', type: 'screen', template: 'fullscreen', ndi_fps: 30, ndi_width: 1920, ndi_height: 1080, ndi_audio_muted: 1 });
       load();
     } catch (e) {
-      setError(`Couldn't create channel: ${e.message || e}. If you just updated the app, fully quit and restart it.`);
+      setError(orFull(e, `Couldn't create channel: ${cleanErrorMessage(e)}. If you just updated the app, fully quit and restart it.`));
     }
   }
 
@@ -125,7 +126,7 @@ export default function OutputChannels() {
       await window.cue.output.channels.update(id, data);
       load();
     } catch (e) {
-      setError(`Couldn't update channel: ${e.message || e}.`);
+      setError(orFull(e, `Couldn't update channel: ${cleanErrorMessage(e)}.`));
     }
   }
 

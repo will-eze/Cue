@@ -36,7 +36,7 @@ class BrowserWindow extends electron.BrowserWindow {
   isFullScreen() { return role.get(this.webContents) === 'screen'; }
 }
 
-const screens = [1, 2, 3].map((n) => {
+const screens = Array.from({ length: Number(process.env.CUE_BENCH_SCREENS) || 3 }, (_x, i) => i + 1).map((n) => {
   const b = { x: OFF + n * 2000, y: 0, width: 1920, height: 1080 };
   return { id: 9000 + n, label: `Bench ${n}`, bounds: b, workArea: b, size: { width: 1920, height: 1080 }, workAreaSize: { width: 1920, height: 1080 }, scaleFactor: 1, rotation: 0 };
 });
@@ -65,7 +65,7 @@ const systemPreferences = new Proxy({}, {
 // What a check says about the outside world: /set?world={...}. net: { 'host': answer | 'off' | 'hang' | 'portal' }, '*' for the
 // rest. copied: what the clipboard holds. files: what the file chooser returns. Unset, everything is real, except that no
 // browser is ever opened in front of whoever is using the machine: /world lists the pages asked for.
-const world = { opened: [], asked: [] };
+const world = { opened: [], asked: [], ...JSON.parse(process.env.CUE_BENCH_WORLD || '{}') }; // CUE_BENCH_WORLD: how it is when Cue opens
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (to, o = {}) => {
   const url = String(to?.url || to), host = new URL(url).hostname, say = world.net && (world.net[host] ?? world.net['*']);

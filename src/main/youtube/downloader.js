@@ -17,6 +17,7 @@ import path from 'path';
 import fs from 'fs';
 import { ytDlpPath, ffmpegPath, ensureBinaries, refreshYtDlp, isReady } from './bin.js';
 import * as settings from '../db/settings.js';
+import { fullError, fullSays } from '../disk.js';
 
 // id → { id, url, status, percent, title, durationMs, path, error, child }
 //   status: 'resolving' | 'downloading' | 'processing' | 'ready' | 'error'
@@ -282,7 +283,7 @@ export async function prefetch(url) {
     });
     if (entries.get(id) !== e) return snapshot(entries.get(id));
     if (!setup.ok) {
-      setStatus(e, { status: 'error', error: 'Could not download YouTube support (yt-dlp + ffmpeg). Check your connection and retry.' });
+      setStatus(e, { status: 'error', error: fullError(setup.error) ? fullSays('youtube:') : 'Could not download YouTube support (yt-dlp + ffmpeg). Check your connection and retry.' });
       return snapshot(e);
     }
   }
@@ -309,6 +310,7 @@ export async function prefetch(url) {
 // configured; otherwise pass the raw yt-dlp error through. Takes the cascade result so
 // it can see a bot-wall hit on ANY tier, not just the (possibly different) last error.
 function friendlyError(result) {
+  if (fullError(result?.error)) return fullSays('youtube:');
   const botWall = result?.botWallSeen || looksLikeBotWall(result?.error);
   if (botWall && !cookieBrowser()) {
     return 'YouTube wants a signed-in session for this video. Turn on “Use my browser’s YouTube login” and retry.';

@@ -70,7 +70,7 @@ contextBridge.exposeInMainWorld('cue', {
     logo: () => ipcRenderer.invoke('output:logo'),
     setLive: (enabled) => ipcRenderer.invoke('output:setLive', enabled),
     getState: () => ipcRenderer.invoke('output:getState'),
-    getUnresolved: () => ipcRenderer.invoke('output:getUnresolved'),
+    getTroubles: () => ipcRenderer.invoke('output:getTroubles'), // what is wrong now, in words
     media: {
       control: (action) => ipcRenderer.invoke('output:media:control', action),
       seek: (pos) => ipcRenderer.invoke('output:media:seek', pos),
@@ -351,8 +351,8 @@ contextBridge.exposeInMainWorld('cue', {
   },
   on: (channel, callback) => {
     const allowed = [
-      'output:unresolved-channels', 'output:state-changed',
-      'output:window-recovered', 'output:media-problem',
+      'output:troubles', 'output:state-changed',
+      'output:window-recovered',
       'output:ndi-unavailable', 'output:ndi-sender-error', 'output:ndi-sender-ok',
       'output:multiview-captures',
       'output:media-transport',

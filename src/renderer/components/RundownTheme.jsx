@@ -1,3 +1,4 @@
+import { orFull } from '../utils/errorMessage';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { PopupWindow, Icon, useMore } from '../ui/kit';
 import { SlidePreview, DEFAULT_STYLE } from './SongEditor';
@@ -98,7 +99,7 @@ export default function RundownThemeWindow({ serviceData, item = null, liveItemI
   }
   async function attempt(run) {
     const mine = ++turn; onClose();
-    try { await run(() => mine === turn); } catch { toast.error('Couldn’t change the theme'); }
+    try { await run(() => mine === turn); } catch (e) { toast.error(orFull(e, 'Couldn’t change the theme')); }
   }
   const themeData = (l, name, category) => ({ name, style_json: JSON.stringify(category === 'mix' ? { ...l.style, mix: { base: l.base.id, baseName: l.base.name, ...l.mix } } : l.style), background_id: l.backgroundId, category });
   async function create(l, name, category) {
@@ -126,7 +127,7 @@ export default function RundownThemeWindow({ serviceData, item = null, liveItemI
       if (waiting || item?.background_override || look.theme.category !== 'mix') { const { id } = await create(now, name, 'song'); if (item) await window.cue.services.setItemTheme(item.id, id); else await window.cue.services.setServiceTheme(serviceData.id, id); }
       else await window.cue.themes.update(look.theme.id, themeData(look, name, 'song'));
       themesChanged(); onChanged?.(); onClose(); toast.dismiss(said); toast.success(`Saved “${name}” in Themes`);
-    } catch { toast.error('Couldn’t save the theme'); }
+    } catch (err) { toast.error(orFull(err, 'Couldn’t save the theme')); }
   }
 
   const changed = now && partsName(now.mix), own = now?.mix.background && `${now.base.name}’s own`, from = own && styleOf(now.base), at = 'absolute inset-0 w-full h-full object-cover';

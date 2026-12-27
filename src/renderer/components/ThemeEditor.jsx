@@ -1,3 +1,4 @@
+import { orFull } from '../utils/errorMessage';
 import React, { useMemo, useState } from 'react';
 import { PopupWindow, Icon, Fold } from '../ui/kit';
 import { FormattingToolbar, SlidePreview, DEFAULT_STYLE } from './SongEditor';
@@ -48,7 +49,7 @@ export default function ThemeEditor({ theme, onClose, onSaved, onChanged }) {
       themesChanged();
       onChanged?.(); toast.success(`Saved “${made.name}” in Themes`);
       onSaved?.(made); onClose();
-    } catch { toast.error('Couldn’t save the theme'); setBusy(false); }
+    } catch (e) { toast.error(orFull(e, 'Couldn’t save the theme')); setBusy(false); }
   }
 
   const bar = (part) => <FormattingToolbar part={part} style={style} onChange={setStyle} fonts={fonts} hasSelection={() => false} execCmd={() => {}} previewTemplate="fullscreen" autoSize ownScale />;

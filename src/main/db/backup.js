@@ -3,6 +3,7 @@ import path from 'path';
 import fs from 'fs';
 import * as tar from 'tar';
 import Database from 'better-sqlite3';
+import { fullError } from '../disk.js';
 import { getDb, closeDb, initDb, SUPPORTED_SCHEMA_VERSION, newerVersionMessage } from './schema.js';
 
 // A `.cuebackup` is a gzipped tar of the two things that hold all user state:
@@ -18,6 +19,21 @@ import { getDb, closeDb, initDb, SUPPORTED_SCHEMA_VERSION, newerVersionMessage }
 // originals. Keeps the newest MAX_AUTO snapshots in userData/backups and prunes the rest.
 // Wrapped so a failure (e.g. disk full) can never block the app from quitting.
 const MAX_AUTO = 5;
+const SNAP = /^cue-(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)\.db$/;
+// Two empty files, made when Cue opens and taken away again on quitting, because on a full disk only deleting still works. One left
+// alone says the last quit made no backup, and why. Both left: Cue was cut off, and never got as far as trying.
+const markers = () => ['no-backup-full', 'no-backup'].map((f) => path.join(app.getPath('userData'), 'backups', f));
+
+// The last quit made no backup: { full, last: the newest good one | null }. Null when it did. Read once per opening.
+let missed;
+export function missedBackup() {
+  if (missed !== undefined) return missed;
+  const [full, other] = markers().map((f) => fs.existsSync(f)), dir = path.dirname(markers()[0]);
+  try { fs.mkdirSync(dir, { recursive: true }); for (const f of markers()) fs.writeFileSync(f, ''); } catch {} // full already: what is there stays
+  if (full === other) return (missed = null);
+  const m = fs.readdirSync(dir).filter((f) => SNAP.test(f)).sort().at(-1)?.match(SNAP);
+  return (missed = { full, last: m ? new Date(m[1], m[2] - 1, m[3], m[4], m[5], m[6]) : null });
+}
 
 export function autoSnapshot() {
   try {
@@ -37,12 +53,16 @@ export function autoSnapshot() {
     fs.copyFileSync(dbPath, path.join(dir, `cue-${stamp}.db`));
 
     // Prune to the newest MAX_AUTO by name (timestamped names sort chronologically).
-    const snaps = fs.readdirSync(dir).filter((f) => /^cue-\d{8}-\d{6}\.db$/.test(f)).sort();
+    const snaps = fs.readdirSync(dir).filter((f) => SNAP.test(f)).sort();
     for (const f of snaps.slice(0, Math.max(0, snaps.length - MAX_AUTO))) {
       try { fs.rmSync(path.join(dir, f), { force: true }); } catch {}
     }
+    for (const f of markers()) fs.rmSync(f, { force: true });
+    missed = null;
     return { ok: true };
   } catch (e) {
+    console.warn('[Cue] no backup on quitting:', e.message);
+    try { fs.rmSync(markers()[fullError(e) ? 1 : 0], { force: true }); } catch {} // said the next time Cue opens
     return { ok: false, error: e.message || String(e) };
   }
 }

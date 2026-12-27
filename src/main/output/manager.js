@@ -1,5 +1,6 @@
 import { BrowserWindow, screen, app, systemPreferences, powerMonitor } from 'electron';
 import path from 'path';
+import fs from 'fs';
 import { getDb } from '../db/schema.js';
 import { get as getSetting, set as setSetting } from '../db/settings.js';
 import * as ndi from './ndi.js';
@@ -10,6 +11,9 @@ import { resolveAnchors, pruneExpired, nextPruneDelay } from '../../shared/stage
 import { normBox, normalizeStageLayout } from '../../shared/stage-layout.js';
 import { nextClearMode } from '../../shared/program-mode.js';
 import { displayFor } from '../../shared/screen-match.js';
+import { troubles } from '../../shared/troubles.js';
+import { diskState } from '../disk.js';
+import { missedBackup } from '../db/backup.js';
 
 // windows keyed by monitor.id (integer) for screen monitors,
 // or 'ndi-{channelId}' (string) for NDI channels.
@@ -24,6 +28,7 @@ let streaming = false;         // ffmpeg encode is live (Go Live), independent o
 // Epoch ms the stream first reached 'live' since Go Live (kept across reconnects, cleared
 // on stop) — the operator transport bar's "Streaming 1:12:04" chip counts from it.
 let streamLiveSince = null;
+let streamOffSince = null; // it was live and isn't now: when it went
 let streamEncodeConfig = null; // url + bitrates, set at Go Live, consumed on first paint
 let streamPreviewRefCount = 0; // Stream tab(s) open → keep the compositor window alive
 // NDI channels currently emitting program audio (id set), refreshed on topology
@@ -272,11 +277,11 @@ function emitWindowRecovered(info) {
   notifyMainWindow('output:window-recovered', info);
 }
 
-// Output template → operator: a media file failed to load. Validated and
-// rate-limited (one per channel+path per 30 s); channel comes from the sender.
-const PROBLEM_KINDS = new Set(['background', 'logo', 'slide-media', 'graphic-media', 'stage-video']);
-const problemSeen = new Map();
-export function handleOutputProblem(senderWc, msg) {
+// Output template → operator: a media file failed to load. `up`: the screen still shows it, from what it had already read.
+const PROBLEM_KINDS = new Set(['background', 'logo', 'slide-media', 'graphic-media']);
+const lostFiles = new Map(); // path → { on: names of the outputs no longer showing it, was: the file as it was then }
+const fileNow = async (p) => { try { const s = await fs.promises.stat(p); return `${s.size} ${s.mtimeMs}`; } catch (e) { return e.code === 'ENOENT' || e.code === 'ENOTDIR' ? 'gone' : null; } };
+export async function handleOutputProblem(senderWc, msg) {
   try {
     if (!msg || typeof msg !== 'object' || !PROBLEM_KINDS.has(msg.kind)) return;
     if (typeof msg.path !== 'string' || msg.path.length > 500) return;
@@ -291,15 +296,70 @@ export function handleOutputProblem(senderWc, msg) {
       channel = db.prepare('SELECT c.name FROM channel_monitors m JOIN output_channels c ON c.id = m.channel_id WHERE m.id = ?').get(key);
     }
     const channelName = (channel && channel.name) || 'Output';
-    const file = msg.path.split(/[\\/]/).pop().split('?')[0]; // kept under a made-up name: say the one the operator knows
-    const name = (file && db.prepare("SELECT filename FROM media_assets WHERE path LIKE '%' || ?").get(file)?.filename || file).slice(0, 120) || 'a file';
-    const rk = `${channelName}|${msg.path}`;
-    const now = Date.now();
-    if (now - (problemSeen.get(rk) || 0) < 30000) return;
-    problemSeen.set(rk, now);
-    if (problemSeen.size > 200) problemSeen.clear();
-    notifyMainWindow('output:media-problem', { channelName, kind: msg.kind, name });
+    if (msg.up) { troublesSoon(); return; }
+    const file = decodeURIComponent(msg.path.split('?')[0]).split(/[\\/]/).pop();
+    const live = [...liveFiles().keys()].find((p) => p.split(/[\\/]/).pop() === file);
+    if (!live) return; // it isn't up any more
+    const was = await fileNow(live), lost = lostFiles.get(live) || { on: new Set() };
+    lost.was = was; lost.on.add(channelName); lostFiles.set(live, lost);
+    troublesSoon();
   } catch {}
+}
+
+// ── What is wrong right now ───────────────────────────────────────────────────
+// The operator sees one notice for each, until it is put right (shared/troubles.js has the words, App.jsx shows them).
+// Looked at every few seconds and after every change. It only tells: nothing here changes what is on a screen.
+let troublesNow = [], troublesTimer = null, troublesTurn = 0, lowSaid = 'no', placedByPosition = [];
+export const getTroubles = () => troublesNow;
+function troublesSoon() { if (!troublesTimer) troublesTimer = setTimeout(() => { troublesTimer = null; checkTroubles(); }, 150); }
+
+// Every file on a screen now, and what it is there for.
+function liveFiles() {
+  const out = new Map(), add = (p, kind) => { if (p && !out.has(p)) out.set(p, kind); }, p = state.livePayload;
+  if (state.displayMode === 'logo') add(resolveLogo({}).path, 'logo');
+  else if (p && state.displayMode !== 'idle') {
+    if (state.displayMode === 'content') { add(p.media?.path, 'clip'); for (const e of p.elements || []) if (e.type === 'image') add(e.path, 'slide'); }
+    add(p.backgroundPath, 'background');
+  }
+  for (const slot of Object.values(overlay)) for (const kind of OVERLAY_KINDS) { add(slot[kind]?.bgPath, 'graphic'); if (kind === 'screen' && slot[kind]?.mode) add(slot[kind].audioPath, 'music'); }
+  return out;
+}
+
+async function checkTroubles() {
+  const turn = ++troublesTurn;
+  try {
+    const live = liveFiles(), files = [];
+    for (const p of lostFiles.keys()) if (!live.has(p)) lostFiles.delete(p);
+    for (const [p, kind] of live) {
+      const now = await fileNow(p), lost = lostFiles.get(p);
+      if (lost && now && lost.was !== now) lostFiles.delete(p); // put back: the next GO shows it
+      const lostOn = [...lostFiles.get(p)?.on || []].sort();
+      if (now === 'gone' || lostOn.length) files.push({ path: p, kind, missing: now === 'gone', lostOn, name: getDb().prepare('SELECT filename FROM media_assets WHERE path = ?').get(p)?.filename || path.basename(p) });
+    }
+    if (turn !== troublesTurn) return; // a newer look is on its way
+
+    const screens = [];
+    let sound = null;
+    if (outputsEnabled) {
+      const all = getDb().prepare(`SELECT m.*, c.name, c.template FROM channel_monitors m JOIN output_channels c ON c.id = m.channel_id
+        WHERE c.active = 1 AND m.active = 1 AND c.type != 'ndi' AND m.display_bounds IS NOT NULL ORDER BY c.id, m.id`).all();
+      const name = (m) => (m.label && all.filter((x) => x.channel_id === m.channel_id).length > 1 ? `${m.name} (${m.label})` : m.name || 'Output');
+      for (const m of all) { const w = windows.get(m.id), there = w && !w.isDestroyed(); if (there ? w._cueGaveUp : !findDisplayForMonitor(m)) screens.push({ id: m.id, name: name(m), stopped: !!there }); }
+      const first = all.find((m) => m.template === 'fullscreen'), plays = audibleMonitor();
+      if (first && plays?.id !== first.id) { const m = all.find((x) => x.id === plays?.id); sound = { from: first.id, to: m ? name(m) : null }; }
+    }
+    if (!screens.length) placedByPosition = [];
+
+    let disk = diskState(app.getPath('userData'));
+    if (disk === 'low') { if (lowSaid === 'no' && state.displayMode !== 'content') lowSaid = 'up'; if (lowSaid !== 'up') disk = null; } // once per opening, and not started during a live item
+    else if (disk || lowSaid === 'up') lowSaid = 'done'; // told already, or told worse
+
+    const next = troubles({ screens, sound, check: placedByPosition, files, disk, backup: missedBackup() });
+    if (JSON.stringify(next) === JSON.stringify(troublesNow)) return;
+    troublesNow = next;
+    for (const t of next) console.warn('[Cue] told the operator:', t.message);
+    notifyMainWindow('output:troubles', next);
+  } catch (err) { console.error('[Output] looking for troubles failed:', err); }
 }
 
 function attachRecovery(win, { key, kind, channelId = null, channelName = '', rebuild, onGiveUp }) {
@@ -319,7 +379,8 @@ function attachRecovery(win, { key, kind, channelId = null, channelName = '', re
     if (hist.length >= MAX_REBUILDS) {
       rebuildHistory.set(key, hist);
       console.error(`[Output] ${kind} window '${key}' failed (${reason}) — ${MAX_REBUILDS} rebuilds in ${RECOVERY_WINDOW_MS / 1000}s, giving up`);
-      emitWindowRecovered(info(reason, true));
+      win._cueGaveUp = true; // a screen that stays dark is told by checkTroubles
+      if (kind !== 'screen') emitWindowRecovered(info(reason, true));
       outputsChanged();
       if (onGiveUp) { try { onGiveUp(); } catch (err) { console.error('[Output] onGiveUp threw:', err); } }
       return;
@@ -374,15 +435,19 @@ function rebuildScreenWindow(monitorId) {
   if (!monitor || !channel || !channel.active || !monitor.active) { outputsChanged(); return; }
   const win = createMonitorWindow(channel, monitor);
   if (win) windows.set(monitorId, win);
-  else {
-    notifyMainWindow('output:unresolved-channels', [{ ...channel, _monitorId: monitor.id, _monitorBounds: monitor.display_bounds }]);
-  }
   outputsChanged();
 }
 
 // The connected Display this monitor record belongs on: by display_bounds (never display_index), and following a
 // display the computer has moved (shared/screen-match.js). Null when it isn't connected.
-const lastDisplay = new Map(); // monitor.id → the display it was last on since Cue started
+// The display each output was last on, by monitor.id. Kept between openings: opened with a projector missing, Cue would otherwise
+// put its output on whichever screen slid into the gap.
+let lastDisplay = new Map();
+function onDisplay(monitorId, displayId) {
+  if (lastDisplay.get(monitorId) === displayId) return;
+  lastDisplay.set(monitorId, displayId);
+  try { setSetting('output_last_displays', [...lastDisplay]); } catch (e) { console.warn('[Output] which screen is whose was not saved:', e.message); } // a full disk
+}
 function findDisplayForMonitor(monitor) {
   const outputs = getDb().prepare('SELECT id, display_bounds FROM channel_monitors WHERE active = 1').all().map((m) => {
     let bounds = null;
@@ -461,7 +526,7 @@ function createMonitorWindow(channel, monitor) {
     win.setFullScreen(true);
   });
   win._cueDisplayId = display.id;
-  lastDisplay.set(monitor.id, display.id);
+  onDisplay(monitor.id, display.id);
   attachRecovery(win, {
     key: monitor.id, kind: 'screen', channelId: channel.id, channelName: channel.name || '',
     // Identity check: a superseded window's late crash must not replace its successor.
@@ -679,7 +744,6 @@ function reconcileDisplays() {
   if (!outputsEnabled) return; // outputs off: reopen nothing
   const db = getDb();
   const channels = db.prepare("SELECT * FROM output_channels WHERE active = 1 AND type != 'ndi'").all();
-  const gone = [];
   let changed = false;
 
   for (const channel of channels) {
@@ -695,7 +759,6 @@ function reconcileDisplays() {
           // Its display is gone: close it so it cannot squat on another display.
           windows.delete(monitor.id);
           closeOutputWindow(live);
-          gone.push({ ...channel, _monitorId: monitor.id, _monitorBounds: monitor.display_bounds });
           changed = true;
         }
         continue;
@@ -708,12 +771,11 @@ function reconcileDisplays() {
         if (nw) { windows.set(monitor.id, nw); changed = true; }
         continue;
       }
-      lastDisplay.set(monitor.id, display.id);
+      onDisplay(monitor.id, display.id);
       refitWindow(live, display); // only acts when the window no longer covers it
     }
   }
 
-  if (gone.length) notifyMainWindow('output:unresolved-channels', gone);
   if (changed) outputsChanged();
 }
 
@@ -725,9 +787,9 @@ function refitWindow(win, display) {
   // A fullscreen window already on the assigned display is correct as-is: on a notched
   // MacBook panel macOS fullscreen sits below the notch, so its bounds never equal
   // display.bounds and the bounds check would leave/re-enter fullscreen (visible on air).
-  let onDisplay = false;
-  try { onDisplay = win.isFullScreen() && screen.getDisplayMatching(b).id === display.id; } catch {}
-  if (onDisplay) { win._cueDisplayId = display.id; return; }
+  let there = false;
+  try { there = win.isFullScreen() && screen.getDisplayMatching(b).id === display.id; } catch {}
+  if (there) { win._cueDisplayId = display.id; return; }
   const covers = win.isFullScreen() && near(b.x, d.x) && near(b.y, d.y) && near(b.width, d.width) && near(b.height, d.height);
   if (covers) { win._cueDisplayId = display.id; return; }
   win._cueDisplayId = display.id;
@@ -746,7 +808,9 @@ export async function init() {
   registerDisplayHandlers();
   const db = getDb();
   const channels = db.prepare('SELECT * FROM output_channels WHERE active = 1').all();
-  const unresolved = [];
+  lastDisplay = new Map(getSetting('output_last_displays') || []);
+  const knew = new Set(lastDisplay.keys()), placed = [];
+  let missing = false;
 
   for (const channel of channels) {
     if (channel.type === 'ndi') {
@@ -761,16 +825,18 @@ export async function init() {
 
     for (const monitor of monitors) {
       const win = createMonitorWindow(channel, monitor);
-      if (!win) {
-        unresolved.push({ ...channel, _monitorId: monitor.id, _monitorBounds: monitor.display_bounds });
-      } else {
+      if (!win) missing = true;
+      else {
         windows.set(monitor.id, win);
+        if (!knew.has(monitor.id)) placed.push(channel.name || 'Output');
       }
     }
   }
 
   updateAudioTapState();
-  return unresolved;
+  if (missing) placedByPosition = [...new Set(placed)];
+  setInterval(checkTroubles, 3000);
+  checkTroubles();
 }
 
 // Open a single monitor window (after creating a new monitor record).
@@ -1530,12 +1596,14 @@ export function deleteStreamPreset(id) {
 }
 
 export function getStreamStatus() {
-  return { active: streaming, previewing: !!(streamWin && !streamWin.isDestroyed()), startedAt: streamLiveSince, ...rtmp.getStatus() };
+  return { active: streaming, previewing: !!(streamWin && !streamWin.isDestroyed()), startedAt: streamLiveSince, offSince: streamOffSince, ...rtmp.getStatus() };
 }
 
 function emitStreamStatus(s) {
   if (streaming && s?.state === 'live' && streamLiveSince == null) streamLiveSince = Date.now();
-  notifyMainWindow('stream:status', { active: streaming, startedAt: streamLiveSince, ...(s || {}) });
+  if (!streaming || s?.state === 'live') streamOffSince = null;
+  else if (streamLiveSince != null && s?.state) streamOffSince ??= Date.now();
+  notifyMainWindow('stream:status', { active: streaming, startedAt: streamLiveSince, offSince: streamOffSince, ...(s || {}) });
 }
 
 // Push current input selection + layout to the offscreen compositor window.
@@ -2224,6 +2292,7 @@ function notifyMainWindow(channel, ...args) {
   } catch (err) {
     console.warn(`[Output] notify '${channel}' failed:`, err && err.message ? err.message : err);
   }
+  if (channel === 'output:state-changed') troublesSoon();
   // Mirror display-state changes to the network-control remote (reads getState itself).
   if (channel === 'output:state-changed' && remoteStateCb) {
     try { remoteStateCb(); } catch {}
@@ -2262,8 +2331,20 @@ function getGraphicsWindowInfos() {
   return infos;
 }
 
+// Where the countdown's music is, so a screen that takes the sound over carries on from there: { path, at (when it began), pausedAt }.
+let music = null;
+function musicNow() {
+  const c = overlay.countdown.screen, now = Date.now();
+  if (!c?.mode || !c.audioPath) music = null;
+  else if (music?.path !== c.audioPath) music = { path: c.audioPath, at: now, pausedAt: c.paused ? now : null };
+  else if (c.paused) music.pausedAt ??= now;
+  else if (music.pausedAt) { music.at += now - music.pausedAt; music.pausedAt = null; }
+  return music;
+}
+
 function overlayForKind(kind) {
   return {
+    ...(kind === 'screen' ? { music: musicNow() } : {}),
     nameTitle: overlay.nameTitle[kind],
     ticker:    overlay.ticker[kind],
     custom:    overlay.custom[kind],

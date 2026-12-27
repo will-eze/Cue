@@ -138,10 +138,11 @@ async function launch() {
     retryCount++;
     const backoffMs = retryIn(retryCount, wasLive);
     if (backoffMs == null) {
-      setState('error', `Stream stopped after ${TRIES} attempts. ${stderr.slice(-200)}`);
+      console.warn('[Stream] gave up:', stderr.slice(-300)); setState('error', 'Cue couldn’t connect. Check the stream address, the key and the internet, then go live again');
       return;
     }
-    setState('reconnecting', `ffmpeg exited (${signal || code}). Attempt ${retryCount}${wasLive ? '' : ` of ${TRIES}`} in ${Math.round(backoffMs / 1000)}s…`);
+    console.warn(`[Stream] ffmpeg exited (${signal || code}). Attempt ${retryCount} in ${Math.round(backoffMs / 1000)} s`);
+    setState('reconnecting', wasLive ? 'Nothing new is reaching people online. Cue keeps trying until you press Stop' : `No answer yet, try ${retryCount} of ${TRIES}. Check the stream address, the key and the internet`);
     reconnectTimer = setTimeout(() => { if (!stopping) launch(); }, backoffMs);
   });
 

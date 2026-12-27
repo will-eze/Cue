@@ -1,3 +1,4 @@
+import { cleanErrorMessage, orFull } from '../utils/errorMessage';
 import React, { useState, useEffect, useContext } from 'react';
 import Picture from './Picture';
 import { createPortal } from 'react-dom';
@@ -155,9 +156,9 @@ export default function ScriptureEditor({ onClose: closeNow, onSave }) {
         try {
           const asset = await window.cue.backgrounds.download(raw.bgRef);
           load({ id: asset.id, path: asset.path, filename: asset.filename });
-        } catch {
+        } catch (e) {
           load();
-          toast.error(`Couldn't download “${theme.name}” background`);
+          toast.error(orFull(e, `Couldn't download “${theme.name}” background`));
         }
         finally { setBgLoading(false); }
       } else load();
@@ -196,7 +197,7 @@ export default function ScriptureEditor({ onClose: closeNow, onSave }) {
       closeNow();
     } catch (err) {
       console.error('[ScriptureEditor] save failed:', err);
-      setSaveError(`Save failed: ${err?.message || 'unknown error'}`);
+      setSaveError(orFull(err, `Save failed: ${cleanErrorMessage(err)}`));
     } finally {
       setSaving(false);
     }

@@ -1,3 +1,4 @@
+import { cleanErrorMessage, orFull } from '../utils/errorMessage';
 import React, { useState, useEffect } from 'react';
 import { useToast } from '../components/Toast';
 
@@ -29,9 +30,9 @@ export default function DataSettings() {
     try {
       const res = await window.cue.settings.exportBackup();
       if (res?.ok) showFeedback(`Backup saved (${formatBytes(res.size)})`);
-      else if (!res?.canceled) showFeedback('Export failed', 'error');
-    } catch {
-      showFeedback('Export failed', 'error');
+      else if (!res?.canceled) showFeedback(orFull(res?.error, 'Export failed'), 'error');
+    } catch (err) {
+      showFeedback(orFull(err, 'Export failed'), 'error');
     } finally {
       setBusy(null);
     }
@@ -45,7 +46,7 @@ export default function DataSettings() {
       if (res?.ok) showFeedback('Backup restored — relaunching…');
       else if (!res?.canceled) showFeedback(res?.error || 'Restore failed', 'error');
     } catch (err) {
-      showFeedback(err?.message || 'Restore failed', 'error');
+      showFeedback(cleanErrorMessage(err), 'error');
     } finally {
       setBusy(null);
     }

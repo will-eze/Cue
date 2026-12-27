@@ -43,7 +43,7 @@ export function StreamStatusChip({ onOpen }) {
   }, []);
 
   const chip = streamChip(status, Date.now(), stoppedOnError);
-  useTick(chip?.tone === 'live');
+  useTick(chip?.tone === 'live' || !!status?.offSince);
   if (!chip) return null;
 
   const detail = status?.detail ? ` ${status.detail}.` : '';
