@@ -2398,7 +2398,7 @@ export default function OperatorView({
         onClear={() => handleClear(true)}
         onLogo={handleLogo}
       />
-      {/* First run: pick the projector display (W5). Renders nothing once set up. */}
+      {/* First install: choose the output screen (W5). Renders nothing after that. */}
       <FirstRunDisplayPicker onDone={() => window.cue.output.channels.list().then(setChannels)} />
       {helpOpen && <ShortcutsOverlay onClose={() => setHelpOpen(false)} />}
       {quickText && (

@@ -1,12 +1,13 @@
-// First-run "Which display is the projector?" (operator audit W5). A fresh install used
+// First-run "Choose your output screen" (operator audit W5). A fresh install used
 // to land on an amber "No screens" with the operator left to find Settings › Output
 // Channels. Pure rules here (firstRun.test.mjs); FirstRunDisplayPicker does the IPC.
 
 export const SETUP_DONE_KEY = 'setup_display_done';
 
 // Show the picker only when nothing is set up to show the audience a picture: no
-// screen channel has a display assigned (NDI-only rigs count as set up), and the
-// operator hasn't finished or skipped it before.
+// screen channel has a display assigned (NDI-only rigs count as set up), and it has
+// never been shown. `done` is saved the moment it opens, and at launch for any library
+// that isn't brand new (initDb), so a relaunch or an update never brings it back.
 export function firstRunNeeded({ channels = [], monitors = [], done = false } = {}) {
   if (done) return false;
   if ((channels || []).some((c) => c.type === 'ndi' && c.active)) return false;
@@ -14,7 +15,7 @@ export function firstRunNeeded({ channels = [], monitors = [], done = false } = 
   return !(monitors || []).some((m) => screenIds.has(m.channel_id));
 }
 
-// Displays in the order to offer them: external displays first (the projector is almost
+// Displays in the order to offer them: external displays first (the output screen is almost
 // never the laptop's own screen), then the primary, which is NOT selectable — a
 // full-screen output there would cover the operator's own window mid-service.
 export function rankDisplays(displays = []) {
@@ -31,5 +32,5 @@ export function planDisplaySetup(channels = []) {
 }
 
 export function monitorFor(display) {
-  return { display_bounds: JSON.stringify(display.bounds), label: display.label || 'Projector' };
+  return { display_bounds: JSON.stringify(display.bounds), label: display.label || 'Output screen' };
 }

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { warmStills } from './utils/motionStills';
 import cueLogo from '../../logo/cue-logo.svg';
 import OperatorView from './views/OperatorView';
@@ -9,6 +9,8 @@ import SettingsView from './views/SettingsView';
 import TopBarTabs from './components/TopBarTabs';
 import ErrorBoundary from './components/ErrorBoundary';
 import UpdateAvailableModal from './components/UpdateAvailableModal';
+import WhatsNewModal from './components/WhatsNewModal';
+import { SEEN_KEY, RELEASES, newsSince } from '../shared/whats-new.js';
 import { StreamStatusChip, GraphicsOnAirChip, useStageStatus } from './components/OnAirStatus';
 import { useToast } from './components/Toast';
 import { injectUserFontFaces } from './utils/fonts';
@@ -36,6 +38,7 @@ export default function App() {
   const [bgRefreshTick, setBgRefreshTick] = useState(0);
   const [activeServiceId, setActiveServiceId] = useState(null);
   const [ndiWarning, setNdiWarning] = useState(false);
+  const [news, setNews] = useState(null); // { releases, asked }: after an update, or asked for in Help or Settings
   const [updateInfo, setUpdateInfo] = useState(null); // launch-time auto-check result, see index.js
   const [headerState, setHeaderState] = useState({ isLive: false, canGo: false, micActive: false });
   const [outputWindows, setOutputWindows] = useState(0);
@@ -223,11 +226,20 @@ export default function App() {
     return () => document.removeEventListener('keydown', onKey);
   }, []);
 
+  useEffect(() => {
+    window.cue.settings.get(SEEN_KEY).then((seen) => { const releases = newsSince(seen); if (releases.length) setNews({ releases }); });
+    const ask = () => setNews({ releases: RELEASES.slice(0, 1), asked: true });
+    window.addEventListener('cue:whats-new', ask);
+    return () => window.removeEventListener('cue:whats-new', ask);
+  }, []);
+  const closeNews = useCallback(() => { setNews(null); window.cue.settings.set(SEEN_KEY, __APP_VERSION__); }, []);
+
   // App menu (main/app-menu.js) → navigation / operator overlays. Palette and the
   // shortcut list live in OperatorView, so switch there first, then hand off via a
   // window event. Stands down under an open modal, like the keyboard shortcuts.
   useEffect(() => window.cue.on('menu:command', (cmd) => {
     if (!cmd || hasOpenModal()) return;
+    if (cmd.type === 'whats-new') { window.dispatchEvent(new CustomEvent('cue:whats-new')); return; }
     if (cmd.type === 'navigate' && cmd.view) { navigateRef.current?.(cmd.view); return; }
     if (cmd.type === 'palette' || cmd.type === 'shortcuts') {
       navigateRef.current?.('operator');
@@ -491,7 +503,8 @@ export default function App() {
         /></ErrorBoundary>}
       </div>
 
-      {updateInfo && offer && quiet != null && ( // never over a service: Space and Esc wait while it is open
+      {news && (news.asked || (offer && quiet != null)) && <WhatsNewModal releases={news.releases} onClose={closeNews} />}
+      {updateInfo && !news && offer && quiet != null && ( // never over a service: Space and Esc wait while it is open
         <UpdateAvailableModal info={updateInfo} onClose={() => setUpdateInfo(null)} />
       )}
     </div>

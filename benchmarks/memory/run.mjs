@@ -60,6 +60,7 @@ export async function start({ fresh = true } = {}) {
     fs.rmSync(path.join(lib, `cue.db${s}`), { force: true });
     if (!s) fs.copyFileSync(path.join(lib, 'base.db'), path.join(lib, 'cue.db'));
   }
+  query(`INSERT OR REPLACE INTO settings (key, value) VALUES ('whats_new_seen', '"999.0.0"'), ('setup_display_done', 'true')`); // neither window opens over a check
   const before = decoders();
   const log = fs.openSync(path.join(WORK, 'app.log'), 'w');
   const env = { ...process.env, CUE_BENCH_PORT: String(STATS) };

@@ -1031,7 +1031,7 @@ function runMigrations() {
   }
 
   const pending = migrations.slice(currentVersion);
-  if (!pending.length) return;
+  if (!pending.length) return currentVersion;
   if (currentVersion > 0) preMigrationSnapshot(migrations.length);
 
   // Disable FK enforcement during migrations so table rebuilds (DROP + recreate)
@@ -1046,6 +1046,7 @@ function runMigrations() {
     });
   })();
   db.pragma('foreign_keys = ON');
+  return currentVersion;
 }
 
 export function initDb() {
@@ -1059,6 +1060,8 @@ export function initDb() {
   db.pragma('cache_size = -16000'); // ~16MB
   db.pragma('temp_store = MEMORY');
   db.pragma('foreign_keys = ON');
-  runMigrations();
+  // "Choose your output screen" is for a first install only, and What's New is for everyone else.
+  const once = runMigrations() === 0 ? ['whats_new_seen', app.getVersion()] : ['setup_display_done', true];
+  db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)').run(once[0], JSON.stringify(once[1]));
   return db;
 }

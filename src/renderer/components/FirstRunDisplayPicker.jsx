@@ -3,9 +3,8 @@ import { useModalGuard } from '../utils/modalGuard';
 import { useFocusTrap } from '../utils/useFocusTrap';
 import { SETUP_DONE_KEY, firstRunNeeded, rankDisplays, planDisplaySetup, monitorFor } from '../utils/firstRun';
 
-// First-run "Which display is the projector?" (audit W5). Shown once, when nothing is
-// set up to show the audience a picture. Picking a display puts a full-screen output on
-// it (a screen channel + a monitor keyed by display_bounds). Skip remembers the choice;
+// First-run "Choose your output screen" (audit W5). Shown on a first install and never again. Picking a display puts a full-screen output on
+// it (a screen channel + a monitor keyed by display_bounds).
 // Settings › Output Channels is always there for anything more.
 export default function FirstRunDisplayPicker({ onDone }) {
   const [state, setState] = useState(null); // null = checking; { displays } when shown
@@ -21,11 +20,12 @@ export default function FirstRunDisplayPicker({ onDone }) {
     ]);
     if (!firstRunNeeded({ channels, monitors, done: done === true })) { setState(false); return; }
     setState({ displays: rankDisplays(displays), channels });
+    await window.cue.settings.set(SETUP_DONE_KEY, true); // once, even if Cue is closed with this open
   }, []);
+  const refresh = async () => { const displays = rankDisplays(await window.cue.output.screens.list()); setState((s) => ({ ...s, displays })); };
   useEffect(() => { load().catch(() => setState(false)); }, [load]);
 
-  async function finish() {
-    await window.cue.settings.set(SETUP_DONE_KEY, true);
+  function finish() {
     setState(false);
     onDone?.();
   }
@@ -36,14 +36,14 @@ export default function FirstRunDisplayPicker({ onDone }) {
       const plan = planDisplaySetup(state.channels);
       const channelId = plan.channelId ?? (await window.cue.output.channels.create(plan.create)).id;
       await window.cue.output.monitors.create(channelId, monitorFor(display));
-      await finish();
+      finish();
     } catch (e) {
       setError(`Couldn't set up that display: ${e?.message || e}. You can do it in Settings › Output Channels.`);
     } finally { setBusy(false); }
   }
 
   if (!state) return null;
-  return <Dialog state={state} busy={busy} error={error} onChoose={choose} onRefresh={load} onSkip={finish} />;
+  return <Dialog state={state} busy={busy} error={error} onChoose={choose} onRefresh={refresh} onSkip={finish} />;
 }
 
 function Dialog({ state, busy, error, onChoose, onRefresh, onSkip }) {
@@ -57,13 +57,13 @@ function Dialog({ state, busy, error, onChoose, onRefresh, onSkip }) {
         ref={panelRef}
         role="dialog"
         aria-modal="true"
-        aria-label="Which display is the projector?"
+        aria-label="Choose your output screen"
         data-testid="first-run-display"
         className="w-[520px] max-w-[92vw] bg-surface-container-high border border-outline-variant/40 rounded-xl ring-1 ring-white/5 shadow-2xl p-lg flex flex-col gap-md"
       >
         <div className="flex items-center gap-sm">
           <span className="material-symbols-outlined text-[20px] text-tertiary">cast</span>
-          <h2 className="text-body-lg text-on-surface font-medium">Which display is the projector?</h2>
+          <h2 className="text-body-lg text-on-surface font-medium">Choose your output screen</h2>
         </div>
         <p className="text-label-sm text-on-surface-variant -mt-xs">Change it any time in Settings › Output Channels</p>
         <div className="flex flex-col gap-xs">
@@ -77,7 +77,7 @@ function Dialog({ state, busy, error, onChoose, onRefresh, onSkip }) {
             >
               <span className="material-symbols-outlined text-[18px]">{d.primary ? 'laptop_mac' : 'tv'}</span>
               <span className="flex-1 min-w-0">
-                <span className="block truncate text-on-surface">{d.label}</span>
+                <span className="block truncate leading-snug text-on-surface">{d.label}</span>
                 <span className="block text-[11px] text-on-surface-variant">
                   {d.bounds?.width}×{d.bounds?.height}{d.primary ? ' · this screen (Cue is here)' : ''}
                 </span>
@@ -87,7 +87,7 @@ function Dialog({ state, busy, error, onChoose, onRefresh, onSkip }) {
         </div>
         {!any && (
           <p className="text-label-sm text-on-surface-variant">
-            Only this screen is connected. Plug in the projector or TV, then press Check again.
+            Only this screen is connected. Plug in your output screen, then press Check again.
           </p>
         )}
         {error && <p className="text-label-sm text-error">{error}</p>}

@@ -122,6 +122,7 @@ function SettingsFooter() {
           <span className="text-label-sm font-label-sm text-on-surface">System Version</span>
           <span className="text-label-sm font-label-sm text-outline">v{__APP_VERSION__} (Build {__BUILD_NUMBER__})</span>
         </div>
+        <button className="btn btn-sm btn-ghost" onClick={() => window.dispatchEvent(new CustomEvent('cue:whats-new'))}>What’s New</button>
         <div className="h-8 w-[1px] bg-outline-variant/30" />
         <div className="flex flex-col">
           <span className="text-label-sm font-label-sm text-on-surface">Storage</span>

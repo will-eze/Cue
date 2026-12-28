@@ -15,6 +15,8 @@ Read before changing this part of Cue. Paths are shortened: `db/` and `remote/` 
 
 ## Releasing
 
+- **Write the What's New entry first** (`src/shared/whats-new.js`): what people can do now or what no longer goes wrong, in plain words, five at most. A release nobody would notice needs none. `benchmarks/memory/whats-new-check.mjs` checks when it opens.
+
 - **Cutting a release** (always the full version, never a placeholder scheme): bump the version (both places), commit to `main`, then `git tag -a v<version> -m "Cue v<version>" && git push origin v<version>` — the `v*` push triggers `.github/workflows/build-installers.yml`, which builds the dmg/exe and publishes a GitHub Release named for the tag, marked latest. Pull clean (no quarantine/MOTW) with `gh release download v<version> -R will-eze/Cue -D installers`. Keep one release per version: delete superseded releases+tags with `gh release delete <tag> --cleanup-tag`. **Always launch the packaged app once per OS before distributing** — ABI/packaging breaks are invisible in `npm start` and a dev `npm run package` (the project root's `better-sqlite3` is already Electron-ABI on a dev box but Node-ABI on a clean CI checkout; the `prePackage` rebuild hook fixes it).
 - **After every release, test the real installers on a Mac and on Windows** before anyone is given them: `benchmarks/memory/release-check.mjs` first, then the checks in `benchmarks/memory/README.md`. `npm start` and copied builds hide packaging faults.
 - **Running the Windows Setup replaces the installed Cue** and, run silently, opens it on that computer's real library. To test, unpack it with `7z x`. Only run it on someone's computer if they said yes.

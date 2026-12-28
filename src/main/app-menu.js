@@ -140,7 +140,7 @@ function buildTemplate() {
       submenu: [
         { label: 'Keyboard Shortcuts', accelerator: '?', registerAccelerator: false, click: () => send({ type: 'shortcuts' }) },
         { label: 'Show Log File', click: () => { const f = logPath(); if (f) shell.showItemInFolder(f); } },
-        { label: 'Release Notes', click: () => shell.openExternal('https://github.com/will-eze/Cue/releases') },
+        { label: 'What’s New', click: () => send({ type: 'whats-new' }) },
       ],
     },
   ];
