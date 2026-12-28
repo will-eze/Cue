@@ -7,4 +7,4 @@ set PATH=C:\cue-bench\tools;%PATH%
 cd /d C:\cue-bench\repo\benchmarks\memory
 set /p ARGS=<C:\cue-bench\args.txt
 C:\cue-bench\app\cue.exe --no-warnings run.mjs %ARGS% > C:\cue-bench\out.log 2>&1
-echo exit %ERRORLEVEL%>> C:\cue-bench\out.log
+echo exit %ERRORLEVEL% >> C:\cue-bench\out.log

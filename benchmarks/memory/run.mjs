@@ -176,7 +176,12 @@ function room() {
 }
 
 // ── Setup ────────────────────────────────────────────────────────────────────
-const query = (sql) => { const d = new DatabaseSync(path.join(lib, 'cue.db')); d.exec(sql); d.close(); };
+const query = (sql, tries = 20) => { // Windows can hold the file for a moment after Cue has closed
+  try { const d = new DatabaseSync(path.join(lib, 'cue.db')); try { d.exec(sql); } finally { d.close(); } } catch (e) {
+    if (!tries || !/disk I\/O|locked|busy/i.test(e.message)) throw e;
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250); query(sql, tries - 1);
+  }
+};
 async function setup() {
   fs.mkdirSync(media, { recursive: true });
   const copy = (a, b) => (MAC ? execFileSync('cp', ['-Rc', a, b]) : fs.cpSync(a, b, { recursive: true }));
