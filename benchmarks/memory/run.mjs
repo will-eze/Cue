@@ -57,7 +57,7 @@ const decoders = () => { // macOS decodes video in helper processes outside the 
 };
 export async function start({ fresh = true } = {}) {
   if (fresh) for (const s of ['', '-wal', '-shm']) {
-    fs.rmSync(path.join(lib, `cue.db${s}`), { force: true });
+    fs.rmSync(path.join(lib, `cue.db${s}`), { force: true, recursive: true, maxRetries: 20, retryDelay: 250 }); // recursive: the retries need it
     if (!s) fs.copyFileSync(path.join(lib, 'base.db'), path.join(lib, 'cue.db'));
   }
   query(`INSERT OR REPLACE INTO settings (key, value) VALUES ('whats_new_seen', '"999.0.0"'), ('setup_display_done', 'true')`); // neither window opens over a check
