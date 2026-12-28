@@ -75,8 +75,8 @@ try {
   const FS = outs.find(([u]) => u.includes('fullscreen'))[1], LT = outs.find(([u]) => u.includes('lowerthird'))[1];
   await LT.eval(`document.documentElement.style.background = '#4a6b52'`); // a black bar has to show against something
   const picture = async (p, format = 'jpeg') => (await p.send('Page.captureScreenshot', { format, quality: format === 'jpeg' ? 92 : undefined, optimizeForSpeed: true })).result.data;
-  // Two captures of an unchanged screen can differ by a rounding in the file, so it is the pixels that count.
-  const same = async (a, b) => a === b || cue.op.eval(`(async () => { const read = async (d) => { const m = await createImageBitmap(new Blob([Uint8Array.from(atob(d), (c) => c.charCodeAt(0))], { type: 'image/jpeg' })), c = new OffscreenCanvas(m.width, m.height).getContext('2d'); c.drawImage(m, 0, 0); return c.getImageData(0, 0, m.width, m.height).data; }; const [a, b] = [await read('${a}'), await read('${b}')]; return a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < 9); })()`);
+  // Two captures of an unchanged screen can differ by a rounding in the file, so it is the pixels that count, and a few hundred values of eight million are the edges of letters.
+  const same = async (a, b) => a === b || cue.op.eval(`(async () => { const read = async (d) => { const m = await createImageBitmap(new Blob([Uint8Array.from(atob(d), (c) => c.charCodeAt(0))], { type: 'image/jpeg' })), c = new OffscreenCanvas(m.width, m.height).getContext('2d'); c.drawImage(m, 0, 0); return c.getImageData(0, 0, m.width, m.height).data; }; const [a, b] = [await read('${a}'), await read('${b}')]; return a.length === b.length && a.reduce((n, v, i) => n + (Math.abs(v - b[i]) > 15), 0) < 300; })()`);
   const still = async (p) => { let was = await picture(p); for (let i = 0; i < 20; i++) { await wait(60); const v = await picture(p); if (v === was) return v; was = v; } return was; };
   const shot = async (p, n) => fs.writeFileSync(`${OUT}/editors-${n}.png`, Buffer.from(await picture(p, 'png'), 'base64'));
   const rundown = (id) => cue.do(`const s = [...document.querySelectorAll('select')].find((x) => [...x.options].some((o) => o.value === '${id}')); await T.set(s, '${id}'); await wait(700);`);
@@ -120,7 +120,7 @@ try {
     // Reset, one tab at a time, then match again.
     if (what === 'reference') continue;
     const mine = await go(item);
-    await cue.do(`${edit[what]} await T.press('Lower third'); await T.press('Reset to theme');`); await save(what); const half = await go(item); ok(`${what}: Reset to theme on the lower third leaves the full screen`, await same(half.f, mine.f) && !await same(half.l, mine.l));
+    await cue.do(`${edit[what]} await T.press('Lower third'); await T.press('Reset to theme');`); await save(what); const half = await go(item); const kept = await same(half.f, mine.f), moved = !await same(half.l, mine.l); ok(`${what}: Reset to theme on the lower third leaves the full screen`, kept && moved, `full screen ${kept ? 'the same' : 'changed'}, lower third ${moved ? 'changed' : 'the same'}`); if (!(kept && moved)) for (const [n, d] of Object.entries({ mineF: mine.f, halfF: half.f, mineL: mine.l, halfL: half.l })) fs.writeFileSync(`${OUT}/reset-${n}.jpg`, Buffer.from(d, 'base64'));
     await cue.do(`${edit[what]} await T.press('Lower third'); if (T.btn('Match full screen').getAttribute('aria-checked') === 'false') await T.press('Match full screen'); await T.press('Full screen'); await T.press('Reset to theme');`); await save(what);
     const clean = JSON.parse(await stored()); ok(`${what}: matching and reset, nothing is left`, what === 'song' ? clean[0].sections.every((s) => s.style_json === null) : clean[1] === null, JSON.stringify(what === 'song' ? clean[0].sections[0].style_json : clean[1]));
   }

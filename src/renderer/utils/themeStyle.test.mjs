@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { DEFAULT_STYLE, mergeSlideStyle, resolveLtStyle, changeStyle, shownStyle, resetStyle, ownStyle, storedStyle, isCompleteLook, hasOwnStyle, contentOnly, refChanges, refLook, isSeparate, separate, match } from './themeStyle.js';
+import { DEFAULT_STYLE, mergeSlideStyle, resolveLtStyle, changeStyle, shownStyle, resetStyle, ownStyle, storedStyle, isCompleteLook, hasOwnStyle, contentOnly, refChanges, refLook, isSeparate, separate, match, hasOwnWords, shownWords, setOwnWords, changeWords } from './themeStyle.js';
 
 const theme = { fontFamily: 'Lato', color: '#ffeecc', bgCss: 'linear-gradient(#123,#456)', align: 'left', bold: true, ltBar: { color: '#000000', opacity: 0.8 }, lt: { fontSize: 54, form: 'box' } };
 const other = { fontFamily: 'Cinzel', color: '#112233', align: 'center' };
@@ -124,6 +124,17 @@ ok('in a rundown’s theme it takes the theme’s font and colour on both screen
   assert.equal(look.color, undefined); assert.equal(look.fontFamily, 'Lato'); assert.equal(look.fontSize, 60); assert.equal(l.fontSize, 24); assert.equal(l.color, undefined); assert.equal(l.fontFamily, 'Lato');
   assert.deepEqual(refLook(null, true, theme), { fontFamily: 'Lato' });
   assert.equal(resolveLtStyle(refLook(own, true, { ...theme, refStyle: { fontSize: 33 } })).fontSize, 33);
+});
+ok('a theme’s lower third has words of its own, and the full screen’s stay as they are', () => {
+  const red = { ...DEFAULT_STYLE, bgCss: 'linear-gradient(#700,#a00)', fontFamily: 'Lato', color: '#ffffff', bold: true, ltBar: null, lt: { form: 'box' } };
+  assert.equal(hasOwnWords(red), false); assert.equal(changeWords(red, shownWords(red)), red);
+  const own = changeWords(red, { ...shownWords(red), color: '#ffcc00', align: 'left', fontSize: 44, textStroke: { enabled: true, color: '#000000', width: 3 } }), l = resolveLtStyle(own);
+  assert.equal(hasOwnWords(own), true); assert.deepEqual([l.color, l.align, l.fontSize, l.textStroke.width, l.fontFamily, l.bold], ['#ffcc00', 'left', 44, 3, 'Lato', true]);
+  assert.deepEqual([own.color, own.align, own.fontSize, own.bgCss, own.lt.form], ['#ffffff', 'center', null, red.bgCss, 'box']);
+  assert.equal(resolveLtStyle({ ...own, bold: false, fontFamily: 'Cinzel' }).fontFamily, 'Lato'); // the full screen no longer moves it
+  assert.deepEqual(setOwnWords(own, false).lt, { form: 'box' }); assert.equal(setOwnWords(setOwnWords({ ...red, lt: null }, true), false).lt, null);
+  const old = { ...red, lt: { color: '#00ff00' } }, next = changeWords(old, { ...shownWords(old), bold: false }); // an older theme that only had a colour
+  assert.deepEqual(next.lt, { color: '#00ff00', bold: false }); assert.equal(resolveLtStyle({ ...next, fontFamily: 'Cinzel' }).fontFamily, 'Cinzel');
 });
 ok('the output’s copy of the resolver is the same, word for word', () => {
   const block = (f) => { const t = fs.readFileSync(new URL(f, import.meta.url), 'utf8'), m = /const LT_OVERRIDE_KEYS[\s\S]*?\n( *)\/\/ ── end of the shared block/.exec(t); return m && m[0].split('\n').map((l) => l.slice(m[1].length && l.startsWith(m[1]) ? m[1].length : 0)).join('\n'); };

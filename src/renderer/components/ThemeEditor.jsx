@@ -14,6 +14,7 @@ import { themeContrast } from '../utils/contrast';
 import { useFonts } from '../utils/fonts';
 import { mediaUrl } from '../utils/mediaUrl';
 import { normalizeLookStyle } from '../utils/presentationThemes';
+import { hasOwnWords, shownWords, setOwnWords, changeWords } from '../utils/themeStyle';
 import { themesChanged, withBackground } from '../utils/themeActions';
 import { withLayout } from '../../shared/text-layouts.js';
 
@@ -89,7 +90,8 @@ export default function ThemeEditor({ theme, onClose, onSaved, onChanged }) {
               </div>
               <BackgroundLook style={style} onChange={setStyle} kind={kind} />
             </>}
-            {tab === 'lowerthird' && <LowerThirdThemeEditor style={style} onChange={setStyle} fonts={fonts} />}
+            {tab === 'lowerthird' && <LowerThirdThemeEditor style={style} onChange={setStyle} own={hasOwnWords(style)} onOwn={(own) => setStyle(setOwnWords(style, own))}
+              words={<FormattingToolbar part="all" style={shownWords(style)} onChange={(next) => setStyle(changeWords(style, next))} fonts={fonts} hasSelection={() => false} execCmd={() => {}} previewTemplate="lowerthird" hide={['verticalAlign', 'ltBar', 'reset']} />} />}
           </div>
         </aside>
         <div className="flex-1 min-w-0 min-h-0 p-lg flex flex-col gap-md overflow-y-auto">

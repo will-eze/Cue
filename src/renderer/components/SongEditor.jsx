@@ -983,7 +983,7 @@ export function FormattingToolbar({ style, onChange, fonts, hasSelection, execCm
           </ToolBtn>
         ))}
 
-        {!look && !styleIsDefault(style) && (
+        {!look && has('reset') && !styleIsDefault(style) && (
           <>
             <Divider />
             <ToolBtn title="Reset all formatting to the theme" onMouseDown={() => onChange({ ...DEFAULT_STYLE })} className="!text-danger/80 hover:!text-danger">
@@ -1171,7 +1171,7 @@ export function FormattingToolbar({ style, onChange, fonts, hasSelection, execCm
           </ToolMenu>
         )}
 
-        {!simple && previewTemplate === 'lowerthird' && (look ? <>
+        {!simple && previewTemplate === 'lowerthird' && has('ltBar') && (look ? <>
           <ToolMenu icon="gradient" label="Bar" active={!!style.ltBar || !!style.accent?.enabled} width={330} title="Bar behind the words">
             <LowerThirdBar style={style} onChange={onChange} usual={look.usual} />
           </ToolMenu>

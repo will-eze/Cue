@@ -5,7 +5,6 @@ import { TEXT_LAYOUTS, layoutOf } from '../../shared/text-layouts.js';
 
 // The settings inside the theme editor (ThemeEditor.jsx).
 export const SAMPLE_TEXT = 'Amazing Grace\nHow Sweet the Sound';
-const labelCls = 'block text-[13px] text-on-surface-variant mb-0.5';
 
 // Where the words go: small pictures of a slide. Also in the theme preview, for the built-in themes.
 export function TextPosition({ style, onPick }) {
@@ -35,18 +34,6 @@ function Swatch({ value, onChange, label }) {
     className="w-8 h-8 rounded cursor-pointer bg-transparent border border-outline-variant/30 shrink-0" />;
 }
 
-function FontSelect({ label, value, onChange, fonts }) {
-  return (
-    <label className="flex flex-col gap-0.5 min-w-0">
-      <span className={labelCls}>{label}</span>
-      <select value={value || ''} onChange={(e) => onChange(e.target.value)}
-        className="w-full bg-surface-container-lowest border border-outline-variant/40 rounded px-sm py-1 text-[13px] text-on-surface outline-none focus:border-primary cursor-pointer">
-        {fonts.map((f) => <option key={f.family} value={f.family}>{f.label || f.family}</option>)}
-      </select>
-    </label>
-  );
-}
-
 // A small on/off switch (green when on) — used for accent, uppercase, shadow.
 export function ThemeToggle({ on, onChange, label }) {
   return (
@@ -54,31 +41,6 @@ export function ThemeToggle({ on, onChange, label }) {
       className={`relative w-9 h-5 rounded-full shrink-0 transition-colors cursor-pointer border ${on ? 'bg-tertiary-container border-tertiary-container' : 'bg-surface-container border-outline-variant/50'}`}>
       <span className={`absolute top-[2px] w-3.5 h-3.5 rounded-full bg-white transition-all ${on ? 'left-[18px]' : 'left-[2px]'}`} />
     </button>
-  );
-}
-
-// One lower-third setting: the same as the full screen, or its own.
-function InheritSeg({ overridden, onInherit, onCustom }) {
-  return (
-    <div className="flex items-center gap-[2px] bg-surface-container rounded p-[2px] shrink-0">
-      <button aria-pressed={!overridden} className={`btn btn-xs btn-toggle ${overridden ? '' : 'is-on'}`} onClick={onInherit}>Same</button>
-      <button aria-pressed={overridden} className={`btn btn-xs btn-toggle ${overridden ? 'is-on' : ''}`} onClick={onCustom}>Different</button>
-    </div>
-  );
-}
-
-function OverrideRow({ label, sub, overridden, onInherit, onCustom, children }) {
-  return (
-    <div className="flex flex-col gap-sm">
-      <div className="flex items-center justify-between gap-md">
-        <div className="min-w-0">
-          <div className="text-[13px] text-on-surface">{label}</div>
-          {sub && <div className="text-[13px] text-on-surface-variant">{sub}</div>}
-        </div>
-        <InheritSeg overridden={overridden} onInherit={onInherit} onCustom={onCustom} />
-      </div>
-      {overridden && <div className="pl-sm">{children}</div>}
-    </div>
   );
 }
 
@@ -235,62 +197,16 @@ export function LowerThirdPlace({ style, onChange }) {
   );
 }
 
-export function LowerThirdThemeEditor({ style, onChange, fonts }) {
-  const lt = style.lt || {};
-  const has = (k) => k in lt;
-  const setLt = setLtOf(style, onChange);
+// words: the text settings (ThemeEditor.jsx). own: the lower third has its own, not the full screen's.
+export function LowerThirdThemeEditor({ style, onChange, words, own, onOwn }) {
   return (
     <>
-      <div className="flex flex-col gap-md">
-        <LowerThirdBar style={style} onChange={onChange} />
-        <LowerThirdPlace style={style} onChange={onChange} />
-
-        <Fold title="Words different from the full screen" id="theme-lt">
-        <OverrideRow
-          label="Text shadow"
-          overridden={has('textShadow')}
-          onInherit={() => setLt((n) => { delete n.textShadow; })}
-          onCustom={() => setLt((n) => { n.textShadow = { enabled: false }; })}
-        >
-          <div className="flex items-center gap-sm">
-            <span className="text-[13px] text-on-surface-variant">Shadow</span>
-            <ThemeToggle on={!!lt.textShadow?.enabled}
-              onChange={(v) => setLt((n) => { n.textShadow = v ? { enabled: true, x: 0, y: 2, blur: 16, color: '#000000' } : { enabled: false }; })} />
-            <span className="text-[13px] text-on-surface-variant">{lt.textShadow?.enabled ? 'On' : 'Off'}</span>
-          </div>
-        </OverrideRow>
-
-        <OverrideRow
-          label="Font"
-          overridden={has('fontFamily')}
-          onInherit={() => setLt((n) => { delete n.fontFamily; })}
-          onCustom={() => setLt((n) => { n.fontFamily = style.fontFamily || (fonts[0]?.family ?? 'Inter'); })}
-        >
-          <FontSelect label="Lower-third font" value={lt.fontFamily} onChange={(v) => setLt((n) => { n.fontFamily = v; })} fonts={fonts} />
-        </OverrideRow>
-
-        <OverrideRow
-          label="Text colour"
-          overridden={has('color')}
-          onInherit={() => setLt((n) => { delete n.color; })}
-          onCustom={() => setLt((n) => { n.color = style.color || '#ffffff'; })}
-        >
-          <Swatch value={lt.color || '#ffffff'} onChange={(v) => setLt((n) => { n.color = v; })} />
-        </OverrideRow>
-
-        <OverrideRow
-          label="Uppercase"
-          overridden={has('uppercase')}
-          onInherit={() => setLt((n) => { delete n.uppercase; })}
-          onCustom={() => setLt((n) => { n.uppercase = !!style.uppercase; })}
-        >
-          <div className="flex items-center gap-sm">
-            <ThemeToggle on={!!lt.uppercase} onChange={(v) => setLt((n) => { n.uppercase = v; })} />
-            <span className="text-[13px] text-on-surface-variant">{lt.uppercase ? 'On' : 'Off'}</span>
-          </div>
-        </OverrideRow>
-        </Fold>
-      </div>
+      <section className="flex flex-col gap-md"><LowerThirdBar style={style} onChange={onChange} /><LowerThirdPlace style={style} onChange={onChange} /></section>
+      <section>
+        <h3 className="text-[13px] font-semibold text-on-surface">Text</h3>
+        <Row label="Match full screen"><ThemeToggle label="Match full screen" on={!own} onChange={(on) => onOwn(!on)} /></Row>
+        <div className="-mx-md">{words}</div>
+      </section>
     </>
   );
 }

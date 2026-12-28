@@ -165,6 +165,24 @@ export function changeStyle(style, theme, next, screen = 'fullscreen', base = DE
   return follows ? tidy(out) : out;
 }
 
+// ── In the theme editor, where the style is the theme itself. Has its lower third words of its own?
+export const hasOwnWords = (style) => TEXT_KEYS.some((k) => k in (style?.lt || {}));
+const ltWords = (style) => { const now = resolveLtStyle(style); return Object.fromEntries(TEXT_KEYS.map((k) => [k, now[k] ?? null])); };
+export const shownWords = (style, base = DEFAULT_STYLE) => { const now = ltWords(style); return { ...base, ...Object.fromEntries(TEXT_KEYS.map((k) => [k, now[k] ?? base[k]])) }; };
+// Own: the lower third keeps the words it has now, whatever the full screen does next. Not own: it matches again.
+export function setOwnWords(style, own) {
+  const { lt, ...rest } = style, band = Object.fromEntries(Object.entries(lt || {}).filter(([k]) => !TEXT_KEYS.includes(k)));
+  if (own) Object.assign(band, ltWords(style));
+  return { ...rest, lt: Object.keys(band).length ? band : null };
+}
+// The controls changed what shownWords() gave them into `next`. The first change makes the words its own.
+export function changeWords(style, next, base = DEFAULT_STYLE) {
+  const was = shownWords(style, base), keys = TEXT_KEYS.filter((k) => !same(was[k], next[k]));
+  if (!keys.length) return style;
+  const out = hasOwnWords(style) ? style : setOwnWords(style, true);
+  return { ...out, lt: { ...out.lt, ...Object.fromEntries(keys.map((k) => [k, next[k] ?? null])) } };
+}
+
 // Reset one screen to the theme, or null when it already looks like the theme. While the lower third matches, resetting
 // the full screen resets both.
 const LOOK_ONLY = ['bgCss', 'bgScrim', 'treatment', 'bgSpeed', 'bgMotion', 'bgThumb', 'autoScale'];
